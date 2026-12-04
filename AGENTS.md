@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Finance app
+- All app data persists in browser localStorage via `src/lib/finance-store.tsx` (user requirement; no backend). Read it only after hydration (`ready`) to avoid SSR mismatches.
+- Money math lives in pure functions in `src/lib/finance.ts`, computed in integer cents; balances, debt remaining and net worth are derived, never stored. Tests: `src/test/finance.test.ts`.
+- A transaction always stores `splits[]`; "single category" is one split equal to the total. Splits must sum exactly to the total.
+- Debt remaining = starting balance − linked expense transactions (`debtId`); net worth = account balances − remaining debts.

@@ -1,0 +1,115 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useState } from "react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Amount, PageTitle, Panel } from "@/components/finance/AppShell";
+import { NativeSelect } from "@/components/finance/NativeSelect";
+import { TransactionDialog } from "@/components/finance/TransactionForm";
+import { allTags, categoryLabel, filterTransactions, type Transaction } from "@/lib/finance";
+import { useFinance } from "@/lib/finance-store";
+
+const str = (v: unknown) => (typeof v === "string" ? v : "");
+
+export const Route = createFileRoute("/transactions")({
+  validateSearch: (s: Record<string, unknown>) => ({ account: str(s["account"]), category: str(s["category"]), tag: str(s["tag"]) }),
+  head: () => ({
+    meta: [
+      { title: "Transactions — Ledgerly" },
+      { name: "description", content: "A filterable ledger of every transaction, with split categories and tags." },
+      { property: "og:title", content: "Transactions — Ledgerly" },
+      { property: "og:description", content: "A filterable ledger of every transaction, with split categories and tags." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
+  component: Ledger,
+});
+
+function Ledger() {
+  const { data, update } = useFinance();
+  const f = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<Transaction | undefined>();
+  const txs = filterTransactions(data, f);
+  const setF = (patch: Partial<typeof f>) => navigate({ to: ".", search: (prev) => ({ ...prev, ...patch }) });
+
+  return (
+    <>
+      <PageTitle
+        title="Transactions"
+        sub={`${txs.length} of ${data.transactions.length} shown`}
+        action={
+          <Button onClick={() => { setEditing(undefined); setOpen(true); }} disabled={!data.accounts.length}>
+            <Plus className="size-4" /> Add transaction
+          </Button>
+        }
+      />
+      <Panel className="mb-4">
+        <div className="grid gap-3 sm:grid-cols-3">
+          <NativeSelect aria-label="Filter by account" value={f.account} onChange={(e) => setF({ account: e.target.value })}>
+            <option value="">All accounts</option>
+            {data.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </NativeSelect>
+          <NativeSelect aria-label="Filter by category" value={f.category} onChange={(e) => setF({ category: e.target.value })}>
+            <option value="">All categories</option>
+            {data.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </NativeSelect>
+          <NativeSelect aria-label="Filter by tag" value={f.tag} onChange={(e) => setF({ tag: e.target.value })}>
+            <option value="">All tags</option>
+            {allTags(data).map((t) => <option key={t} value={t}>#{t}</option>)}
+          </NativeSelect>
+        </div>
+      </Panel>
+
+      <Panel>
+        {txs.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No transactions match.</p>
+        ) : (
+          <ul className="divide-y divide-border">
+            {txs.map((t) => {
+              const debt = data.debts.find((d) => d.id === t.debtId);
+              return (
+                <li key={t.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 py-3">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-baseline gap-x-2">
+                      <span className="num text-xs text-muted-foreground">{t.date}</span>
+                      <span className="truncate font-medium">{t.description}</span>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {data.accounts.find((a) => a.id === t.accountId)?.name ?? "Deleted account"}
+                      {" · "}
+                      {t.splits.length > 1 ? `Split: ${t.splits.map((s) => categoryLabel(data, s)).join(", ")}` : t.splits[0] ? categoryLabel(data, t.splits[0]) : ""}
+                    </p>
+                    {(t.tags.length > 0 || debt) && (
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {debt && <Badge variant="secondary">Pays {debt.name}</Badge>}
+                        {t.tags.map((g) => (
+                          <button key={g} onClick={() => setF({ tag: g })}>
+                            <Badge variant="outline">#{g}</Badge>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex items-start gap-1">
+                    <Amount value={t.kind === "income" ? t.amount : -t.amount} className={`mr-2 pt-1.5 ${t.kind === "income" ? "text-gain" : ""}`} />
+                    <Button variant="ghost" size="icon" aria-label="Edit" onClick={() => { setEditing(t); setOpen(true); }}><Pencil className="size-4" /></Button>
+                    <Button variant="ghost" size="icon" aria-label="Delete" onClick={() => {
+                      if (!confirm("Delete this transaction?")) return;
+                      update((d) => ({ ...d, transactions: d.transactions.filter((x) => x.id !== t.id) }));
+                      toast("Transaction deleted");
+                    }}><Trash2 className="size-4" /></Button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Panel>
+      <TransactionDialog open={open} onOpenChange={setOpen} initial={editing} />
+    </>
+  );
+}
