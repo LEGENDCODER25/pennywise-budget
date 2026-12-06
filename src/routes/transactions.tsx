@@ -7,19 +7,35 @@ import { Button } from "@/components/ui/button";
 import { Amount, PageTitle, Panel } from "@/components/finance/AppShell";
 import { NativeSelect } from "@/components/finance/NativeSelect";
 import { TransactionDialog } from "@/components/finance/TransactionForm";
-import { allTags, categoryLabel, filterTransactions, type Transaction } from "@/lib/finance";
+import {
+  allTags,
+  categoryLabel,
+  filterTransactions,
+  signed,
+  type Transaction,
+} from "@/lib/finance";
 import { useFinance } from "@/lib/finance-store";
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
 export const Route = createFileRoute("/transactions")({
-  validateSearch: (s: Record<string, unknown>) => ({ account: str(s["account"]), category: str(s["category"]), tag: str(s["tag"]) }),
+  validateSearch: (s: Record<string, unknown>) => ({
+    account: str(s["account"]),
+    category: str(s["category"]),
+    tag: str(s["tag"]),
+  }),
   head: () => ({
     meta: [
       { title: "Transactions — Ledgerly" },
-      { name: "description", content: "A filterable ledger of every transaction, with split categories and tags." },
+      {
+        name: "description",
+        content: "A filterable ledger of every transaction, with split categories and tags.",
+      },
       { property: "og:title", content: "Transactions — Ledgerly" },
-      { property: "og:description", content: "A filterable ledger of every transaction, with split categories and tags." },
+      {
+        property: "og:description",
+        content: "A filterable ledger of every transaction, with split categories and tags.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -34,7 +50,8 @@ function Ledger() {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Transaction | undefined>();
   const txs = filterTransactions(data, f);
-  const setF = (patch: Partial<typeof f>) => navigate({ to: ".", search: (prev) => ({ ...prev, ...patch }) });
+  const setF = (patch: Partial<typeof f>) =>
+    navigate({ to: ".", search: (prev) => ({ ...prev, ...patch }) });
 
   return (
     <>
@@ -42,24 +59,54 @@ function Ledger() {
         title="Transactions"
         sub={`${txs.length} of ${data.transactions.length} shown`}
         action={
-          <Button onClick={() => { setEditing(undefined); setOpen(true); }} disabled={!data.accounts.length}>
+          <Button
+            onClick={() => {
+              setEditing(undefined);
+              setOpen(true);
+            }}
+            disabled={!data.accounts.length}
+          >
             <Plus className="size-4" /> Add transaction
           </Button>
         }
       />
       <Panel className="mb-4">
         <div className="grid gap-3 sm:grid-cols-3">
-          <NativeSelect aria-label="Filter by account" value={f.account} onChange={(e) => setF({ account: e.target.value })}>
+          <NativeSelect
+            aria-label="Filter by account"
+            value={f.account}
+            onChange={(e) => setF({ account: e.target.value })}
+          >
             <option value="">All accounts</option>
-            {data.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            {data.accounts.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
           </NativeSelect>
-          <NativeSelect aria-label="Filter by category" value={f.category} onChange={(e) => setF({ category: e.target.value })}>
+          <NativeSelect
+            aria-label="Filter by category"
+            value={f.category}
+            onChange={(e) => setF({ category: e.target.value })}
+          >
             <option value="">All categories</option>
-            {data.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            {data.categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
           </NativeSelect>
-          <NativeSelect aria-label="Filter by tag" value={f.tag} onChange={(e) => setF({ tag: e.target.value })}>
+          <NativeSelect
+            aria-label="Filter by tag"
+            value={f.tag}
+            onChange={(e) => setF({ tag: e.target.value })}
+          >
             <option value="">All tags</option>
-            {allTags(data).map((t) => <option key={t} value={t}>#{t}</option>)}
+            {allTags(data).map((t) => (
+              <option key={t} value={t}>
+                #{t}
+              </option>
+            ))}
           </NativeSelect>
         </div>
       </Panel>
@@ -81,27 +128,80 @@ function Ledger() {
                     <p className="text-xs text-muted-foreground">
                       {data.accounts.find((a) => a.id === t.accountId)?.name ?? "Deleted account"}
                       {" · "}
-                      {t.splits.length > 1 ? `Split: ${t.splits.map((s) => categoryLabel(data, s)).join(", ")}` : t.splits[0] ? categoryLabel(data, t.splits[0]) : ""}
+                      {t.kind === "transfer"
+                        ? `Transfer → ${data.accounts.find((a) => a.id === t.toAccountId)?.name ?? "Deleted account"}`
+                        : t.splits.length > 1
+                          ? `Split: ${t.splits.map((s) => categoryLabel(data, s)).join(", ")}`
+                          : t.splits[0]
+                            ? categoryLabel(data, t.splits[0])
+                            : ""}
                     </p>
+                    <div className="mt-1 flex flex-wrap gap-1">
+                      <Badge variant="secondary" className="capitalize">
+                        {t.kind}
+                      </Badge>
+                      {t.direction && (
+                        <Badge variant="outline">
+                          {t.direction === "credit" ? "Credit (+)" : "Debit (-)"}
+                        </Badge>
+                      )}
+                      {t.includeInTotal === false && <Badge variant="outline">Excluded</Badge>}
+                      {t.originalExpenseId && (
+                        <Badge variant="outline">
+                          Linked:{" "}
+                          {data.transactions.find((x) => x.id === t.originalExpenseId)
+                            ?.description ?? "Deleted expense"}
+                        </Badge>
+                      )}
+                    </div>
                     {(t.tags.length > 0 || debt) && (
                       <div className="mt-1 flex flex-wrap gap-1">
                         {debt && <Badge variant="secondary">Pays {debt.name}</Badge>}
                         {t.tags.map((g) => (
-                          <button key={g} onClick={() => setF({ tag: g })}>
+                          <Button
+                            key={g}
+                            variant="ghost"
+                            size="sm"
+                            className="h-auto p-0"
+                            onClick={() => setF({ tag: g })}
+                          >
                             <Badge variant="outline">#{g}</Badge>
-                          </button>
+                          </Button>
                         ))}
                       </div>
                     )}
                   </div>
                   <div className="flex items-start gap-1">
-                    <Amount value={t.kind === "income" ? t.amount : -t.amount} className={`mr-2 pt-1.5 ${t.kind === "income" ? "text-gain" : ""}`} />
-                    <Button variant="ghost" size="icon" aria-label="Edit" onClick={() => { setEditing(t); setOpen(true); }}><Pencil className="size-4" /></Button>
-                    <Button variant="ghost" size="icon" aria-label="Delete" onClick={() => {
-                      if (!confirm("Delete this transaction?")) return;
-                      update((d) => ({ ...d, transactions: d.transactions.filter((x) => x.id !== t.id) }));
-                      toast("Transaction deleted");
-                    }}><Trash2 className="size-4" /></Button>
+                    <Amount
+                      value={signed(t)}
+                      className={`mr-2 pt-1.5 ${t.kind === "income" ? "text-gain" : ""}`}
+                    />
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Edit"
+                      onClick={() => {
+                        setEditing(t);
+                        setOpen(true);
+                      }}
+                    >
+                      <Pencil className="size-4" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Delete"
+                      onClick={() => {
+                        if (!confirm("Delete this transaction?")) return;
+                        update((d) => ({
+                          ...d,
+                          transactions: d.transactions.filter((x) => x.id !== t.id),
+                        }));
+                        toast("Transaction deleted");
+                      }}
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
                   </div>
                 </li>
               );

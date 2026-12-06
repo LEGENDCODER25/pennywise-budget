@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AccountsRouteImport } from './routes/accounts'
 import { Route as CategoriesRouteImport } from './routes/categories'
 import { Route as DebtsRouteImport } from './routes/debts'
+import { Route as StockRouteImport } from './routes/stock'
 import { Route as TransactionsRouteImport } from './routes/transactions'
 
 const IndexRoute = IndexRouteImport.update({
@@ -35,6 +36,11 @@ const DebtsRoute = DebtsRouteImport.update({
   path: '/debts',
   getParentRoute: () => rootRouteImport,
 } as any)
+const StockRoute = StockRouteImport.update({
+  id: '/stock',
+  path: '/stock',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TransactionsRoute = TransactionsRouteImport.update({
   id: '/transactions',
   path: '/transactions',
@@ -46,6 +52,7 @@ export interface FileRoutesByFullPath {
   '/accounts': typeof AccountsRoute
   '/categories': typeof CategoriesRoute
   '/debts': typeof DebtsRoute
+  '/stock': typeof StockRoute
   '/transactions': typeof TransactionsRoute
 }
 export interface FileRoutesByTo {
@@ -53,6 +60,7 @@ export interface FileRoutesByTo {
   '/accounts': typeof AccountsRoute
   '/categories': typeof CategoriesRoute
   '/debts': typeof DebtsRoute
+  '/stock': typeof StockRoute
   '/transactions': typeof TransactionsRoute
 }
 export interface FileRoutesById {
@@ -61,15 +69,23 @@ export interface FileRoutesById {
   '/accounts': typeof AccountsRoute
   '/categories': typeof CategoriesRoute
   '/debts': typeof DebtsRoute
+  '/stock': typeof StockRoute
   '/transactions': typeof TransactionsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/accounts' | '/categories' | '/debts' | '/transactions'
+  fullPaths:
+    '/' | '/accounts' | '/categories' | '/debts' | '/stock' | '/transactions'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/accounts' | '/categories' | '/debts' | '/transactions'
+  to: '/' | '/accounts' | '/categories' | '/debts' | '/stock' | '/transactions'
   id:
-    '__root__' | '/' | '/accounts' | '/categories' | '/debts' | '/transactions'
+    | '__root__'
+    | '/'
+    | '/accounts'
+    | '/categories'
+    | '/debts'
+    | '/stock'
+    | '/transactions'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -77,6 +93,7 @@ export interface RootRouteChildren {
   AccountsRoute: typeof AccountsRoute
   CategoriesRoute: typeof CategoriesRoute
   DebtsRoute: typeof DebtsRoute
+  StockRoute: typeof StockRoute
   TransactionsRoute: typeof TransactionsRoute
 }
 
@@ -110,6 +127,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DebtsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/stock': {
+      id: '/stock'
+      path: '/stock'
+      fullPath: '/stock'
+      preLoaderRoute: typeof StockRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/transactions': {
       id: '/transactions'
       path: '/transactions'
@@ -125,6 +149,7 @@ const rootRouteChildren: RootRouteChildren = {
   AccountsRoute: AccountsRoute,
   CategoriesRoute: CategoriesRoute,
   DebtsRoute: DebtsRoute,
+  StockRoute: StockRoute,
   TransactionsRoute: TransactionsRoute,
 }
 export const routeTree = rootRouteImport

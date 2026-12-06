@@ -32,5 +32,8 @@ use the editor.
 ## Finance app
 - All app data persists in browser localStorage via `src/lib/finance-store.tsx` (user requirement; no backend). Read it only after hydration (`ready`) to avoid SSR mismatches.
 - Money math lives in pure functions in `src/lib/finance.ts`, computed in integer cents; balances, debt remaining and net worth are derived, never stored. Tests: `src/test/finance.test.ts`.
-- A transaction always stores `splits[]`; "single category" is one split equal to the total. Splits must sum exactly to the total.
-- Debt remaining = starting balance − linked expense transactions (`debtId`); net worth = account balances − remaining debts.
+- Every transaction stores `splits[]`; categorized transactions must sum exactly to their total, while transfers use an empty array and one source/destination record to prevent double-counting.
+- Account balances remain actual ledger balances; aggregate balances ignore excluded accounts and transactions, and debt totals use included signed linked payments to keep exclusions and overrides consistent.
+- Optional account/transaction fields default to legacy behavior; merge saved data over `emptyData()` so newly introduced collections survive older browser records.
+- Refund/reimbursement spending uses signed direction; tag drill-down allocates each split equally across distinct tags in integer cents so tag totals reconcile.
+- Receivable collections are validated transfers to checking/savings/cash; inventory is persisted alongside finance data and quantities cannot go below zero.

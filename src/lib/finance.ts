@@ -1,4 +1,4 @@
-export type AccountType = "checking" | "savings" | "credit" | "cash" | "loan";
+export type AccountType = "checking" | "savings" | "credit" | "cash" | "loan" | "receivable";
 
 export const ACCOUNT_TYPES: { value: AccountType; label: string }[] = [
   { value: "checking", label: "Checking" },
@@ -6,6 +6,7 @@ export const ACCOUNT_TYPES: { value: AccountType; label: string }[] = [
   { value: "credit", label: "Credit Card" },
   { value: "cash", label: "Cash" },
   { value: "loan", label: "Loan" },
+  { value: "receivable", label: "Money Lent (Receivable)" },
 ];
 
 export interface Account {
@@ -14,6 +15,8 @@ export interface Account {
   type: AccountType;
   /** Signed: money owed (credit card, loan) is negative. */
   openingBalance: number;
+  defaultMode?: "income" | "expense";
+  includeInTotal?: boolean;
 }
 export interface Subcategory {
   id: string;
@@ -29,7 +32,8 @@ export interface Split {
   subcategoryId?: string;
   amount: number;
 }
-export type TxKind = "expense" | "income";
+export type TxKind = "expense" | "income" | "refund" | "reimbursement" | "transfer";
+export const TX_TYPES: TxKind[] = ["expense", "income", "refund", "reimbursement", "transfer"];
 export interface Transaction {
   id: string;
   accountId: string;
@@ -40,6 +44,10 @@ export interface Transaction {
   splits: Split[];
   tags: string[];
   debtId?: string;
+  originalExpenseId?: string;
+  toAccountId?: string;
+  direction?: "credit" | "debit";
+  includeInTotal?: boolean;
 }
 export interface Debt {
   id: string;
@@ -51,11 +59,18 @@ export interface Debt {
   /** Balance owed when tracking started; linked payments reduce it. */
   startingBalance: number;
 }
+export interface StockItem {
+  id: string;
+  name: string;
+  unit: string;
+  quantity: number;
+}
 export interface FinanceData {
   accounts: Account[];
   categories: Category[];
   transactions: Transaction[];
   debts: Debt[];
+  stock: StockItem[];
 }
 
 export const uid = () => crypto.randomUUID();
@@ -72,47 +87,87 @@ export function validateSplits(total: number, splits: Split[]): string | null {
   if (!(total > 0)) return "Enter a total amount greater than zero.";
   if (splits.length === 0) return "Choose a category.";
   if (splits.some((s) => !s.categoryId)) return "Every line needs a category.";
-  if (splits.some((s) => !(s.amount > 0))) return "Every split line needs an amount greater than zero.";
+  if (splits.some((s) => !(s.amount > 0)))
+    return "Every split line needs an amount greater than zero.";
   const rem = splitRemaining(total, splits);
   if (rem !== 0)
-    return rem > 0 ? `${money(rem)} still unassigned.` : `Splits exceed the total by ${money(-rem)}.`;
+    return rem > 0
+      ? `${money(rem)} still unassigned.`
+      : `Splits exceed the total by ${money(-rem)}.`;
   return null;
 }
 
-const signed = (t: Transaction) => (t.kind === "income" ? t.amount : -t.amount);
+export const signed = (t: Transaction) => {
+  if (t.kind === "transfer") return -t.amount;
+  if (t.direction) return t.direction === "credit" ? t.amount : -t.amount;
+  return t.kind === "expense" ? -t.amount : t.amount;
+};
 
-export function accountBalance(data: FinanceData, accountId: string) {
-  const acc = data.accounts.find((a) => a.id === accountId);
-  const flow = data.transactions
-    .filter((t) => t.accountId === accountId)
-    .reduce((s, t) => s + cents(signed(t)), 0);
-  return (cents(acc?.openingBalance ?? 0) + flow) / 100;
-}
-
-export function debtPaid(data: FinanceData, debtId: string) {
+export function includedTransaction(data: FinanceData, t: Transaction) {
   return (
-    data.transactions
-      .filter((t) => t.debtId === debtId && t.kind === "expense")
-      .reduce((s, t) => s + cents(t.amount), 0) / 100
+    t.includeInTotal !== false &&
+    data.accounts.find((a) => a.id === t.accountId)?.includeInTotal !== false
   );
 }
 
-export function debtRemaining(data: FinanceData, debtId: string) {
+export function incomeTotal(data: FinanceData, txs = data.transactions) {
+  return (
+    txs
+      .filter((t) => t.kind === "income" && includedTransaction(data, t))
+      .reduce((sum, t) => sum + cents(signed(t)), 0) / 100
+  );
+}
+
+export function accountBalance(data: FinanceData, accountId: string, totalsOnly = false) {
+  const acc = data.accounts.find((a) => a.id === accountId);
+  const flow = data.transactions
+    .filter(
+      (t) =>
+        (t.accountId === accountId || t.toAccountId === accountId) &&
+        (!totalsOnly || t.includeInTotal !== false),
+    )
+    .reduce(
+      (s, t) =>
+        s + cents(t.kind === "transfer" && t.toAccountId === accountId ? t.amount : signed(t)),
+      0,
+    );
+  return (cents(acc?.openingBalance ?? 0) + flow) / 100;
+}
+
+export function debtPaid(data: FinanceData, debtId: string, totalsOnly = false) {
+  return (
+    data.transactions
+      .filter(
+        (t) =>
+          t.debtId === debtId &&
+          t.kind === "expense" &&
+          (!totalsOnly || includedTransaction(data, t)),
+      )
+      .reduce((s, t) => s - cents(signed(t)), 0) / 100
+  );
+}
+
+export function debtRemaining(data: FinanceData, debtId: string, totalsOnly = false) {
   const d = data.debts.find((x) => x.id === debtId);
   if (!d) return 0;
-  return Math.max(0, (cents(d.startingBalance) - cents(debtPaid(data, debtId))) / 100);
+  return Math.max(0, (cents(d.startingBalance) - cents(debtPaid(data, debtId, totalsOnly))) / 100);
 }
 
 export function netWorth(data: FinanceData) {
   let assets = 0;
   let liabilities = 0;
   for (const a of data.accounts) {
-    const b = cents(accountBalance(data, a.id));
+    if (a.includeInTotal === false) continue;
+    const b = cents(accountBalance(data, a.id, true));
     if (b >= 0) assets += b;
     else liabilities += -b;
   }
-  for (const d of data.debts) liabilities += cents(debtRemaining(data, d.id));
-  return { assets: assets / 100, liabilities: liabilities / 100, net: (assets - liabilities) / 100 };
+  for (const d of data.debts) liabilities += cents(debtRemaining(data, d.id, true));
+  return {
+    assets: assets / 100,
+    liabilities: liabilities / 100,
+    net: (assets - liabilities) / 100,
+  };
 }
 
 export interface Breakdown {
@@ -125,11 +180,12 @@ export interface Breakdown {
 export function spendingBreakdown(data: FinanceData, txs = data.transactions): Breakdown[] {
   const map = new Map<string, Map<string, number>>();
   for (const t of txs) {
-    if (t.kind !== "expense") continue;
+    if (!["expense", "refund", "reimbursement"].includes(t.kind) || !includedTransaction(data, t))
+      continue;
     for (const s of t.splits) {
       const sub = map.get(s.categoryId) ?? new Map<string, number>();
       const key = s.subcategoryId ?? "";
-      sub.set(key, (sub.get(key) ?? 0) + cents(s.amount));
+      sub.set(key, (sub.get(key) ?? 0) - cents(s.amount) * Math.sign(signed(t)));
       map.set(s.categoryId, sub);
     }
   }
@@ -160,7 +216,7 @@ export interface LedgerFilter {
 
 export function filterTransactions(data: FinanceData, f: LedgerFilter) {
   return data.transactions
-    .filter((t) => !f.account || t.accountId === f.account)
+    .filter((t) => !f.account || t.accountId === f.account || t.toAccountId === f.account)
     .filter((t) => !f.category || t.splits.some((s) => s.categoryId === f.category))
     .filter((t) => !f.tag || t.tags.includes(f.tag))
     .sort((a, b) => b.date.localeCompare(a.date));
@@ -182,22 +238,104 @@ const csvCell = (v: string | number) => {
 };
 
 export function toCSV(data: FinanceData, txs = data.transactions) {
-  const head = ["Date", "Description", "Account", "Type", "Total", "Category", "Subcategory", "Split amount", "Tags", "Debt"];
-  const rows = [head];
+  const rows: (string | number)[][] = [
+    [
+      "Date",
+      "Description",
+      "Account",
+      "To Account",
+      "Type",
+      "Total",
+      "Category",
+      "Subcategory",
+      "Split amount",
+      "Tags",
+      "Debt",
+      "Original Expense",
+      "Direction",
+      "Include in Total",
+    ],
+  ];
   for (const t of txs) {
-    const acc = data.accounts.find((a) => a.id === t.accountId)?.name ?? "";
-    const debt = data.debts.find((d) => d.id === t.debtId)?.name ?? "";
-    for (const s of t.splits) {
+    for (const s of t.splits.length ? t.splits : [{ categoryId: "", amount: t.amount }]) {
       const c = data.categories.find((x) => x.id === s.categoryId);
-      const sub = c?.subcategories.find((x) => x.id === s.subcategoryId);
-      rows.push([t.date, t.description, acc, t.kind, t.amount.toFixed(2), c?.name ?? "", sub?.name ?? "", s.amount.toFixed(2), t.tags.join("; "), debt]);
+      rows.push([
+        t.date,
+        t.description,
+        data.accounts.find((a) => a.id === t.accountId)?.name ?? "",
+        data.accounts.find((a) => a.id === t.toAccountId)?.name ?? "",
+        t.kind,
+        t.amount.toFixed(2),
+        c?.name ?? "",
+        c?.subcategories.find((x) => x.id === s.subcategoryId)?.name ?? "",
+        s.amount.toFixed(2),
+        t.tags.join("; "),
+        data.debts.find((d) => d.id === t.debtId)?.name ?? "",
+        t.originalExpenseId ?? "",
+        t.direction ?? "default",
+        t.includeInTotal !== false ? "Yes" : "No",
+      ]);
     }
   }
   return rows.map((r) => r.map(csvCell).join(",")).join("\n");
 }
 
+// Multiple tags share a split's cents equally; the remainder goes to the first tags.
+export function tagBreakdown(
+  data: FinanceData,
+  categoryId: string,
+  subcategoryId: string,
+  txs = data.transactions,
+) {
+  const totals = new Map<string, number>();
+  for (const t of txs) {
+    if (!["expense", "refund", "reimbursement"].includes(t.kind) || !includedTransaction(data, t))
+      continue;
+    for (const split of t.splits) {
+      if (split.categoryId !== categoryId || (split.subcategoryId ?? "") !== subcategoryId)
+        continue;
+      const tags = [...new Set(t.tags)].sort();
+      if (!tags.length) tags.push("Untagged");
+      const value = cents(split.amount);
+      tags.forEach((tag, i) => {
+        const share = Math.floor(value / tags.length) + (i < value % tags.length ? 1 : 0);
+        totals.set(tag, (totals.get(tag) ?? 0) - share * Math.sign(signed(t)));
+      });
+    }
+  }
+  return [...totals]
+    .map(([name, total]) => ({ name, total: total / 100 }))
+    .sort((a, b) => b.total - a.total);
+}
+
+export function validateTransfer(
+  data: FinanceData,
+  fromId: string,
+  toId: string,
+  amount: number,
+  collection = false,
+) {
+  const from = data.accounts.find((a) => a.id === fromId);
+  const to = data.accounts.find((a) => a.id === toId);
+  if (!from || !to) return "Choose both accounts.";
+  if (fromId === toId) return "Choose two different accounts.";
+  if (!Number.isFinite(amount) || cents(amount) <= 0) return "Enter an amount greater than zero.";
+  if (
+    collection &&
+    (from.type !== "receivable" || !["checking", "savings", "cash"].includes(to.type))
+  )
+    return "Choose a receivable and a bank or cash account.";
+  if (from.type === "receivable" && cents(amount) > cents(accountBalance(data, fromId)))
+    return "Amount exceeds the balance owed.";
+  return null;
+}
+
+export function adjustStockQuantity(quantity: number, delta: number) {
+  return Math.max(0, Math.round((quantity + delta) * 1000) / 1000);
+}
+
 export function emptyData(): FinanceData {
-  return { accounts: [], categories: [], transactions: [], debts: [] };
+  return { accounts: [], categories: [], transactions: [], debts: [], stock: [] };
 }
 
 export function sampleData(): FinanceData {
@@ -206,27 +344,78 @@ export function sampleData(): FinanceData {
   const home = { id: uid(), name: "Housing", subcategories: [sub("Rent"), sub("Utilities")] };
   const trans = { id: uid(), name: "Transport", subcategories: [sub("Fuel"), sub("Transit")] };
   const income = { id: uid(), name: "Income", subcategories: [sub("Salary"), sub("Side work")] };
-  const debtCat = { id: uid(), name: "Debt Payments", subcategories: [sub("Loan"), sub("Credit card")] };
-  const checking: Account = { id: uid(), name: "Everyday Checking", type: "checking", openingBalance: 2400 };
-  const savings: Account = { id: uid(), name: "Rainy Day Savings", type: "savings", openingBalance: 8200 };
+  const debtCat = {
+    id: uid(),
+    name: "Debt Payments",
+    subcategories: [sub("Loan"), sub("Credit card")],
+  };
+  const checking: Account = {
+    id: uid(),
+    name: "Everyday Checking",
+    type: "checking",
+    openingBalance: 2400,
+  };
+  const savings: Account = {
+    id: uid(),
+    name: "Rainy Day Savings",
+    type: "savings",
+    openingBalance: 8200,
+  };
   const card: Account = { id: uid(), name: "Rewards Card", type: "credit", openingBalance: -640 };
   const cash: Account = { id: uid(), name: "Wallet", type: "cash", openingBalance: 120 };
-  const car: Debt = { id: uid(), name: "Car loan", lender: "Northside Credit Union", principal: 18000, interestRate: 6.4, minimumPayment: 345, startingBalance: 11250 };
+  const car: Debt = {
+    id: uid(),
+    name: "Car loan",
+    lender: "Northside Credit Union",
+    principal: 18000,
+    interestRate: 6.4,
+    minimumPayment: 345,
+    startingBalance: 11250,
+  };
   const d = new Date();
-  const day = (n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() - n).toISOString().slice(0, 10);
+  const day = (n: number) =>
+    new Date(d.getFullYear(), d.getMonth(), d.getDate() - n).toISOString().slice(0, 10);
   const s = (c: Category, i: number | null, amount: number): Split =>
-    i === null ? { categoryId: c.id, amount } : { categoryId: c.id, subcategoryId: c.subcategories[i]!.id, amount };
-  const tx = (accountId: string, n: number, description: string, kind: TxKind, amount: number, splits: Split[], tags: string[] = [], debtId?: string): Transaction => ({
-    id: uid(), accountId, date: day(n), description, kind, amount, splits, tags, ...(debtId ? { debtId } : {}),
+    i === null || !c.subcategories[i]
+      ? { categoryId: c.id, amount }
+      : { categoryId: c.id, subcategoryId: c.subcategories[i]?.id ?? "", amount };
+  const tx = (
+    accountId: string,
+    n: number,
+    description: string,
+    kind: TxKind,
+    amount: number,
+    splits: Split[],
+    tags: string[] = [],
+    debtId?: string,
+  ): Transaction => ({
+    id: uid(),
+    accountId,
+    date: day(n),
+    description,
+    kind,
+    amount,
+    splits,
+    tags,
+    ...(debtId ? { debtId } : {}),
   });
   return {
     accounts: [checking, savings, card, cash],
     categories: [food, home, trans, income, debtCat],
     debts: [car],
+    stock: [],
     transactions: [
       tx(checking.id, 1, "Paycheck", "income", 3100, [s(income, 0, 3100)]),
       tx(checking.id, 2, "Rent — December", "expense", 1450, [s(home, 0, 1450)]),
-      tx(card.id, 3, "Market Hall run", "expense", 132.4, [s(food, 0, 98.4), s(home, 1, 34)], ["household"]),
+      tx(
+        card.id,
+        3,
+        "Market Hall run",
+        "expense",
+        132.4,
+        [s(food, 0, 98.4), s(home, 1, 34)],
+        ["household"],
+      ),
       tx(card.id, 5, "Dinner with Sam", "expense", 64.2, [s(food, 1, 64.2)], ["social"]),
       tx(cash.id, 6, "Bus pass", "expense", 45, [s(trans, 1, 45)]),
       tx(checking.id, 7, "Car loan payment", "expense", 345, [s(debtCat, 0, 345)], [], car.id),
