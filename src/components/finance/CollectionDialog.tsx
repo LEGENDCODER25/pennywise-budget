@@ -6,18 +6,18 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "./NativeSelect";
 import { useFinance } from "@/lib/finance-store";
-import { uid, validateTransfer, type Account } from "@/lib/finance";
+import { lentRemaining, money, uid, validateCollection, type Transaction } from "@/lib/finance";
 
 export function CollectionDialog({
-  account,
+  loan,
   onClose,
 }: {
-  account: Account | null;
+  loan: Transaction | null;
   onClose: () => void;
 }) {
   return (
     <Dialog
-      open={!!account}
+      open={!!loan}
       onOpenChange={(o) => {
         if (!o) onClose();
       }}
@@ -26,23 +26,24 @@ export function CollectionDialog({
         <DialogHeader>
           <DialogTitle>Record Collection</DialogTitle>
         </DialogHeader>
-        {account && <CollectionForm key={account.id} account={account} onClose={onClose} />}
+        {loan && <CollectionForm key={loan.id} loan={loan} onClose={onClose} />}
       </DialogContent>
     </Dialog>
   );
 }
-function CollectionForm({ account, onClose }: { account: Account; onClose: () => void }) {
+
+function CollectionForm({ loan, onClose }: { loan: Transaction; onClose: () => void }) {
   const { data, update } = useFinance();
-  const banks = data.accounts.filter((a) => ["checking", "savings", "cash"].includes(a.type));
-  const [to, setTo] = useState(banks[0]?.id ?? "");
+  const pending = lentRemaining(data, loan.id);
+  const [to, setTo] = useState(loan.accountId);
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
-  const [amount, setAmount] = useState("");
-  const error = !date
-    ? "Choose a date."
-    : validateTransfer(data, account.id, to, Number(amount), true);
+  const [amount, setAmount] = useState(String(pending));
+  const error = !date ? "Choose a date." : validateCollection(data, loan.id, to, Number(amount));
   return (
     <div className="space-y-4">
-      <p className="font-medium">{account.name}</p>
+      <p className="font-medium">
+        {loan.borrower ?? "Borrower"} · <span className="num">{money(pending)}</span> pending
+      </p>
       <div className="space-y-1.5">
         <Label htmlFor="collection-date">Date</Label>
         <Input
@@ -56,6 +57,7 @@ function CollectionForm({ account, onClose }: { account: Account; onClose: () =>
         <Label htmlFor="collection-amount">Amount</Label>
         <Input
           id="collection-amount"
+          className="num"
           type="number"
           min="0.01"
           step="0.01"
@@ -64,10 +66,10 @@ function CollectionForm({ account, onClose }: { account: Account; onClose: () =>
         />
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="collection-to">Deposit into</Label>
+        <Label htmlFor="collection-to">Receiving account</Label>
         <NativeSelect id="collection-to" value={to} onChange={(e) => setTo(e.target.value)}>
           <option value="">Choose account</option>
-          {banks.map((a) => (
+          {data.accounts.map((a) => (
             <option key={a.id} value={a.id}>
               {a.name}
             </option>
@@ -89,15 +91,16 @@ function CollectionForm({ account, onClose }: { account: Account; onClose: () =>
                 ...d.transactions,
                 {
                   id: uid(),
-                  accountId: account.id,
-                  toAccountId: to,
+                  accountId: to,
                   date,
-                  description: `Collection — ${account.name}`,
-                  kind: "transfer",
+                  description: `Collection — ${loan.borrower ?? loan.description}`,
+                  kind: "collection",
                   amount: Number(amount),
                   splits: [],
                   tags: [],
-                  includeInTotal: true,
+                  lentId: loan.id,
+                  ...(loan.borrower ? { borrower: loan.borrower } : {}),
+                  includeInTotal: loan.includeInTotal !== false,
                 },
               ],
             }));

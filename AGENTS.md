@@ -36,4 +36,6 @@ use the editor.
 - Account balances remain actual ledger balances; aggregate balances ignore excluded accounts and transactions, and debt totals use included signed linked payments to keep exclusions and overrides consistent.
 - Optional account/transaction fields default to legacy behavior; merge saved data over `emptyData()` so newly introduced collections survive older browser records.
 - Refund/reimbursement spending uses signed direction; tag drill-down allocates each split equally across distinct tags in integer cents so tag totals reconcile.
-- Receivable collections are validated transfers to checking/savings/cash; inventory is persisted alongside finance data and quantities cannot go below zero.
+- Lending is a "lent" transaction (borrower, no splits); collections are "collection" transactions with lentId into any account. Pending lent counts as an asset in net worth; "receivable" account type is legacy-only. Inventory is persisted alongside finance data and quantities cannot go below zero.
+
+- Quick refunds/reimbursements link originalExpenseId and spread the amount across the expense splits proportionally in cents; total returned cannot exceed the expense.

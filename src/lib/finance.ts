@@ -6,8 +6,12 @@ export const ACCOUNT_TYPES: { value: AccountType; label: string }[] = [
   { value: "credit", label: "Credit Card" },
   { value: "cash", label: "Cash" },
   { value: "loan", label: "Loan" },
-  { value: "receivable", label: "Money Lent (Receivable)" },
 ];
+/** Legacy "receivable" accounts from older saved data keep working; new ones can't be created. */
+export const accountTypeLabel = (t: AccountType) =>
+  t === "receivable"
+    ? "Money Lent (legacy)"
+    : (ACCOUNT_TYPES.find((x) => x.value === t)?.label ?? t);
 
 export interface Account {
   id: string;
@@ -32,8 +36,29 @@ export interface Split {
   subcategoryId?: string;
   amount: number;
 }
-export type TxKind = "expense" | "income" | "refund" | "reimbursement" | "transfer";
-export const TX_TYPES: TxKind[] = ["expense", "income", "refund", "reimbursement", "transfer"];
+export type TxKind =
+  "expense" | "income" | "lent" | "collection" | "refund" | "reimbursement" | "transfer";
+/** Kinds chosen in the transaction form; collections are recorded from the Money Lent section. */
+export const TX_TYPES: TxKind[] = [
+  "expense",
+  "income",
+  "lent",
+  "refund",
+  "reimbursement",
+  "transfer",
+];
+export const KIND_LABEL: Record<TxKind, string> = {
+  expense: "Expense",
+  income: "Income",
+  lent: "Lent",
+  collection: "Collection",
+  refund: "Refund",
+  reimbursement: "Reimbursement",
+  transfer: "Transfer",
+};
+/** Kinds with no category splits. */
+export const isUncategorized = (k: TxKind) =>
+  k === "transfer" || k === "lent" || k === "collection";
 export interface Transaction {
   id: string;
   accountId: string;
@@ -48,6 +73,10 @@ export interface Transaction {
   toAccountId?: string;
   direction?: "credit" | "debit";
   includeInTotal?: boolean;
+  /** Lent: who borrowed. Collection: copied from the loan. */
+  borrower?: string;
+  /** Collection: id of the "lent" transaction it repays. */
+  lentId?: string;
 }
 export interface Debt {
   id: string;
@@ -98,7 +127,8 @@ export function validateSplits(total: number, splits: Split[]): string | null {
 }
 
 export const signed = (t: Transaction) => {
-  if (t.kind === "transfer") return -t.amount;
+  if (t.kind === "transfer" || t.kind === "lent") return -t.amount;
+  if (t.kind === "collection") return t.amount;
   if (t.direction) return t.direction === "credit" ? t.amount : -t.amount;
   return t.kind === "expense" ? -t.amount : t.amount;
 };
@@ -162,12 +192,80 @@ export function netWorth(data: FinanceData) {
     if (b >= 0) assets += b;
     else liabilities += -b;
   }
+  for (const t of data.transactions)
+    if (t.kind === "lent" && includedTransaction(data, t))
+      assets += cents(lentRemaining(data, t.id));
   for (const d of data.debts) liabilities += cents(debtRemaining(data, d.id, true));
   return {
     assets: assets / 100,
     liabilities: liabilities / 100,
     net: (assets - liabilities) / 100,
   };
+}
+
+export function lentCollected(data: FinanceData, lentId: string) {
+  return (
+    data.transactions
+      .filter((t) => t.kind === "collection" && t.lentId === lentId)
+      .reduce((s, t) => s + cents(t.amount), 0) / 100
+  );
+}
+
+export function lentRemaining(data: FinanceData, lentId: string) {
+  const l = data.transactions.find((t) => t.id === lentId && t.kind === "lent");
+  if (!l) return 0;
+  return Math.max(0, (cents(l.amount) - cents(lentCollected(data, lentId))) / 100);
+}
+
+export function validateCollection(
+  data: FinanceData,
+  lentId: string,
+  toAccountId: string,
+  amount: number,
+) {
+  if (!data.transactions.some((t) => t.id === lentId && t.kind === "lent"))
+    return "Choose a loan to collect.";
+  if (!data.accounts.some((a) => a.id === toAccountId)) return "Choose the receiving account.";
+  if (!Number.isFinite(amount) || cents(amount) <= 0) return "Enter an amount greater than zero.";
+  if (cents(amount) > cents(lentRemaining(data, lentId)))
+    return "Amount exceeds the pending balance.";
+  return null;
+}
+
+/** Amount already refunded or reimbursed against an expense. */
+export function returnedAmount(data: FinanceData, expenseId: string) {
+  return (
+    data.transactions
+      .filter(
+        (t) =>
+          (t.kind === "refund" || t.kind === "reimbursement") && t.originalExpenseId === expenseId,
+      )
+      .reduce((s, t) => s + cents(t.amount), 0) / 100
+  );
+}
+
+export function validateReturn(data: FinanceData, expense: Transaction, amount: number) {
+  if (!Number.isFinite(amount) || cents(amount) <= 0) return "Enter an amount greater than zero.";
+  const left = cents(expense.amount) - cents(returnedAmount(data, expense.id));
+  if (cents(amount) > left) return `Only ${money(Math.max(0, left) / 100)} is left to return.`;
+  return null;
+}
+
+/** Spread a returned amount across the expense's splits proportionally, in cents; remainder to the first lines. */
+export function returnSplits(expense: Transaction, amount: number): Split[] {
+  const total = cents(amount);
+  const base = expense.splits.reduce((s, x) => s + cents(x.amount), 0);
+  if (!expense.splits.length || base <= 0) return [];
+  const shares = expense.splits.map((x) => Math.floor((cents(x.amount) * total) / base));
+  let rest = total - shares.reduce((a, b) => a + b, 0);
+  for (let i = 0; rest > 0; i = (i + 1) % shares.length, rest--) shares[i] = (shares[i] ?? 0) + 1;
+  return expense.splits
+    .map((x, i) => ({
+      categoryId: x.categoryId,
+      ...(x.subcategoryId ? { subcategoryId: x.subcategoryId } : {}),
+      amount: (shares[i] ?? 0) / 100,
+    }))
+    .filter((x) => x.amount > 0);
 }
 
 export interface Breakdown {
@@ -254,6 +352,7 @@ export function toCSV(data: FinanceData, txs = data.transactions) {
       "Original Expense",
       "Direction",
       "Include in Total",
+      "Borrower",
     ],
   ];
   for (const t of txs) {
@@ -274,6 +373,7 @@ export function toCSV(data: FinanceData, txs = data.transactions) {
         t.originalExpenseId ?? "",
         t.direction ?? "default",
         t.includeInTotal !== false ? "Yes" : "No",
+        t.borrower ?? "",
       ]);
     }
   }

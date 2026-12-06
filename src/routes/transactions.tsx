@@ -1,15 +1,19 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2, Undo2, HandCoins } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Amount, PageTitle, Panel } from "@/components/finance/AppShell";
 import { NativeSelect } from "@/components/finance/NativeSelect";
 import { TransactionDialog } from "@/components/finance/TransactionForm";
+import { QuickReturnDialog, type QuickReturn } from "@/components/finance/QuickReturnDialog";
 import {
   allTags,
   categoryLabel,
+  KIND_LABEL,
+  money,
+  returnedAmount,
   filterTransactions,
   signed,
   type Transaction,
@@ -49,6 +53,8 @@ function Ledger() {
   const navigate = Route.useNavigate();
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Transaction | undefined>();
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [quick, setQuick] = useState<QuickReturn | null>(null);
   const txs = filterTransactions(data, f);
   const setF = (patch: Partial<typeof f>) =>
     navigate({ to: ".", search: (prev) => ({ ...prev, ...patch }) });
@@ -119,96 +125,148 @@ function Ledger() {
             {txs.map((t) => {
               const debt = data.debts.find((d) => d.id === t.debtId);
               return (
-                <li key={t.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 py-3">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-baseline gap-x-2">
-                      <span className="num text-xs text-muted-foreground">{t.date}</span>
-                      <span className="truncate font-medium">{t.description}</span>
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      {data.accounts.find((a) => a.id === t.accountId)?.name ?? "Deleted account"}
-                      {" · "}
-                      {t.kind === "transfer"
-                        ? `Transfer → ${data.accounts.find((a) => a.id === t.toAccountId)?.name ?? "Deleted account"}`
-                        : t.splits.length > 1
-                          ? `Split: ${t.splits.map((s) => categoryLabel(data, s)).join(", ")}`
-                          : t.splits[0]
-                            ? categoryLabel(data, t.splits[0])
-                            : ""}
-                    </p>
-                    <div className="mt-1 flex flex-wrap gap-1">
-                      <Badge variant="secondary" className="capitalize">
-                        {t.kind}
-                      </Badge>
-                      {t.direction && (
-                        <Badge variant="outline">
-                          {t.direction === "credit" ? "Credit (+)" : "Debit (-)"}
-                        </Badge>
-                      )}
-                      {t.includeInTotal === false && <Badge variant="outline">Excluded</Badge>}
-                      {t.originalExpenseId && (
-                        <Badge variant="outline">
-                          Linked:{" "}
-                          {data.transactions.find((x) => x.id === t.originalExpenseId)
-                            ?.description ?? "Deleted expense"}
-                        </Badge>
-                      )}
-                    </div>
-                    {(t.tags.length > 0 || debt) && (
-                      <div className="mt-1 flex flex-wrap gap-1">
-                        {debt && <Badge variant="secondary">Pays {debt.name}</Badge>}
-                        {t.tags.map((g) => (
-                          <Button
-                            key={g}
-                            variant="ghost"
-                            size="sm"
-                            className="h-auto p-0"
-                            onClick={() => setF({ tag: g })}
-                          >
-                            <Badge variant="outline">#{g}</Badge>
-                          </Button>
-                        ))}
+                <li key={t.id} className="py-3">
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3">
+                    <div
+                      className="min-w-0 cursor-pointer"
+                      role="button"
+                      tabIndex={0}
+                      aria-expanded={expanded === t.id}
+                      aria-label={`Details for ${t.description}`}
+                      onClick={() => setExpanded(expanded === t.id ? null : t.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          setExpanded(expanded === t.id ? null : t.id);
+                        }
+                      }}
+                    >
+                      <div className="flex flex-wrap items-baseline gap-x-2">
+                        <span className="num text-xs text-muted-foreground">{t.date}</span>
+                        <span className="truncate font-medium">{t.description}</span>
                       </div>
-                    )}
+                      <p className="text-xs text-muted-foreground">
+                        {data.accounts.find((a) => a.id === t.accountId)?.name ?? "Deleted account"}
+                        {" · "}
+                        {t.kind === "transfer"
+                          ? `Transfer → ${data.accounts.find((a) => a.id === t.toAccountId)?.name ?? "Deleted account"}`
+                          : t.kind === "lent"
+                            ? `Lent to ${t.borrower ?? "—"}`
+                            : t.kind === "collection"
+                              ? `Collected from ${t.borrower ?? "—"}`
+                              : t.splits.length > 1
+                                ? `Split: ${t.splits.map((s) => categoryLabel(data, s)).join(", ")}`
+                                : t.splits[0]
+                                  ? categoryLabel(data, t.splits[0])
+                                  : ""}
+                      </p>
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        <Badge variant="secondary">{KIND_LABEL[t.kind]}</Badge>
+                        {t.direction && (
+                          <Badge variant="outline">
+                            {t.direction === "credit" ? "Credit (+)" : "Debit (-)"}
+                          </Badge>
+                        )}
+                        {t.includeInTotal === false && <Badge variant="outline">Excluded</Badge>}
+                        {t.originalExpenseId && (
+                          <Badge variant="outline">
+                            Linked:{" "}
+                            {data.transactions.find((x) => x.id === t.originalExpenseId)
+                              ?.description ?? "Deleted expense"}
+                          </Badge>
+                        )}
+                      </div>
+                      {(t.tags.length > 0 || debt) && (
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {debt && <Badge variant="secondary">Pays {debt.name}</Badge>}
+                          {t.tags.map((g) => (
+                            <Button
+                              key={g}
+                              variant="ghost"
+                              size="sm"
+                              className="h-auto p-0"
+                              onClick={() => setF({ tag: g })}
+                            >
+                              <Badge variant="outline">#{g}</Badge>
+                            </Button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex items-start gap-1">
+                      <Amount
+                        value={signed(t)}
+                        className={`mr-2 pt-1.5 ${t.kind === "income" ? "text-gain" : ""}`}
+                      />
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label="Edit"
+                        onClick={() => {
+                          setEditing(t);
+                          setOpen(true);
+                        }}
+                      >
+                        <Pencil className="size-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label="Delete"
+                        onClick={() => {
+                          if (!confirm("Delete this transaction?")) return;
+                          update((d) => ({
+                            ...d,
+                            transactions: d.transactions.filter((x) => x.id !== t.id),
+                          }));
+                          toast("Transaction deleted");
+                        }}
+                      >
+                        <Trash2 className="size-4" />
+                      </Button>
+                    </div>
                   </div>
-                  <div className="flex items-start gap-1">
-                    <Amount
-                      value={signed(t)}
-                      className={`mr-2 pt-1.5 ${t.kind === "income" ? "text-gain" : ""}`}
-                    />
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label="Edit"
-                      onClick={() => {
-                        setEditing(t);
-                        setOpen(true);
-                      }}
-                    >
-                      <Pencil className="size-4" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label="Delete"
-                      onClick={() => {
-                        if (!confirm("Delete this transaction?")) return;
-                        update((d) => ({
-                          ...d,
-                          transactions: d.transactions.filter((x) => x.id !== t.id),
-                        }));
-                        toast("Transaction deleted");
-                      }}
-                    >
-                      <Trash2 className="size-4" />
-                    </Button>
-                  </div>
+                  {expanded === t.id && (
+                    <div className="mt-3 rounded-md bg-muted p-3 text-sm">
+                      {t.kind === "expense" ? (
+                        <>
+                          {returnedAmount(data, t.id) > 0 && (
+                            <p className="mb-2 text-muted-foreground">
+                              Returned so far:{" "}
+                              <span className="num">{money(returnedAmount(data, t.id))}</span>
+                            </p>
+                          )}
+                          <div className="flex flex-wrap gap-2">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => setQuick({ expense: t, kind: "refund" })}
+                            >
+                              <Undo2 className="size-4" /> Mark as Refund
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => setQuick({ expense: t, kind: "reimbursement" })}
+                            >
+                              <HandCoins className="size-4" /> Record Reimbursement
+                            </Button>
+                          </div>
+                        </>
+                      ) : (
+                        <p className="text-muted-foreground">
+                          Refunds and reimbursements can be recorded on expenses.
+                        </p>
+                      )}
+                    </div>
+                  )}
                 </li>
               );
             })}
           </ul>
         )}
       </Panel>
+      <QuickReturnDialog value={quick} onClose={() => setQuick(null)} />
       <TransactionDialog open={open} onOpenChange={setOpen} initial={editing} />
     </>
   );

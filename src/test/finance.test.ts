@@ -12,6 +12,12 @@ import {
   emptyData,
   netWorth,
   validateSplits,
+  lentRemaining,
+  validateCollection,
+  returnSplits,
+  returnedAmount,
+  validateReturn,
+  type Transaction,
   type FinanceData,
 } from "@/lib/finance";
 
@@ -146,31 +152,78 @@ describe("extended finance rules", () => {
     ]);
     expect(spendingBreakdown(d)[0]?.subs[0]?.total).toBe(10.01);
   });
-  it("collection reduces receivable, deposits to bank, and preserves net worth", () => {
+  it("lent subtracts from the account, collections add back and reduce the pending balance", () => {
     const d = fixture();
-    d.accounts.push({ id: "lent", name: "Sam", type: "receivable", openingBalance: 200 });
     const before = netWorth(d).net;
-    expect(validateTransfer(d, "lent", "chk", 50, true)).toBeNull();
+    const chk = accountBalance(d, "chk");
     d.transactions.push({
-      id: "collection",
-      accountId: "lent",
-      toAccountId: "chk",
+      id: "lend",
+      accountId: "chk",
+      date: "2026-12-01",
+      description: "Lent to Sam",
+      kind: "lent",
+      amount: 200,
+      splits: [],
+      tags: [],
+      borrower: "Sam",
+    });
+    expect(accountBalance(d, "chk")).toBe(chk - 200);
+    expect(lentRemaining(d, "lend")).toBe(200);
+    expect(netWorth(d).net).toBe(before);
+    expect(incomeTotal(d)).toBe(0);
+    expect(validateCollection(d, "lend", "cc", 50)).toBeNull();
+    expect(validateCollection(d, "lend", "chk", 201)).toMatch(/exceeds/);
+    d.transactions.push({
+      id: "col",
+      accountId: "cc",
       date: "2026-12-06",
       description: "Collection",
-      kind: "transfer",
+      kind: "collection",
       amount: 50,
       splits: [],
       tags: [],
+      lentId: "lend",
     });
-    expect(accountBalance(d, "lent")).toBe(150);
-    expect(accountBalance(d, "chk")).toBe(950);
+    expect(lentRemaining(d, "lend")).toBe(150);
+    expect(accountBalance(d, "cc")).toBe(-150);
     expect(netWorth(d).net).toBe(before);
     expect(spendingBreakdown(d)[0]?.total).toBe(100);
-    expect(incomeTotal(d)).toBe(0);
-    expect(toCSV(d)).toContain("Collection");
-    expect(validateTransfer(d, "lent", "chk", 151, true)).toMatch(/exceeds/);
-    expect(validateTransfer(d, "lent", "cc", 10, true)).not.toBeNull();
     expect(validateTransfer(d, "chk", "chk", 10)).not.toBeNull();
+  });
+  it("quick refund splits proportionally and reduces category net spending", () => {
+    const d = fixture();
+    const exp: Transaction = {
+      id: "e",
+      accountId: "chk",
+      date: "2026-12-01",
+      description: "Shop",
+      kind: "expense",
+      amount: 30,
+      splits: [
+        { categoryId: "a", amount: 20 },
+        { categoryId: "b", amount: 10 },
+      ],
+      tags: [],
+    };
+    d.transactions = [exp];
+    const splits = returnSplits(exp, 10);
+    expect(splits.map((s) => s.amount)).toEqual([6.67, 3.33]);
+    d.transactions.push({
+      id: "r",
+      accountId: "chk",
+      date: "2026-12-02",
+      description: "Refund",
+      kind: "refund",
+      amount: 10,
+      splits,
+      tags: [],
+      originalExpenseId: "e",
+    });
+    const totals = Object.fromEntries(spendingBreakdown(d).map((b) => [b.categoryId, b.total]));
+    expect(totals).toEqual({ a: 13.33, b: 6.67 });
+    expect(returnedAmount(d, "e")).toBe(10);
+    expect(validateReturn(d, exp, 20)).toBeNull();
+    expect(validateReturn(d, exp, 20.01)).not.toBeNull();
   });
   it("credit/debit overrides change a single transaction's balance direction", () => {
     const d = fixture();

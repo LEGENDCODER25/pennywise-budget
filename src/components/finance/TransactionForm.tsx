@@ -13,6 +13,8 @@ import {
   validateSplits,
   validateTransfer,
   TX_TYPES,
+  KIND_LABEL,
+  isUncategorized,
   type Split,
   type Transaction,
   type TxKind,
@@ -65,7 +67,9 @@ function TxForm({ initial, onDone }: { initial?: Transaction | undefined; onDone
   const [originalExpenseId, setOriginalExpense] = useState(initial?.originalExpenseId ?? "");
   const [direction, setDirection] = useState<"" | "credit" | "debit">(initial?.direction ?? "");
   const [includeInTotal, setInclude] = useState(initial?.includeInTotal !== false);
+  const [borrower, setBorrower] = useState(initial?.borrower ?? "");
   const isTransfer = kind === "transfer";
+  const noCats = isUncategorized(kind);
   const isReturn = kind === "refund" || kind === "reimbursement";
   const [split, setSplit] = useState((initial?.splits.length ?? 0) > 1);
   const toRow = (s?: Split): Row => ({
@@ -87,7 +91,13 @@ function TxForm({ initial, onDone }: { initial?: Transaction | undefined; onDone
   }));
   const splitError = isTransfer
     ? validateTransfer(data, accountId, toAccountId, total)
-    : validateSplits(total, splits);
+    : kind === "lent" && !borrower.trim()
+      ? "Enter the borrower's name."
+      : noCats
+        ? total > 0
+          ? null
+          : "Enter a total amount greater than zero."
+        : validateSplits(total, splits);
   const error = !accountId
     ? "Add an account first."
     : !date
@@ -96,7 +106,7 @@ function TxForm({ initial, onDone }: { initial?: Transaction | undefined; onDone
         ? "Enter a valid amount."
         : !description.trim()
           ? "Add a description."
-          : !isTransfer && split && rows.length < 2
+          : !noCats && split && rows.length < 2
             ? "A split needs at least two lines."
             : splitError;
   const remaining = splitRemaining(total, splits);
@@ -123,9 +133,11 @@ function TxForm({ initial, onDone }: { initial?: Transaction | undefined; onDone
       description: description.trim(),
       kind,
       amount: total,
-      splits: isTransfer ? [] : splits,
+      splits: noCats ? [] : splits,
       includeInTotal,
-      ...(isTransfer ? { toAccountId } : direction ? { direction } : {}),
+      ...(isTransfer ? { toAccountId } : !noCats && direction ? { direction } : {}),
+      ...(noCats && kind !== "transfer" && borrower.trim() ? { borrower: borrower.trim() } : {}),
+      ...(kind === "collection" && initial?.lentId ? { lentId: initial.lentId } : {}),
       ...(isReturn && originalExpenseId ? { originalExpenseId } : {}),
       tags: [
         ...new Set(
@@ -152,14 +164,17 @@ function TxForm({ initial, onDone }: { initial?: Transaction | undefined; onDone
       <div className="space-y-1.5">
         <Label htmlFor="tx-type">Transaction type</Label>
         <NativeSelect id="tx-type" value={kind} onChange={(e) => setKind(e.target.value as TxKind)}>
-          {TX_TYPES.map((k) => (
+          {(initial && !TX_TYPES.includes(initial.kind)
+            ? [...TX_TYPES, initial.kind]
+            : TX_TYPES
+          ).map((k) => (
             <option key={k} value={k}>
-              {k.charAt(0).toUpperCase() + k.slice(1)}
+              {KIND_LABEL[k]}
             </option>
           ))}
         </NativeSelect>
       </div>
-      {!isTransfer && (
+      {!noCats && (
         <div className="space-y-1.5">
           <Label>Direction override</Label>
           <div className="grid grid-cols-3 gap-1 rounded-md bg-muted p-1">
@@ -220,6 +235,17 @@ function TxForm({ initial, onDone }: { initial?: Transaction | undefined; onDone
                   </option>
                 ))}
             </NativeSelect>
+          </div>
+        )}
+        {kind === "lent" && (
+          <div className="space-y-1.5">
+            <Label htmlFor="tx-borrower">Borrower's Name</Label>
+            <Input
+              id="tx-borrower"
+              value={borrower}
+              onChange={(e) => setBorrower(e.target.value)}
+              placeholder="e.g. Sam"
+            />
           </div>
         )}
         {isReturn && (
@@ -299,7 +325,7 @@ function TxForm({ initial, onDone }: { initial?: Transaction | undefined; onDone
         )}
       </div>
 
-      {!isTransfer && (
+      {!noCats && (
         <div className="border-t border-border pt-3">
           <div className="mb-3 flex items-center justify-between gap-2">
             <span className="text-sm font-medium">Category</span>

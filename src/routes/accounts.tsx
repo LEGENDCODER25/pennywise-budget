@@ -9,7 +9,18 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Amount, PageTitle, Panel } from "@/components/finance/AppShell";
 import { NativeSelect } from "@/components/finance/NativeSelect";
-import { ACCOUNT_TYPES, accountBalance, uid, type Account, type AccountType } from "@/lib/finance";
+import {
+  ACCOUNT_TYPES,
+  accountBalance,
+  accountTypeLabel,
+  lentCollected,
+  lentRemaining,
+  money,
+  uid,
+  type Account,
+  type AccountType,
+  type Transaction,
+} from "@/lib/finance";
 import { useFinance } from "@/lib/finance-store";
 
 export const Route = createFileRoute("/accounts")({
@@ -40,7 +51,10 @@ function Accounts() {
   const [opening, setOpening] = useState("");
   const [defaultMode, setMode] = useState<"income" | "expense">("expense");
   const [includeInTotal, setInclude] = useState(true);
-  const [collect, setCollect] = useState<Account | null>(null);
+  const [collect, setCollect] = useState<Transaction | null>(null);
+  const loans = data.transactions
+    .filter((t) => t.kind === "lent")
+    .sort((a, b) => b.date.localeCompare(a.date));
 
   const clear = () => {
     setEditId(null);
@@ -51,12 +65,7 @@ function Accounts() {
     setInclude(true);
   };
   const save = () => {
-    if (
-      !name.trim() ||
-      !Number.isFinite(Number(opening)) ||
-      (type === "receivable" && Number(opening) < 0)
-    )
-      return;
+    if (!name.trim() || !Number.isFinite(Number(opening))) return;
     const acc: Account = {
       id: editId ?? uid(),
       name: name.trim(),
@@ -90,7 +99,7 @@ function Accounts() {
                   <div className="min-w-0">
                     <p className="truncate font-medium">{a.name}</p>
                     <p className="text-xs text-muted-foreground">
-                      {ACCOUNT_TYPES.find((t) => t.value === a.type)?.label} · opened at{" "}
+                      {accountTypeLabel(a.type)} · opened at{" "}
                       <span className="num">{a.openingBalance.toFixed(2)}</span>
                     </p>
                     {a.includeInTotal === false && (
@@ -99,16 +108,6 @@ function Accounts() {
                   </div>
                   <div className="flex flex-wrap items-center justify-end gap-1">
                     <Amount value={accountBalance(data, a.id)} className="mr-2 text-lg" />
-                    {a.type === "receivable" && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={accountBalance(data, a.id) <= 0}
-                        onClick={() => setCollect(a)}
-                      >
-                        Record Collection
-                      </Button>
-                    )}
                     <Button
                       variant="ghost"
                       size="icon"
@@ -203,18 +202,8 @@ function Accounts() {
               <Label htmlFor="acc-include">Include in Total</Label>
               <Switch id="acc-include" checked={includeInTotal} onCheckedChange={setInclude} />
             </div>
-            {type === "receivable" && Number(opening) < 0 && (
-              <p className="text-sm text-loss">Enter a non-negative amount owed to you.</p>
-            )}
             <div className="flex gap-2">
-              <Button
-                onClick={save}
-                disabled={
-                  !name.trim() ||
-                  !Number.isFinite(Number(opening)) ||
-                  (type === "receivable" && Number(opening) < 0)
-                }
-              >
+              <Button onClick={save} disabled={!name.trim() || !Number.isFinite(Number(opening))}>
                 {editId ? "Save" : "Add account"}
               </Button>
               {editId && (
@@ -226,7 +215,50 @@ function Accounts() {
           </div>
         </Panel>
       </div>
-      <CollectionDialog account={collect} onClose={() => setCollect(null)} />
+      <Panel title="Money Lent / To Collect" className="mt-6">
+        {loans.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            Nothing lent yet. Add a transaction with the type "Lent" to track money someone owes
+            you.
+          </p>
+        ) : (
+          <ul className="divide-y divide-border">
+            {loans.map((l) => {
+              const pending = lentRemaining(data, l.id);
+              return (
+                <li
+                  key={l.id}
+                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate font-medium">{l.borrower ?? l.description}</p>
+                    <p className="text-xs text-muted-foreground">
+                      <span className="num">{l.date}</span> · lent{" "}
+                      <span className="num">{money(l.amount)}</span> from{" "}
+                      {data.accounts.find((a) => a.id === l.accountId)?.name ?? "Deleted account"} ·
+                      collected <span className="num">{money(lentCollected(data, l.id))}</span>
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className={`num font-medium ${pending > 0 ? "" : "text-gain"}`}>
+                      {pending > 0 ? money(pending) : "Settled"}
+                    </span>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={pending <= 0}
+                      onClick={() => setCollect(l)}
+                    >
+                      Record Collection
+                    </Button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Panel>
+      <CollectionDialog loan={collect} onClose={() => setCollect(null)} />
     </>
   );
 }
