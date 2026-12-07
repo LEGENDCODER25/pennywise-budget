@@ -3,11 +3,12 @@ import { useRef, useState } from "react";
 import { X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { useConfirm } from "@/components/finance/ConfirmDialog";
-import { Download, Upload } from "lucide-react";
+import { Download, FileSpreadsheet, Trash2, Upload } from "lucide-react";
+import { exportExcel } from "@/lib/excel";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { PageTitle, Panel } from "@/components/finance/AppShell";
-import { isBackupLike, normalizeData } from "@/lib/finance";
+import { KIND_LABEL, isBackupLike, money, normalizeData } from "@/lib/finance";
 import { useFinance } from "@/lib/finance-store";
 
 export const Route = createFileRoute("/settings")({
@@ -59,7 +60,7 @@ function Settings() {
       const parsed: unknown = JSON.parse(await f.text());
       if (!isBackupLike(parsed)) throw new Error("bad");
       const { app: _a, exportedAt: _e, ...rest } = parsed as Record<string, unknown>;
-      if (!confirm("Replace everything in this browser with this backup?")) return;
+      if (!(await ask({ title: "Replace everything in this browser with this backup?", action: "Restore", destructive: true }))) return;
       restore(normalizeData(rest));
       toast.success("Backup restored.");
     } catch {
@@ -99,14 +100,51 @@ function Settings() {
           <Button type="submit" variant="outline" disabled={!purpose.trim()}>Add</Button>
         </form>
       </Panel>
+      <Panel title="Recurring payments" className="mb-6">
+        <p className="mb-3 text-sm text-muted-foreground">
+          Created when you pick "Repeat" on a new transaction. Due entries are added automatically each
+          time you open the app.
+        </p>
+        {data.recurring.length === 0 ? (
+          <p className="text-xs text-muted-foreground">No recurring payments yet</p>
+        ) : (
+          <ul className="divide-y divide-border">
+            {data.recurring.map((r) => (
+              <li key={r.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 py-2 text-sm">
+                <div className="min-w-0">
+                  <p className="truncate font-medium">{r.template.description}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {KIND_LABEL[r.template.kind]} · <span className="num">{money(r.template.amount)}</span> ·{" "}
+                    {r.frequency === "weekly" ? "every week" : "every month"} · next <span className="num">{r.nextDate}</span>
+                  </p>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Stop ${r.template.description}`}
+                  onClick={async () => {
+                    if (!(await ask({ title: `Stop "${r.template.description}"?`, description: "Entries already created stay in your books.", action: "Stop" }))) return;
+                    update((d) => ({ ...d, recurring: d.recurring.filter((x) => x.id !== r.id) }));
+                  }}
+                >
+                  <Trash2 className="size-4" />
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
       <Panel title="Backup & restore">
         <p className="mb-4 text-sm text-muted-foreground">
           The backup includes accounts, categories, sub-categories, tags, transactions, debts and
-          loans, money lent and stock items. On iPhone, choose "Save to Files" after downloading.
+          loans, money lent and borrowed, budgets, recurring payments and stock items. On iPhone, choose "Save to Files" after downloading.
         </p>
         <div className="flex flex-wrap gap-2">
           <Button onClick={backup}>
             <Download className="size-4" /> Download Full Backup (.json)
+          </Button>
+          <Button variant="outline" onClick={() => void exportExcel(data)}>
+            <FileSpreadsheet className="size-4" /> Export to Excel (.xlsx)
           </Button>
           <Button variant="outline" onClick={() => fileRef.current?.click()}>
             <Upload className="size-4" /> Restore From Backup (.json)

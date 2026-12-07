@@ -1,7 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useConfirm } from "@/components/finance/ConfirmDialog";
 import { useState } from "react";
-import { Pencil, Trash2 } from "lucide-react";
+import { CalendarPlus, Pencil, Trash2, Volume2 } from "lucide-react";
+import { PaybackDialog } from "@/components/finance/PaybackDialog";
+import { SOUNDS, downloadFile, playSound } from "@/lib/sounds";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -17,12 +19,17 @@ import {
   lentCollected,
   lentRemaining,
   money,
+  icsReminder,
+  nextDueDate,
+  payableOwed,
+  paybacks,
   uid,
+  type ReminderSound,
   type Account,
   type AccountType,
   type Transaction,
 } from "@/lib/finance";
-import { useFinance } from "@/lib/finance-store";
+import { today, useFinance } from "@/lib/finance-store";
 
 export const Route = createFileRoute("/accounts")({
   head: () => ({
@@ -53,6 +60,11 @@ function Accounts() {
   const [defaultMode, setMode] = useState<"income" | "expense">("expense");
   const [includeInTotal, setInclude] = useState(true);
   const [collect, setCollect] = useState<Transaction | null>(null);
+  const [lender, setLender] = useState("");
+  const [dueDay, setDueDay] = useState("");
+  const [sound, setSound] = useState<ReminderSound>("chime");
+  const [payback, setPayback] = useState<Account | null>(null);
+  const payables = data.accounts.filter((a) => a.type === "payable");
   const loans = data.transactions
     .filter((t) => t.kind === "lent")
     .sort((a, b) => b.date.localeCompare(a.date));
@@ -61,6 +73,23 @@ function Accounts() {
   const ask = useConfirm();
   const actions = (a: Account) => (
     <>
+      {a.dueDay && (
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={`Download .ics Calendar Reminder for ${a.name}`}
+          title="Download .ics Calendar Reminder"
+          onClick={() =>
+            downloadFile(
+              `${a.name.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-reminder.ics`,
+              icsReminder(a, today()),
+              "text/calendar",
+            )
+          }
+        >
+          <CalendarPlus className="size-4" />
+        </Button>
+      )}
       <Button
         variant="ghost"
         size="icon"
@@ -72,6 +101,9 @@ function Accounts() {
           setOpening(String(a.openingBalance));
           setMode(a.defaultMode ?? "expense");
           setInclude(a.includeInTotal !== false);
+          setLender(a.lender ?? "");
+          setDueDay(a.dueDay ? String(a.dueDay) : "");
+          setSound(a.reminderSound ?? "chime");
         }}
       >
         <Pencil className="size-4" />
@@ -102,16 +134,24 @@ function Accounts() {
     setOpening("");
     setMode("expense");
     setInclude(true);
+    setLender("");
+    setDueDay("");
+    setSound("chime");
   };
+  const dueNum = Number(dueDay);
+  const dueOk = dueDay === "" || (Number.isInteger(dueNum) && dueNum >= 1 && dueNum <= 31);
   const save = () => {
-    if (!name.trim() || !Number.isFinite(Number(opening))) return;
+    if (!name.trim() || !Number.isFinite(Number(opening)) || !dueOk) return;
     const acc: Account = {
       id: editId ?? uid(),
       name: name.trim(),
       type,
-      openingBalance: Number(opening) || 0,
+      // Borrowed money is always owed, so store it as negative however it was typed.
+      openingBalance: type === "payable" ? -Math.abs(Number(opening) || 0) : Number(opening) || 0,
       defaultMode,
       includeInTotal,
+      ...(type === "payable" && lender.trim() ? { lender: lender.trim() } : {}),
+      ...(dueDay ? { dueDay: dueNum, reminderSound: sound } : {}),
     };
     update((d) => ({
       ...d,
@@ -212,8 +252,14 @@ function Accounts() {
                 ))}
               </NativeSelect>
             </div>
+            {type === "payable" && (
+              <div className="space-y-1.5">
+                <Label htmlFor="acc-lender">Borrowed from</Label>
+                <Input id="acc-lender" value={lender} onChange={(e) => setLender(e.target.value)} placeholder="e.g. Mom, Alex" />
+              </div>
+            )}
             <div className="space-y-1.5">
-              <Label htmlFor="acc-open">Opening balance</Label>
+              <Label htmlFor="acc-open">{type === "payable" ? "Amount borrowed" : "Opening balance"}</Label>
               <Input
                 id="acc-open"
                 className="num"
@@ -235,12 +281,36 @@ function Accounts() {
                 <option value="income">Income</option>
               </NativeSelect>
             </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="acc-due">Payment due day (optional)</Label>
+              <Input id="acc-due" className="num" type="number" min="1" max="31" value={dueDay} onChange={(e) => setDueDay(e.target.value)} placeholder="Day of month, e.g. 15" />
+              {!dueOk && <p className="text-xs text-loss">Enter a day from 1 to 31.</p>}
+            </div>
+            {dueDay && dueOk && (
+              <div className="space-y-1.5">
+                <Label htmlFor="acc-sound">Reminder sound</Label>
+                <div className="flex gap-2">
+                  <NativeSelect id="acc-sound" value={sound} onChange={(e) => setSound(e.target.value as ReminderSound)}>
+                    {SOUNDS.map((x) => (
+                      <option key={x.value} value={x.value}>{x.label}</option>
+                    ))}
+                  </NativeSelect>
+                  <Button type="button" variant="outline" size="icon" aria-label="Preview sound" disabled={sound === "none"} onClick={() => playSound(sound)}>
+                    <Volume2 className="size-4" />
+                  </Button>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Plays on the Dashboard when a payment is 3 days away. After saving, use the calendar
+                  button on the account to add a repeating reminder to your iPhone Calendar.
+                </p>
+              </div>
+            )}
             <div className="flex items-center justify-between">
               <Label htmlFor="acc-include">Include in Total</Label>
               <Switch id="acc-include" checked={includeInTotal} onCheckedChange={setInclude} />
             </div>
             <div className="flex gap-2">
-              <Button onClick={save} disabled={!name.trim() || !Number.isFinite(Number(opening))}>
+              <Button onClick={save} disabled={!name.trim() || !Number.isFinite(Number(opening)) || !dueOk}>
                 {editId ? "Save" : "Add account"}
               </Button>
               {editId && (
@@ -296,6 +366,54 @@ function Accounts() {
         )}
       </Panel>
       <CollectionDialog loan={collect} onClose={() => setCollect(null)} />
+      <Panel title="Money Borrowed / To Pay Back" className="mt-6">
+        {payables.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            Nothing borrowed. Add an account with the type "Borrowed / Loan Payable" when someone lends
+            you money.
+          </p>
+        ) : (
+          <ul className="divide-y divide-border">
+            {payables.map((p) => {
+              const owed = payableOwed(data, p.id);
+              const paid = paybacks(data, p.id);
+              return (
+                <li key={p.id} className="py-3">
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate font-medium">{p.lender || p.name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        borrowed <span className="num">{money(-p.openingBalance)}</span> · paid back{" "}
+                        <span className="num">{money(paid.reduce((s, t) => s + t.amount, 0))}</span>
+                        {p.dueDay ? ` · next due ${nextDueDate(p.dueDay, today())}` : ""}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className={`num font-medium ${owed > 0 ? "text-loss" : "text-gain"}`}>
+                        {owed > 0 ? money(owed) : "Paid off"}
+                      </span>
+                      <Button variant="outline" size="sm" disabled={owed <= 0} onClick={() => setPayback(p)}>
+                        Record Payback
+                      </Button>
+                    </div>
+                  </div>
+                  {paid.length > 0 && (
+                    <ul className="mt-2 space-y-0.5 border-l-2 border-border pl-3 text-xs text-muted-foreground">
+                      {paid.map((t) => (
+                        <li key={t.id}>
+                          <span className="num">{t.date}</span> · <span className="num">{money(t.amount)}</span> from{" "}
+                          {data.accounts.find((a) => a.id === t.accountId)?.name ?? "Deleted account"}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Panel>
+      <PaybackDialog payable={payback} onClose={() => setPayback(null)} />
     </>
   );
 }

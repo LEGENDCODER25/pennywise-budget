@@ -12,6 +12,9 @@ import {
   uid,
   validateSplits,
   validateTransfer,
+  advance,
+  type Frequency,
+  type Recurring,
   TX_TYPES,
   KIND_LABEL,
   isUncategorized,
@@ -79,6 +82,7 @@ function TxForm({ initial, onDone }: { initial?: Transaction | undefined; onDone
   const [includeInTotal, setInclude] = useState(initial?.includeInTotal !== false);
   const [borrower, setBorrower] = useState(initial?.borrower ?? "");
   const [purpose, setPurpose] = useState(initial?.purpose ?? "");
+  const [repeat, setRepeat] = useState<"" | Frequency>("");
   const isTransfer = kind === "transfer";
   const noCats = isUncategorized(kind);
   const isReturn = kind === "refund" || kind === "reimbursement";
@@ -158,8 +162,17 @@ function TxForm({ initial, onDone }: { initial?: Transaction | undefined; onDone
       ],
       ...(kind === "expense" && debtId ? { debtId } : {}),
     };
+    const rule: Recurring | null =
+      !initial && repeat
+        ? (() => {
+            const { id: _i, date: _d, ...template } = tx;
+            return { id: uid(), frequency: repeat, nextDate: advance(date, repeat), template };
+          })()
+        : null;
+    if (rule) tx.recurringId = rule.id;
     update((d) => ({
       ...d,
+      recurring: rule ? [...d.recurring, rule] : d.recurring,
       transactions: initial
         ? d.transactions.map((t) => (t.id === tx.id ? tx : t))
         : [...d.transactions, tx],
@@ -321,6 +334,20 @@ function TxForm({ initial, onDone }: { initial?: Transaction | undefined; onDone
             ))}
           </NativeSelect>
         </div>
+        {!initial && kind !== "lent" && (
+          <div className="space-y-1.5">
+            <Label htmlFor="tx-repeat">Repeat</Label>
+            <NativeSelect
+              id="tx-repeat"
+              value={repeat}
+              onChange={(e) => setRepeat(e.target.value as "" | Frequency)}
+            >
+              <option value="">Does not repeat</option>
+              <option value="weekly">Every week</option>
+              <option value="monthly">Every month</option>
+            </NativeSelect>
+          </div>
+        )}
         <div className="space-y-1.5">
           <Label htmlFor="tx-tags">Tags</Label>
           <Input

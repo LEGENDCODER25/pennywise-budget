@@ -15,6 +15,9 @@ import {
 } from "@/lib/finance";
 import { SpendingStats } from "@/components/finance/SpendingStats";
 import { useFinance } from "@/lib/finance-store";
+import { CategoryPie, IncomeExpenseChart } from "@/components/finance/DashboardCharts";
+import { DueReminders } from "@/components/finance/DueReminders";
+import { BudgetBars } from "@/components/finance/BudgetBars";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -89,6 +92,7 @@ function Dashboard() {
         }
       />
 
+      <DueReminders />
       <section className="mb-6 grid gap-4 rounded-lg bg-primary p-6 text-primary-foreground md:grid-cols-[1.4fr_1fr_1fr]">
         <div>
           <p className="text-xs uppercase tracking-widest opacity-75">Net worth</p>
@@ -169,6 +173,24 @@ function Dashboard() {
           <SpendingStats data={data} txs={txs} />
         </Panel>
       </div>
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+        <Panel title="Income vs. expenses">
+          <IncomeExpenseChart />
+        </Panel>
+        <Panel title={`Category spending · ${period === "month" ? "this month" : "all time"}`}>
+          <CategoryPie txs={txs} />
+        </Panel>
+      </div>
+      {data.budgets.length > 0 && (
+        <Panel className="mt-6">
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="text-lg font-semibold">Budgets this month</h2>
+            <Link to="/budgets" className="text-sm text-primary underline">Manage</Link>
+          </div>
+          <BudgetBars month={monthKey} />
+        </Panel>
+      )}
 
       <div className="mt-10 flex flex-wrap gap-2 border-t border-border pt-4 text-xs text-muted-foreground">
         <span className="mr-2 self-center">Data lives only in this browser.</span>

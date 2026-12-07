@@ -10,6 +10,7 @@ const NAV = [
   { to: "/accounts", label: "Accounts" },
   { to: "/categories", label: "Categories" },
   { to: "/debts", label: "Debts & Loans" },
+  { to: "/budgets", label: "Budgets" },
   { to: "/stock", label: "Stock" },
   { to: "/settings", label: "Settings" },
 ] as const;

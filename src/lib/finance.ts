@@ -1,4 +1,4 @@
-export type AccountType = "checking" | "savings" | "credit" | "cash" | "loan" | "receivable";
+export type AccountType = "checking" | "savings" | "credit" | "cash" | "loan" | "payable" | "receivable";
 
 export const ACCOUNT_TYPES: { value: AccountType; label: string }[] = [
   { value: "checking", label: "Checking" },
@@ -6,6 +6,7 @@ export const ACCOUNT_TYPES: { value: AccountType; label: string }[] = [
   { value: "credit", label: "Credit Card" },
   { value: "cash", label: "Cash" },
   { value: "loan", label: "Loan" },
+  { value: "payable", label: "Borrowed / Loan Payable" },
 ];
 /** Legacy "receivable" accounts from older saved data keep working; new ones can't be created. */
 export const accountTypeLabel = (t: AccountType) =>
@@ -21,6 +22,25 @@ export interface Account {
   openingBalance: number;
   defaultMode?: "income" | "expense";
   includeInTotal?: boolean;
+  /** Payable: who lent the money to you. */
+  lender?: string;
+  /** Day of month (1-31) a payment is due; enables reminders. */
+  dueDay?: number;
+  reminderSound?: ReminderSound;
+}
+export type ReminderSound = "chime" | "bell" | "beep" | "none";
+export interface Budget {
+  categoryId: string;
+  /** Monthly spending limit. */
+  amount: number;
+}
+export type Frequency = "weekly" | "monthly";
+export interface Recurring {
+  id: string;
+  frequency: Frequency;
+  /** Date (YYYY-MM-DD) of the next entry to create. */
+  nextDate: string;
+  template: Omit<Transaction, "id" | "date">;
 }
 export interface Subcategory {
   id: string;
@@ -81,6 +101,8 @@ export interface Transaction {
   lentId?: string;
   /** One of FinanceData.purposes, chosen from the Purpose dropdown. */
   purpose?: string;
+  /** Created automatically from this recurring rule. */
+  recurringId?: string;
 }
 export interface Debt {
   id: string;
@@ -106,6 +128,8 @@ export interface FinanceData {
   stock: StockItem[];
   /** Options for the transaction Purpose dropdown, edited in Settings. */
   purposes: string[];
+  budgets: Budget[];
+  recurring: Recurring[];
 }
 
 export const DEFAULT_PURPOSES = ["Personal", "Household", "Business", "Gift"];
@@ -448,7 +472,7 @@ export function adjustStockQuantity(quantity: number, delta: number) {
 }
 
 export function emptyData(): FinanceData {
-  return { accounts: [], categories: [], transactions: [], debts: [], stock: [], purposes: [...DEFAULT_PURPOSES] };
+  return { accounts: [], categories: [], transactions: [], debts: [], stock: [], purposes: [...DEFAULT_PURPOSES], budgets: [], recurring: [] };
 }
 
 export function sampleData(): FinanceData {
@@ -517,6 +541,8 @@ export function sampleData(): FinanceData {
     categories: [food, home, trans, income, debtCat],
     debts: [car],
     stock: [],
+    budgets: [{ categoryId: food.id, amount: 400 }],
+    recurring: [],
     purposes: [...DEFAULT_PURPOSES],
     transactions: [
       tx(checking.id, 1, "Paycheck", "income", 3100, [s(income, 0, 3100)]),
@@ -541,7 +567,7 @@ export function sampleData(): FinanceData {
 }
 
 const COLLECTIONS = ["accounts", "categories", "transactions", "debts", "stock"] as const;
-const FILLED = [...COLLECTIONS, "purposes"] as const;
+const FILLED = [...COLLECTIONS, "purposes", "budgets", "recurring"] as const;
 
 /** Upgrade any saved/backup object to the current shape without dropping anything. */
 export function normalizeData(raw: unknown): FinanceData {
@@ -557,4 +583,142 @@ export function isBackupLike(raw: unknown): boolean {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
   const src = raw as Record<string, unknown>;
   return COLLECTIONS.some((k) => Array.isArray(src[k]));
+}
+
+// ---------- Borrowed money (payables) ----------
+/** What you still owe on a payable account (positive). */
+export const payableOwed = (data: FinanceData, accountId: string) =>
+  Math.max(0, -accountBalance(data, accountId));
+
+/** Paybacks are transfers into the payable account. */
+export const paybacks = (data: FinanceData, accountId: string) =>
+  data.transactions
+    .filter((t) => t.kind === "transfer" && t.toAccountId === accountId)
+    .sort((a, b) => b.date.localeCompare(a.date));
+
+export function validatePayback(data: FinanceData, payableId: string, fromId: string, amount: number) {
+  const err = validateTransfer(data, fromId, payableId, amount);
+  if (err) return err;
+  if (cents(amount) > cents(payableOwed(data, payableId))) return "Amount exceeds what you owe.";
+  return null;
+}
+
+// ---------- Budgets ----------
+export function budgetProgress(data: FinanceData, monthKey: string) {
+  const spent = new Map(
+    spendingBreakdown(data, data.transactions.filter((t) => t.date.startsWith(monthKey))).map(
+      (b) => [b.categoryId, b.total],
+    ),
+  );
+  return data.budgets.map((b) => {
+    const used = spent.get(b.categoryId) ?? 0;
+    return {
+      categoryId: b.categoryId,
+      name: data.categories.find((c) => c.id === b.categoryId)?.name ?? "Deleted category",
+      budget: b.amount,
+      spent: used,
+      left: (cents(b.amount) - cents(used)) / 100,
+      pct: b.amount > 0 ? Math.round((used / b.amount) * 100) : 0,
+    };
+  });
+}
+
+// ---------- Dates ----------
+const ymd = (d: Date) => d.toISOString().slice(0, 10);
+const parse = (s: string) => new Date(`${s}T00:00:00Z`);
+const daysIn = (y: number, m: number) => new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+/** Same day next month, clamped to month end (Jan 31 → Feb 28). `anchor` keeps the original day. */
+export function addMonth(date: string, anchor = parse(date).getUTCDate()) {
+  const d = parse(date);
+  const y = d.getUTCFullYear() + (d.getUTCMonth() === 11 ? 1 : 0);
+  const m = (d.getUTCMonth() + 1) % 12;
+  return ymd(new Date(Date.UTC(y, m, Math.min(anchor, daysIn(y, m)))));
+}
+export function advance(date: string, f: Frequency, anchor?: number) {
+  if (f === "monthly") return addMonth(date, anchor);
+  const d = parse(date);
+  d.setUTCDate(d.getUTCDate() + 7);
+  return ymd(d);
+}
+
+// ---------- Recurring ----------
+/** Create every scheduled entry due on or before `today` and move rules forward. */
+export function applyRecurring(data: FinanceData, today: string): FinanceData {
+  if (!data.recurring.length) return data;
+  const created: Transaction[] = [];
+  let changed = false;
+  const recurring = data.recurring.map((r) => {
+    let next = r.nextDate;
+    const anchor = Number(r.nextDate.slice(8, 10));
+    for (let i = 0; next <= today && i < 500; i++) {
+      created.push({ ...r.template, id: uid(), date: next, recurringId: r.id });
+      next = advance(next, r.frequency, anchor);
+    }
+    if (next === r.nextDate) return r;
+    changed = true;
+    return { ...r, nextDate: next };
+  });
+  return changed ? { ...data, recurring, transactions: [...data.transactions, ...created] } : data;
+}
+
+// ---------- Payment reminders ----------
+/** Next date (on or after today) that falls on the account's due day. */
+export function nextDueDate(dueDay: number, today: string) {
+  const d = parse(today);
+  const y = d.getUTCFullYear();
+  const m = d.getUTCMonth();
+  const thisMonth = ymd(new Date(Date.UTC(y, m, Math.min(dueDay, daysIn(y, m)))));
+  return thisMonth >= today ? thisMonth : addMonth(thisMonth, dueDay);
+}
+export const daysBetween = (a: string, b: string) =>
+  Math.round((parse(b).getTime() - parse(a).getTime()) / 86400000);
+
+const icsText = (s: string) => s.replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\n/g, "\\n");
+export function icsReminder(account: Account, today: string, stamp = new Date()) {
+  const day = account.dueDay ?? 1;
+  const start = nextDueDate(day, today).replace(/-/g, "");
+  const dt = stamp.toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
+  return [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Ledgerly//Payment reminder//EN",
+    "CALSCALE:GREGORIAN",
+    "BEGIN:VEVENT",
+    `UID:ledgerly-${account.id}@ledgerly`,
+    `DTSTAMP:${dt}`,
+    `DTSTART;VALUE=DATE:${start}`,
+    `RRULE:FREQ=MONTHLY;BYMONTHDAY=${day > 28 ? -1 : day}`,
+    `SUMMARY:${icsText(`Payment due: ${account.name}`)}`,
+    `DESCRIPTION:${icsText("Reminder from Ledgerly")}`,
+    "BEGIN:VALARM",
+    "ACTION:DISPLAY",
+    `DESCRIPTION:${icsText(`${account.name} payment is due`)}`,
+    "TRIGGER:-P1D",
+    "END:VALARM",
+    "BEGIN:VALARM",
+    "ACTION:DISPLAY",
+    `DESCRIPTION:${icsText(`${account.name} payment is due today`)}`,
+    "TRIGGER:PT9H",
+    "END:VALARM",
+    "END:VEVENT",
+    "END:VCALENDAR",
+  ].join("\r\n");
+}
+
+// ---------- Charts ----------
+export function monthlyIncomeExpense(data: FinanceData, today: string, months = 6) {
+  const out: { month: string; label: string; income: number; expenses: number }[] = [];
+  const d = parse(today);
+  for (let i = months - 1; i >= 0; i--) {
+    const m = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - i, 1));
+    const key = ymd(m).slice(0, 7);
+    const txs = data.transactions.filter((t) => t.date.startsWith(key));
+    out.push({
+      month: key,
+      label: m.toLocaleString("en-US", { month: "short", timeZone: "UTC" }),
+      income: incomeTotal(data, txs),
+      expenses: spendingBreakdown(data, txs).reduce((s, b) => s + cents(b.total), 0) / 100,
+    });
+  }
+  return out;
 }

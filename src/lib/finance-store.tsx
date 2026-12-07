@@ -1,5 +1,8 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { emptyData, normalizeData, sampleData, type FinanceData } from "./finance";
+import { applyRecurring, emptyData, normalizeData, sampleData, type FinanceData } from "./finance";
+
+/** Local calendar date, YYYY-MM-DD. */
+export const today = () => new Date().toLocaleDateString("en-CA");
 
 // Never rename this key: it holds the user's saved books across app versions.
 const KEY = "ledgerly:data:v1";
@@ -27,7 +30,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       setCanSave(true);
     } else {
       try {
-        setData(normalizeData(JSON.parse(raw)));
+        setData(applyRecurring(normalizeData(JSON.parse(raw)), today()));
         // Keep a copy of what was there before this version touched it.
         localStorage.setItem(SAFETY_KEY, raw);
         setCanSave(true);
@@ -49,7 +52,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       value={{
         data,
         ready,
-        update: (fn) => setData((d) => fn(d)),
+        update: (fn) => setData((d) => applyRecurring(fn(d), today())),
         reset: (to) => {
           setCanSave(true);
           setData(to === "sample" ? sampleData() : emptyData());
