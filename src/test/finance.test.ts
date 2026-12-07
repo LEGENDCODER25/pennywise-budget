@@ -263,3 +263,16 @@ describe("extended finance rules", () => {
     expect(adjustStockQuantity(0.5, -1)).toBe(0);
   });
 });
+
+import { normalizeData as _norm } from "@/lib/finance";
+describe("saved data migration", () => {
+  it("keeps existing records and adds missing collections", () => {
+    const d = _norm({ accounts: [{ id: "a", name: "Cash" }], extra: 1 });
+    expect(d.accounts).toHaveLength(1);
+    expect(d.stock).toEqual([]);
+    expect((d as unknown as Record<string, unknown>)["extra"]).toBe(1);
+  });
+  it("rejects non-objects", () => {
+    expect(() => _norm("nope")).toThrow();
+  });
+});

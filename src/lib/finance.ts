@@ -525,3 +525,20 @@ export function sampleData(): FinanceData {
     ],
   };
 }
+
+const COLLECTIONS = ["accounts", "categories", "transactions", "debts", "stock"] as const;
+
+/** Upgrade any saved/backup object to the current shape without dropping anything. */
+export function normalizeData(raw: unknown): FinanceData {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("Not a Ledgerly backup.");
+  const src = raw as Record<string, unknown>;
+  const out: Record<string, unknown> = { ...emptyData(), ...src };
+  for (const k of COLLECTIONS) out[k] = Array.isArray(src[k]) ? src[k] : [];
+  return out as unknown as FinanceData;
+}
+
+export function isBackupLike(raw: unknown): boolean {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
+  const src = raw as Record<string, unknown>;
+  return COLLECTIONS.some((k) => Array.isArray(src[k]));
+}

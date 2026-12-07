@@ -39,3 +39,5 @@ use the editor.
 - Lending is a "lent" transaction (borrower, no splits); collections are "collection" transactions with lentId into any account. Pending lent counts as an asset in net worth; "receivable" account type is legacy-only. Inventory is persisted alongside finance data and quantities cannot go below zero.
 
 - Quick refunds/reimbursements link originalExpenseId and spread the amount across the expense splits proportionally in cents; total returned cannot exceed the expense.
+- Storage key `ledgerly:data:v1` must never change; loads go through `normalizeData` (keeps unknown fields, fills missing collections), unreadable data is never overwritten, and the previous raw copy is kept in `ledgerly:data:v1:previous` so updates can't wipe user data.
+- Full backup/restore lives on `/settings`.

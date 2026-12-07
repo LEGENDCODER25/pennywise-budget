@@ -9,6 +9,7 @@ const NAV = [
   { to: "/categories", label: "Categories" },
   { to: "/debts", label: "Debts & Loans" },
   { to: "/stock", label: "Stock" },
+  { to: "/settings", label: "Settings" },
 ] as const;
 
 export function AppShell({ children }: { children: ReactNode }) {
