@@ -22,11 +22,21 @@ import {
 import { useFinance } from "@/lib/finance-store";
 import { NativeSelect } from "./NativeSelect";
 
+const parseTags = (s: string) => [
+  ...new Set(
+    s
+      .split(",")
+      .map((t) => t.trim().toLowerCase())
+      .filter(Boolean),
+  ),
+];
+
 interface Row {
   key: string;
   categoryId: string;
   subcategoryId: string;
   amount: string;
+  tags: string;
 }
 
 export function TransactionDialog({
@@ -68,6 +78,7 @@ function TxForm({ initial, onDone }: { initial?: Transaction | undefined; onDone
   const [direction, setDirection] = useState<"" | "credit" | "debit">(initial?.direction ?? "");
   const [includeInTotal, setInclude] = useState(initial?.includeInTotal !== false);
   const [borrower, setBorrower] = useState(initial?.borrower ?? "");
+  const [purpose, setPurpose] = useState(initial?.purpose ?? "");
   const isTransfer = kind === "transfer";
   const noCats = isUncategorized(kind);
   const isReturn = kind === "refund" || kind === "reimbursement";
@@ -77,6 +88,7 @@ function TxForm({ initial, onDone }: { initial?: Transaction | undefined; onDone
     categoryId: s?.categoryId ?? "",
     subcategoryId: s?.subcategoryId ?? "",
     amount: s ? String(s.amount) : "",
+    tags: s?.tags?.join(", ") ?? "",
   });
   const [rows, setRows] = useState<Row[]>(
     initial?.splits.length ? initial.splits.map(toRow) : [toRow()],
@@ -88,6 +100,7 @@ function TxForm({ initial, onDone }: { initial?: Transaction | undefined; onDone
     categoryId: r.categoryId,
     ...(r.subcategoryId ? { subcategoryId: r.subcategoryId } : {}),
     amount: split ? Number(r.amount) || 0 : total,
+    ...(parseTags(r.tags).length ? { tags: parseTags(r.tags) } : {}),
   }));
   const splitError = isTransfer
     ? validateTransfer(data, accountId, toAccountId, total)
@@ -139,13 +152,9 @@ function TxForm({ initial, onDone }: { initial?: Transaction | undefined; onDone
       ...(noCats && kind !== "transfer" && borrower.trim() ? { borrower: borrower.trim() } : {}),
       ...(kind === "collection" && initial?.lentId ? { lentId: initial.lentId } : {}),
       ...(isReturn && originalExpenseId ? { originalExpenseId } : {}),
+      ...(purpose ? { purpose } : {}),
       tags: [
-        ...new Set(
-          tags
-            .split(",")
-            .map((t) => t.trim().toLowerCase())
-            .filter(Boolean),
-        ),
+        ...new Set([...parseTags(tags), ...(noCats ? [] : splits.flatMap((s) => s.tags ?? []))]),
       ],
       ...(kind === "expense" && debtId ? { debtId } : {}),
     };
@@ -302,6 +311,17 @@ function TxForm({ initial, onDone }: { initial?: Transaction | undefined; onDone
           />
         </div>
         <div className="space-y-1.5">
+          <Label htmlFor="tx-purpose">Purpose</Label>
+          <NativeSelect id="tx-purpose" value={purpose} onChange={(e) => setPurpose(e.target.value)}>
+            <option value="">No purpose</option>
+            {[...new Set([...data.purposes, ...(purpose ? [purpose] : [])])].map((p) => (
+              <option key={p} value={p}>
+                {p}
+              </option>
+            ))}
+          </NativeSelect>
+        </div>
+        <div className="space-y-1.5">
           <Label htmlFor="tx-tags">Tags</Label>
           <Input
             id="tx-tags"
@@ -344,7 +364,7 @@ function TxForm({ initial, onDone }: { initial?: Transaction | undefined; onDone
                 variant={split ? "secondary" : "ghost"}
                 onClick={() => toggleSplit(true)}
               >
-                Split
+                Split (2+)
               </Button>
             </div>
           </div>
@@ -354,7 +374,7 @@ function TxForm({ initial, onDone }: { initial?: Transaction | undefined; onDone
               return (
                 <div
                   key={r.key}
-                  className={`grid gap-2 ${split ? "grid-cols-[1fr_1fr] sm:grid-cols-[1fr_1fr_6rem_auto]" : "grid-cols-2"}`}
+                  className={`grid gap-2 rounded-md ${split ? "grid-cols-[1fr_1fr] border border-border p-2 sm:grid-cols-[1fr_1fr_6rem_auto]" : "grid-cols-2"}`}
                 >
                   <NativeSelect
                     aria-label={`Category ${i + 1}`}
@@ -405,6 +425,13 @@ function TxForm({ initial, onDone }: { initial?: Transaction | undefined; onDone
                       >
                         <Trash2 className="size-4" />
                       </Button>
+                      <Input
+                        aria-label={`Split tags ${i + 1}`}
+                        className="col-span-full"
+                        value={r.tags}
+                        onChange={(e) => setRow(r.key, { tags: e.target.value })}
+                        placeholder="Tags for this line (comma separated)"
+                      />
                     </>
                   )}
                 </div>

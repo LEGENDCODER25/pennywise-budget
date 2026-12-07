@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { PageTitle, Panel } from "@/components/finance/AppShell";
 import { adjustStockQuantity, uid } from "@/lib/finance";
 import { useFinance } from "@/lib/finance-store";
+import { useConfirm } from "@/components/finance/ConfirmDialog";
 
 export const Route = createFileRoute("/stock")({
   head: () => ({
@@ -23,6 +24,7 @@ export const Route = createFileRoute("/stock")({
 });
 function Stock() {
   const { data, update } = useFinance();
+  const ask = useConfirm();
   const [edit, setEdit] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [unit, setUnit] = useState("");
@@ -98,8 +100,8 @@ function Stock() {
                       size="icon"
                       variant="ghost"
                       aria-label={`Delete ${item.name}`}
-                      onClick={() => {
-                        if (!confirm(`Delete ${item.name}?`)) return;
+                      onClick={async () => {
+                        if (!(await ask({ title: `Delete ${item.name}?` }))) return;
                         update((d) => ({ ...d, stock: d.stock.filter((s) => s.id !== item.id) }));
                         if (edit === item.id) clear();
                       }}

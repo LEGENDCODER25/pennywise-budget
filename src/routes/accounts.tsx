@@ -1,4 +1,5 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useConfirm } from "@/components/finance/ConfirmDialog";
 import { useState } from "react";
 import { Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -56,6 +57,44 @@ function Accounts() {
     .filter((t) => t.kind === "lent")
     .sort((a, b) => b.date.localeCompare(a.date));
 
+  const [view, setView] = useState<"list" | "grid">("list");
+  const ask = useConfirm();
+  const actions = (a: Account) => (
+    <>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={`Edit ${a.name}`}
+        onClick={() => {
+          setEditId(a.id);
+          setName(a.name);
+          setType(a.type);
+          setOpening(String(a.openingBalance));
+          setMode(a.defaultMode ?? "expense");
+          setInclude(a.includeInTotal !== false);
+        }}
+      >
+        <Pencil className="size-4" />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={`Delete ${a.name}`}
+        onClick={async () => {
+          if (data.transactions.some((t) => t.accountId === a.id || t.toAccountId === a.id)) {
+            toast.error("This account has transactions. Delete or move them first.");
+            return;
+          }
+          if (!(await ask({ title: `Delete account "${a.name}"?` }))) return;
+          update((d) => ({ ...d, accounts: d.accounts.filter((x) => x.id !== a.id) }));
+          toast("Account deleted");
+        }}
+      >
+        <Trash2 className="size-4" />
+      </Button>
+    </>
+  );
+
   const clear = () => {
     setEditId(null);
     setName("");
@@ -90,13 +129,46 @@ function Accounts() {
       />
       <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
         <Panel>
+          <div className="mb-3 flex items-center justify-end gap-2 text-sm">
+            <Label htmlFor="acc-view" className={view === "list" ? "text-foreground" : "text-muted-foreground"}>List</Label>
+            <Switch
+              id="acc-view"
+              aria-label="Grid view"
+              checked={view === "grid"}
+              onCheckedChange={(g) => setView(g ? "grid" : "list")}
+            />
+            <span className={view === "grid" ? "text-foreground" : "text-muted-foreground"}>Grid</span>
+          </div>
           {data.accounts.length === 0 ? (
             <p className="text-sm text-muted-foreground">No accounts yet.</p>
+          ) : view === "grid" ? (
+            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {data.accounts.map((a) => (
+                <li key={a.id} className="relative rounded-lg border border-border bg-paper p-3">
+                  <Link
+                    to="/accounts/$accountId"
+                    params={{ accountId: a.id }}
+                    className="block min-w-0"
+                  >
+                    <span className="mb-2 flex size-9 items-center justify-center rounded-full bg-primary font-display text-lg text-primary-foreground">
+                      {a.name.slice(0, 1).toUpperCase()}
+                    </span>
+                    <p className="truncate font-medium">{a.name}</p>
+                    <p className="truncate text-xs text-muted-foreground">{accountTypeLabel(a.type)}</p>
+                    <Amount value={accountBalance(data, a.id)} className="mt-1 block text-lg" />
+                    {a.includeInTotal === false && (
+                      <p className="text-xs text-muted-foreground">Excluded</p>
+                    )}
+                  </Link>
+                  <div className="absolute right-1 top-1 flex">{actions(a)}</div>
+                </li>
+              ))}
+            </ul>
           ) : (
             <ul className="divide-y divide-border">
               {data.accounts.map((a) => (
-                <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                  <div className="min-w-0">
+                <li key={a.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3">
+                  <Link to="/accounts/$accountId" params={{ accountId: a.id }} className="min-w-0">
                     <p className="truncate font-medium">{a.name}</p>
                     <p className="text-xs text-muted-foreground">
                       {accountTypeLabel(a.type)} · opened at{" "}
@@ -105,45 +177,10 @@ function Accounts() {
                     {a.includeInTotal === false && (
                       <p className="text-xs text-muted-foreground">Excluded from totals</p>
                     )}
-                  </div>
-                  <div className="flex flex-wrap items-center justify-end gap-1">
+                  </Link>
+                  <div className="flex items-center justify-end gap-1">
                     <Amount value={accountBalance(data, a.id)} className="mr-2 text-lg" />
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label="Edit"
-                      onClick={() => {
-                        setEditId(a.id);
-                        setName(a.name);
-                        setType(a.type);
-                        setOpening(String(a.openingBalance));
-                        setMode(a.defaultMode ?? "expense");
-                        setInclude(a.includeInTotal !== false);
-                      }}
-                    >
-                      <Pencil className="size-4" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label="Delete"
-                      onClick={() => {
-                        if (
-                          data.transactions.some(
-                            (t) => t.accountId === a.id || t.toAccountId === a.id,
-                          )
-                        ) {
-                          toast.error("This account has transactions. Delete or move them first.");
-                          return;
-                        }
-                        update((d) => ({
-                          ...d,
-                          accounts: d.accounts.filter((x) => x.id !== a.id),
-                        }));
-                      }}
-                    >
-                      <Trash2 className="size-4" />
-                    </Button>
+                    {actions(a)}
                   </div>
                 </li>
               ))}

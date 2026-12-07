@@ -14,6 +14,7 @@ import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { FinanceProvider } from "../lib/finance-store";
 import { AppShell } from "../components/finance/AppShell";
+import { ConfirmProvider } from "../components/finance/ConfirmDialog";
 import { Toaster } from "../components/ui/sonner";
 
 function NotFoundComponent() {
@@ -83,7 +84,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     // twitter:image here: every page without its own would inherit the root's preview image.
     meta: [
       { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1" },
+      { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
       { title: "Ledgerly — Personal budget & finance" },
       { name: "description", content: "Track accounts, split transactions, debts and spending — all saved in your browser." },
       { name: "author", content: "Lovable" },
@@ -134,9 +135,11 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <FinanceProvider>
-        <AppShell>
-          <Outlet />
-        </AppShell>
+        <ConfirmProvider>
+          <AppShell>
+            <Outlet />
+          </AppShell>
+        </ConfirmProvider>
         <Toaster />
       </FinanceProvider>
     </QueryClientProvider>

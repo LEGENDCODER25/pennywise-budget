@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { PageTitle, Panel } from "@/components/finance/AppShell";
 import { uid, type Category } from "@/lib/finance";
 import { useFinance } from "@/lib/finance-store";
+import { useConfirm } from "@/components/finance/ConfirmDialog";
 
 export const Route = createFileRoute("/categories")({
   head: () => ({
@@ -23,6 +24,7 @@ export const Route = createFileRoute("/categories")({
 });
 
 function Categories() {
+  const ask = useConfirm();
   const { data, update } = useFinance();
   const [name, setName] = useState("");
   const used = (pred: (s: { categoryId: string; subcategoryId?: string }) => boolean) =>
@@ -44,12 +46,14 @@ function Categories() {
           <CategoryCard key={c.id} cat={c}
             onRename={(n) => setCat(c.id, (x) => ({ ...x, name: n }))}
             onAddSub={(n) => setCat(c.id, (x) => ({ ...x, subcategories: [...x.subcategories, { id: uid(), name: n }] }))}
-            onRemoveSub={(sid) => {
+            onRemoveSub={async (sid) => {
               if (used((s) => s.subcategoryId === sid)) { toast.error("Transactions use this subcategory."); return; }
+              if (!(await ask({ title: "Delete this subcategory?" }))) return;
               setCat(c.id, (x) => ({ ...x, subcategories: x.subcategories.filter((s) => s.id !== sid) }));
             }}
-            onDelete={() => {
+            onDelete={async () => {
               if (used((s) => s.categoryId === c.id)) { toast.error("Transactions use this category."); return; }
+              if (!(await ask({ title: `Delete category "${c.name}"?`, description: "Its subcategories will be deleted too. This can't be undone." }))) return;
               update((d) => ({ ...d, categories: d.categories.filter((x) => x.id !== c.id) }));
             }}
           />

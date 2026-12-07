@@ -19,6 +19,7 @@ import {
   type Transaction,
 } from "@/lib/finance";
 import { useFinance } from "@/lib/finance-store";
+import { useConfirm } from "@/components/finance/ConfirmDialog";
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
@@ -49,6 +50,7 @@ export const Route = createFileRoute("/transactions")({
 
 function Ledger() {
   const { data, update } = useFinance();
+  const ask = useConfirm();
   const f = Route.useSearch();
   const navigate = Route.useNavigate();
   const [open, setOpen] = useState(false);
@@ -167,6 +169,7 @@ function Ledger() {
                             {t.direction === "credit" ? "Credit (+)" : "Debit (-)"}
                           </Badge>
                         )}
+                        {t.purpose && <Badge variant="outline">{t.purpose}</Badge>}
                         {t.includeInTotal === false && <Badge variant="outline">Excluded</Badge>}
                         {t.originalExpenseId && (
                           <Badge variant="outline">
@@ -213,8 +216,8 @@ function Ledger() {
                         variant="ghost"
                         size="icon"
                         aria-label="Delete"
-                        onClick={() => {
-                          if (!confirm("Delete this transaction?")) return;
+                        onClick={async () => {
+                          if (!(await ask({ title: `Delete "${t.description}"?` }))) return;
                           update((d) => ({
                             ...d,
                             transactions: d.transactions.filter((x) => x.id !== t.id),

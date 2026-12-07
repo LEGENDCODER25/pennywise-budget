@@ -276,3 +276,10 @@ describe("saved data migration", () => {
     expect(() => _norm("nope")).toThrow();
   });
 });
+
+describe("purposes and split tags", () => {
+  it("gives older saved data the default purpose list but keeps a saved one", () => {
+    expect(_norm({ accounts: [] }).purposes.length).toBeGreaterThan(0);
+    expect(_norm({ purposes: ["Travel"] }).purposes).toEqual(["Travel"]);
+  });
+});

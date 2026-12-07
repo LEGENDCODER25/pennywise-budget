@@ -41,3 +41,6 @@ use the editor.
 - Quick refunds/reimbursements link originalExpenseId and spread the amount across the expense splits proportionally in cents; total returned cannot exceed the expense.
 - Storage key `ledgerly:data:v1` must never change; loads go through `normalizeData` (keeps unknown fields, fills missing collections), unreadable data is never overwritten, and the previous raw copy is kept in `ledgerly:data:v1:previous` so updates can't wipe user data.
 - Full backup/restore lives on `/settings`.
+- Purpose options live in `FinanceData.purposes` (defaults via `emptyData`); splits may carry their own `tags`, and the transaction's `tags` holds the union so filters keep working.
+- Deletes go through `useConfirm()` (`ConfirmDialog.tsx`), never `window.confirm`, for a consistent in-app modal.
+- Account ledger page is `accounts_.$accountId.tsx` (un-nested so `/accounts` needs no Outlet); mobile bottom nav lives in AppShell.

@@ -1,5 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useRef } from "react";
+import { useRef, useState } from "react";
+import { X } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { useConfirm } from "@/components/finance/ConfirmDialog";
 import { Download, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -22,7 +25,19 @@ export const Route = createFileRoute("/settings")({
 });
 
 function Settings() {
-  const { data, restore } = useFinance();
+  const { data, restore, update } = useFinance();
+  const ask = useConfirm();
+  const [purpose, setPurpose] = useState("");
+  const addPurpose = () => {
+    const p = purpose.trim();
+    if (!p) return;
+    if (data.purposes.some((x) => x.toLowerCase() === p.toLowerCase())) {
+      toast.error("That purpose already exists.");
+      return;
+    }
+    update((d) => ({ ...d, purposes: [...d.purposes, p] }));
+    setPurpose("");
+  };
   const fileRef = useRef<HTMLInputElement>(null);
 
   const backup = () => {
@@ -57,6 +72,33 @@ function Settings() {
   return (
     <>
       <PageTitle title="Settings" sub="Keep a copy of your books safe." />
+      <Panel title="Purpose options" className="mb-6">
+        <p className="mb-3 text-sm text-muted-foreground">
+          These appear in the Purpose dropdown on every transaction.
+        </p>
+        <ul className="mb-3 flex flex-wrap gap-1.5">
+          {data.purposes.map((p) => (
+            <li key={p} className="flex items-center gap-1 rounded-full bg-secondary py-0.5 pl-3 pr-1 text-sm">
+              {p}
+              <button
+                aria-label={`Remove ${p}`}
+                className="rounded-full p-0.5 hover:bg-muted"
+                onClick={async () => {
+                  if (!(await ask({ title: `Remove "${p}"?`, description: "Transactions already using it keep their purpose.", action: "Remove" }))) return;
+                  update((d) => ({ ...d, purposes: d.purposes.filter((x) => x !== p) }));
+                }}
+              >
+                <X className="size-3.5" />
+              </button>
+            </li>
+          ))}
+          {data.purposes.length === 0 && <li className="text-xs text-muted-foreground">No options yet</li>}
+        </ul>
+        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); addPurpose(); }}>
+          <Input aria-label="New purpose" value={purpose} onChange={(e) => setPurpose(e.target.value)} placeholder="Add a purpose, e.g. Travel" className="h-9" />
+          <Button type="submit" variant="outline" disabled={!purpose.trim()}>Add</Button>
+        </form>
+      </Panel>
       <Panel title="Backup & restore">
         <p className="mb-4 text-sm text-muted-foreground">
           The backup includes accounts, categories, sub-categories, tags, transactions, debts and

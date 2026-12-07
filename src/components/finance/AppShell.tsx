@@ -1,5 +1,7 @@
 import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { Home, Package, Plus, Settings, Wallet } from "lucide-react";
+import { TransactionDialog } from "./TransactionForm";
 import { useFinance } from "@/lib/finance-store";
 
 const NAV = [
@@ -14,6 +16,7 @@ const NAV = [
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { ready } = useFinance();
+  const [adding, setAdding] = useState(false);
   return (
     <div className="min-h-screen">
       <header className="border-b border-border bg-paper">
@@ -42,10 +45,55 @@ export function AppShell({ children }: { children: ReactNode }) {
           </nav>
         </div>
       </header>
-      <main className="mx-auto max-w-6xl px-4 py-8">
+      <main className="mx-auto max-w-6xl px-4 pt-8 pb-28 md:pb-8">
         {ready ? children : <p className="text-sm text-muted-foreground">Opening your books…</p>}
       </main>
+      <BottomNav onAdd={() => setAdding(true)} />
+      {ready && <TransactionDialog open={adding} onOpenChange={setAdding} />}
     </div>
+  );
+}
+
+const TABS = [
+  { to: "/", label: "Dashboard", icon: Home },
+  { to: "/accounts", label: "Accounts", icon: Wallet },
+  { to: "/stock", label: "Stock", icon: Package },
+  { to: "/settings", label: "Settings", icon: Settings },
+] as const;
+
+function BottomNav({ onAdd }: { onAdd: () => void }) {
+  const tab = (t: (typeof TABS)[number]) => (
+    <Link
+      key={t.to}
+      to={t.to}
+      activeOptions={{ exact: t.to === "/" }}
+      className="flex flex-col items-center gap-0.5 py-2 text-[11px] text-muted-foreground"
+      activeProps={{ className: "text-primary font-medium" }}
+    >
+      <t.icon className="size-5" />
+      {t.label}
+    </Link>
+  );
+  return (
+    <nav
+      aria-label="Bottom navigation"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+    >
+      <div className="mx-auto grid max-w-md grid-cols-5 items-center">
+        {tab(TABS[0])}
+        {tab(TABS[1])}
+        <button
+          type="button"
+          aria-label="Add transaction"
+          onClick={onAdd}
+          className="mx-auto -mt-5 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg"
+        >
+          <Plus className="size-7" />
+        </button>
+        {tab(TABS[2])}
+        {tab(TABS[3])}
+      </div>
+    </nav>
   );
 }
 

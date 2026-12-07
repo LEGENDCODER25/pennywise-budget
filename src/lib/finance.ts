@@ -35,6 +35,8 @@ export interface Split {
   categoryId: string;
   subcategoryId?: string;
   amount: number;
+  /** Tags for this split line; older data falls back to the transaction's tags. */
+  tags?: string[];
 }
 export type TxKind =
   "expense" | "income" | "lent" | "collection" | "refund" | "reimbursement" | "transfer";
@@ -77,6 +79,8 @@ export interface Transaction {
   borrower?: string;
   /** Collection: id of the "lent" transaction it repays. */
   lentId?: string;
+  /** One of FinanceData.purposes, chosen from the Purpose dropdown. */
+  purpose?: string;
 }
 export interface Debt {
   id: string;
@@ -100,7 +104,11 @@ export interface FinanceData {
   transactions: Transaction[];
   debts: Debt[];
   stock: StockItem[];
+  /** Options for the transaction Purpose dropdown, edited in Settings. */
+  purposes: string[];
 }
+
+export const DEFAULT_PURPOSES = ["Personal", "Household", "Business", "Gift"];
 
 export const uid = () => crypto.randomUUID();
 export const cents = (n: number) => Math.round(n * 100);
@@ -146,6 +154,11 @@ export function incomeTotal(data: FinanceData, txs = data.transactions) {
       .filter((t) => t.kind === "income" && includedTransaction(data, t))
       .reduce((sum, t) => sum + cents(signed(t)), 0) / 100
   );
+}
+
+/** How one transaction moves a given account's balance (signed). */
+export function accountEffect(t: Transaction, accountId: string) {
+  return t.kind === "transfer" && t.toAccountId === accountId ? t.amount : signed(t);
 }
 
 export function accountBalance(data: FinanceData, accountId: string, totalsOnly = false) {
@@ -394,7 +407,7 @@ export function tagBreakdown(
     for (const split of t.splits) {
       if (split.categoryId !== categoryId || (split.subcategoryId ?? "") !== subcategoryId)
         continue;
-      const tags = [...new Set(t.tags)].sort();
+      const tags = [...new Set(split.tags ?? t.tags)].sort();
       if (!tags.length) tags.push("Untagged");
       const value = cents(split.amount);
       tags.forEach((tag, i) => {
@@ -435,7 +448,7 @@ export function adjustStockQuantity(quantity: number, delta: number) {
 }
 
 export function emptyData(): FinanceData {
-  return { accounts: [], categories: [], transactions: [], debts: [], stock: [] };
+  return { accounts: [], categories: [], transactions: [], debts: [], stock: [], purposes: [...DEFAULT_PURPOSES] };
 }
 
 export function sampleData(): FinanceData {
@@ -504,6 +517,7 @@ export function sampleData(): FinanceData {
     categories: [food, home, trans, income, debtCat],
     debts: [car],
     stock: [],
+    purposes: [...DEFAULT_PURPOSES],
     transactions: [
       tx(checking.id, 1, "Paycheck", "income", 3100, [s(income, 0, 3100)]),
       tx(checking.id, 2, "Rent — December", "expense", 1450, [s(home, 0, 1450)]),
@@ -527,13 +541,15 @@ export function sampleData(): FinanceData {
 }
 
 const COLLECTIONS = ["accounts", "categories", "transactions", "debts", "stock"] as const;
+const FILLED = [...COLLECTIONS, "purposes"] as const;
 
 /** Upgrade any saved/backup object to the current shape without dropping anything. */
 export function normalizeData(raw: unknown): FinanceData {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("Not a Ledgerly backup.");
   const src = raw as Record<string, unknown>;
   const out: Record<string, unknown> = { ...emptyData(), ...src };
-  for (const k of COLLECTIONS) out[k] = Array.isArray(src[k]) ? src[k] : [];
+  const base = emptyData() as unknown as Record<string, unknown>;
+  for (const k of FILLED) out[k] = Array.isArray(src[k]) ? src[k] : base[k];
   return out as unknown as FinanceData;
 }
 
