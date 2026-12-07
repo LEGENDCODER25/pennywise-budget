@@ -60,7 +60,7 @@ function Settings() {
       const parsed: unknown = JSON.parse(await f.text());
       if (!isBackupLike(parsed)) throw new Error("bad");
       const { app: _a, exportedAt: _e, ...rest } = parsed as Record<string, unknown>;
-      if (!(await ask({ title: "Replace everything in this browser with this backup?", action: "Restore", destructive: true }))) return;
+      if (!(await ask({ title: "Replace everything in this browser with this backup?", action: "Restore" }))) return;
       restore(normalizeData(rest));
       toast.success("Backup restored.");
     } catch {
