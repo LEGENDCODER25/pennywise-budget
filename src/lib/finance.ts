@@ -27,6 +27,8 @@ export interface Account {
   /** Day of month (1-31) a payment is due; enables reminders. */
   dueDay?: number;
   reminderSound?: ReminderSound;
+  /** Key from ACCOUNT_ICONS shown next to the account. */
+  icon?: string;
 }
 export type ReminderSound = "chime" | "bell" | "beep" | "none";
 export interface Budget {
@@ -103,6 +105,8 @@ export interface Transaction {
   purpose?: string;
   /** Created automatically from this recurring rule. */
   recurringId?: string;
+  /** Free-text note, e.g. added when recording a collection. */
+  comment?: string;
 }
 export interface Debt {
   id: string;
@@ -130,7 +134,24 @@ export interface FinanceData {
   purposes: string[];
   budgets: Budget[];
   recurring: Recurring[];
+  /** Deleted items kept for TRASH_DAYS so they can be restored. */
+  trash: TrashItem[];
+  settings: AppSettings;
 }
+export type Language = "en" | "pa" | "both";
+export interface AppSettings {
+  language: Language;
+  /** SHA-256 hex of the 4-digit Trash Bin PIN. */
+  pinHash?: string;
+}
+export type TrashType = "transaction" | "account" | "category";
+export interface TrashItem {
+  id: string;
+  type: TrashType;
+  deletedAt: string;
+  item: Transaction | Account | Category;
+}
+export const TRASH_DAYS = 15;
 
 export const DEFAULT_PURPOSES = ["Personal", "Household", "Business", "Gift"];
 
@@ -281,7 +302,23 @@ export function returnedAmount(data: FinanceData, expenseId: string) {
   );
 }
 
-export function validateReturn(data: FinanceData, expense: Transaction, amount: number) {
+/** Only debit (money-out) expenses can be refunded or reimbursed. */
+export const canReturn = (t: Transaction) => t.kind === "expense" && t.direction !== "credit";
+
+export function validateReturn(
+  data: FinanceData,
+  expense: Transaction,
+  amount: number,
+  splitIndex?: number,
+) {
+  if (!canReturn(expense)) return "Expenses recorded as Credit (+) can't be returned.";
+  if (splitIndex !== undefined) {
+    const s = expense.splits[splitIndex];
+    if (!s) return "Choose which split is being returned.";
+    const left = cents(s.amount) - cents(returnedOnSplit(data, expense, splitIndex));
+    if (Number.isFinite(amount) && cents(amount) > left)
+      return `Only ${money(Math.max(0, left) / 100)} is left to return on this split.`;
+  }
   if (!Number.isFinite(amount) || cents(amount) <= 0) return "Enter an amount greater than zero.";
   const left = cents(expense.amount) - cents(returnedAmount(data, expense.id));
   if (cents(amount) > left) return `Only ${money(Math.max(0, left) / 100)} is left to return.`;
@@ -472,7 +509,7 @@ export function adjustStockQuantity(quantity: number, delta: number) {
 }
 
 export function emptyData(): FinanceData {
-  return { accounts: [], categories: [], transactions: [], debts: [], stock: [], purposes: [...DEFAULT_PURPOSES], budgets: [], recurring: [] };
+  return { accounts: [], categories: [], transactions: [], debts: [], stock: [], purposes: [...DEFAULT_PURPOSES], budgets: [], recurring: [], trash: [], settings: { language: "en" } };
 }
 
 export function sampleData(): FinanceData {
@@ -543,6 +580,8 @@ export function sampleData(): FinanceData {
     stock: [],
     budgets: [{ categoryId: food.id, amount: 400 }],
     recurring: [],
+    trash: [],
+    settings: { language: "en" },
     purposes: [...DEFAULT_PURPOSES],
     transactions: [
       tx(checking.id, 1, "Paycheck", "income", 3100, [s(income, 0, 3100)]),
@@ -567,7 +606,7 @@ export function sampleData(): FinanceData {
 }
 
 const COLLECTIONS = ["accounts", "categories", "transactions", "debts", "stock"] as const;
-const FILLED = [...COLLECTIONS, "purposes", "budgets", "recurring"] as const;
+const FILLED = [...COLLECTIONS, "purposes", "budgets", "recurring", "trash"] as const;
 
 /** Upgrade any saved/backup object to the current shape without dropping anything. */
 export function normalizeData(raw: unknown): FinanceData {
@@ -576,6 +615,11 @@ export function normalizeData(raw: unknown): FinanceData {
   const out: Record<string, unknown> = { ...emptyData(), ...src };
   const base = emptyData() as unknown as Record<string, unknown>;
   for (const k of FILLED) out[k] = Array.isArray(src[k]) ? src[k] : base[k];
+  const st = src["settings"];
+  out["settings"] = {
+    ...(base["settings"] as AppSettings),
+    ...(st && typeof st === "object" && !Array.isArray(st) ? st : {}),
+  };
   return out as unknown as FinanceData;
 }
 
@@ -721,4 +765,275 @@ export function monthlyIncomeExpense(data: FinanceData, today: string, months = 
     });
   }
   return out;
+}
+
+/** Amount already returned against one split line (matched by category + subcategory). */
+export function returnedOnSplit(data: FinanceData, expense: Transaction, index: number) {
+  const s = expense.splits[index];
+  if (!s) return 0;
+  let c = 0;
+  for (const t of data.transactions)
+    if ((t.kind === "refund" || t.kind === "reimbursement") && t.originalExpenseId === expense.id)
+      for (const r of t.splits)
+        if (r.categoryId === s.categoryId && (r.subcategoryId ?? "") === (s.subcategoryId ?? ""))
+          c += cents(r.amount);
+  return c / 100;
+}
+
+/** Return only against one split line of the expense. */
+export function returnOneSplit(expense: Transaction, index: number, amount: number): Split[] {
+  const s = expense.splits[index];
+  if (!s) return [];
+  return [
+    {
+      categoryId: s.categoryId,
+      ...(s.subcategoryId ? { subcategoryId: s.subcategoryId } : {}),
+      amount: cents(amount) / 100,
+    },
+  ];
+}
+
+// ---------- Total balance (cash on hand) ----------
+/** Loans and borrowed-money accounts don't reduce the cash you hold. */
+export const isLongTermDebt = (a: Account) => a.type === "loan" || a.type === "payable";
+
+/** Sum of included non-debt account balances: drops when you lend or pay back, rises when you collect or borrow. */
+export function totalBalance(data: FinanceData) {
+  return (
+    data.accounts
+      .filter((a) => a.includeInTotal !== false && !isLongTermDebt(a))
+      .reduce((s, a) => s + cents(accountBalance(data, a.id, true)), 0) / 100
+  );
+}
+
+/** Account balance right after each of its transactions (oldest first by date, then entry order). */
+export function runningBalances(data: FinanceData, accountId: string) {
+  const acc = data.accounts.find((a) => a.id === accountId);
+  const out = new Map<string, number>();
+  let bal = cents(acc?.openingBalance ?? 0);
+  data.transactions
+    .map((t, i) => ({ t, i }))
+    .filter(({ t }) => t.accountId === accountId || t.toAccountId === accountId)
+    .sort((a, b) => a.t.date.localeCompare(b.t.date) || a.i - b.i)
+    .forEach(({ t }) => {
+      bal += cents(accountEffect(t, accountId));
+      out.set(t.id, bal / 100);
+    });
+  return out;
+}
+
+// ---------- Ordering ----------
+export function moveItem<T>(list: T[], index: number, dir: -1 | 1): T[] {
+  const j = index + dir;
+  if (index < 0 || j < 0 || j >= list.length) return list;
+  const next = [...list];
+  [next[index], next[j]] = [next[j] as T, next[index] as T];
+  return next;
+}
+
+// ---------- Trash ----------
+const TRASH_KEY: Record<TrashType, "transactions" | "accounts" | "categories"> = {
+  transaction: "transactions",
+  account: "accounts",
+  category: "categories",
+};
+export function moveToTrash(data: FinanceData, type: TrashType, id: string, now = new Date()) {
+  const key = TRASH_KEY[type];
+  const list = data[key] as { id: string }[];
+  const item = list.find((x) => x.id === id);
+  if (!item) return data;
+  return {
+    ...data,
+    [key]: list.filter((x) => x.id !== id),
+    trash: [
+      ...data.trash,
+      { id: uid(), type, deletedAt: now.toISOString(), item: item as TrashItem["item"] },
+    ],
+  } as FinanceData;
+}
+export function restoreFromTrash(data: FinanceData, trashId: string) {
+  const t = data.trash.find((x) => x.id === trashId);
+  if (!t) return data;
+  const key = TRASH_KEY[t.type];
+  const list = data[key] as { id: string }[];
+  return {
+    ...data,
+    [key]: list.some((x) => x.id === t.item.id) ? list : [...list, t.item],
+    trash: data.trash.filter((x) => x.id !== trashId),
+  } as FinanceData;
+}
+export const deleteForever = (data: FinanceData, trashId: string): FinanceData => ({
+  ...data,
+  trash: data.trash.filter((x) => x.id !== trashId),
+});
+export const trashDaysLeft = (t: TrashItem, now = new Date()) =>
+  Math.max(0, TRASH_DAYS - Math.floor((now.getTime() - Date.parse(t.deletedAt)) / 86400000));
+/** Permanently remove trash older than TRASH_DAYS. */
+export function purgeTrash(data: FinanceData, now = new Date()) {
+  const keep = data.trash.filter(
+    (t) => now.getTime() - Date.parse(t.deletedAt) < TRASH_DAYS * 86400000,
+  );
+  return keep.length === data.trash.length ? data : { ...data, trash: keep };
+}
+export const isPin = (p: string) => /^\d{4}$/.test(p);
+
+// ---------- Search ----------
+export function searchAll(data: FinanceData, q: string) {
+  const s = q.trim().toLowerCase();
+  if (!s) return { transactions: [], accounts: [], categories: [] };
+  const has = (v?: string) => !!v && v.toLowerCase().includes(s);
+  const accName = (id?: string) => data.accounts.find((a) => a.id === id)?.name;
+  return {
+    accounts: data.accounts.filter((a) => has(a.name) || has(a.lender)),
+    categories: data.categories.filter(
+      (c) => has(c.name) || c.subcategories.some((x) => has(x.name)),
+    ),
+    transactions: data.transactions
+      .filter(
+        (t) =>
+          has(t.description) ||
+          has(t.comment) ||
+          has(t.borrower) ||
+          has(t.purpose) ||
+          has(accName(t.accountId)) ||
+          has(accName(t.toAccountId)) ||
+          t.tags.some(has) ||
+          t.splits.some((x) => has(categoryLabel(data, x))),
+      )
+      .sort((a, b) => b.date.localeCompare(a.date)),
+  };
+}
+
+// ---------- Reports ----------
+export function monthlyReport(data: FinanceData, monthKey: string) {
+  const txs = data.transactions.filter(
+    (t) => t.date.startsWith(monthKey) && includedTransaction(data, t),
+  );
+  const income = incomeTotal(data, txs);
+  const spending = spendingBreakdown(data, txs);
+  const spent = spending.reduce((s, b) => s + cents(b.total), 0) / 100;
+  const byPurpose = new Map<string, number>();
+  for (const t of txs)
+    if (t.kind === "expense") {
+      const k = t.purpose || "No purpose";
+      byPurpose.set(k, (byPurpose.get(k) ?? 0) - cents(signed(t)));
+    }
+  const lent = txs.filter((t) => t.kind === "lent").reduce((s, t) => s + cents(t.amount), 0) / 100;
+  const collected =
+    txs.filter((t) => t.kind === "collection").reduce((s, t) => s + cents(t.amount), 0) / 100;
+  return {
+    income,
+    spent,
+    net: (cents(income) - cents(spent)) / 100,
+    lent,
+    collected,
+    spending,
+    byPurpose: [...byPurpose]
+      .map(([name, c]) => ({ name, total: c / 100 }))
+      .sort((a, b) => b.total - a.total),
+    count: txs.length,
+  };
+}
+
+// ---------- Import from other apps (CSV) ----------
+function parseCsvRows(text: string) {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = "";
+  let q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i] as string;
+    if (q) {
+      if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+      else if (ch === '"') q = false;
+      else cell += ch;
+    } else if (ch === '"') q = true;
+    else if (ch === ",") { row.push(cell); cell = ""; }
+    else if (ch === "\n" || ch === "\r") {
+      if (ch === "\r" && text[i + 1] === "\n") i++;
+      row.push(cell); rows.push(row); row = []; cell = "";
+    } else cell += ch;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter((r) => r.some((c) => c.trim()));
+}
+
+/**
+ * Import a CSV from another app. Needs Date, Description and Amount columns
+ * (negative or a Type of expense/debit = money out). Optional Category, Subcategory, Account, Notes.
+ * Unknown categories and accounts are created; rows go into `fallbackAccountId` when no account matches.
+ */
+export function importCsv(data: FinanceData, text: string, fallbackAccountId: string) {
+  const rows = parseCsvRows(text);
+  const head = (rows.shift() ?? []).map((h) => h.trim().toLowerCase());
+  const col = (...names: string[]) => head.findIndex((h) => names.includes(h));
+  const iDate = col("date");
+  const iDesc = col("description", "desc", "payee", "memo", "name");
+  const iAmt = col("amount", "total", "value");
+  if (iDate < 0 || iDesc < 0 || iAmt < 0)
+    throw new Error("The file needs Date, Description and Amount columns.");
+  const iType = col("type", "kind");
+  const iCat = col("category");
+  const iSub = col("subcategory", "sub-category");
+  const iAcc = col("account");
+  const iNote = col("notes", "note", "comment", "comments");
+  const categories = data.categories.map((c) => ({ ...c, subcategories: [...c.subcategories] }));
+  const accounts = [...data.accounts];
+  const txs: Transaction[] = [];
+  let skipped = 0;
+  for (const r of rows) {
+    const get = (i: number) => (i >= 0 ? (r[i] ?? "").trim() : "");
+    const raw = Number(get(iAmt).replace(/[^0-9.-]/g, ""));
+    const d = new Date(get(iDate));
+    if (!Number.isFinite(raw) || raw === 0 || Number.isNaN(d.getTime())) { skipped++; continue; }
+    const type = get(iType).toLowerCase();
+    const isIncome = type ? /income|credit|deposit/.test(type) : raw > 0;
+    const accName = get(iAcc);
+    let acc = accName ? accounts.find((a) => a.name.toLowerCase() === accName.toLowerCase()) : undefined;
+    if (accName && !acc) {
+      acc = { id: uid(), name: accName, type: "checking", openingBalance: 0 };
+      accounts.push(acc);
+    }
+    const accountId = acc?.id ?? fallbackAccountId;
+    if (!accountId) { skipped++; continue; }
+    const catName = get(iCat) || (isIncome ? "Income" : "Uncategorized");
+    let cat = categories.find((c) => c.name.toLowerCase() === catName.toLowerCase());
+    if (!cat) { cat = { id: uid(), name: catName, subcategories: [] }; categories.push(cat); }
+    const subName = get(iSub);
+    let sub = subName ? cat.subcategories.find((x) => x.name.toLowerCase() === subName.toLowerCase()) : undefined;
+    if (subName && !sub) { sub = { id: uid(), name: subName }; cat.subcategories.push(sub); }
+    const amount = Math.abs(cents(raw)) / 100;
+    const note = get(iNote);
+    txs.push({
+      id: uid(),
+      accountId,
+      date: new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())).toISOString().slice(0, 10),
+      description: get(iDesc) || "Imported",
+      kind: isIncome ? "income" : "expense",
+      amount,
+      splits: [{ categoryId: cat.id, ...(sub ? { subcategoryId: sub.id } : {}), amount }],
+      tags: ["imported"],
+      ...(note ? { comment: note } : {}),
+    });
+  }
+  return { data: { ...data, accounts, categories, transactions: [...data.transactions, ...txs] }, added: txs.length, skipped };
+}
+
+/** Add a Ledgerly backup's records to current data without replacing anything (skips ids already present). */
+export function mergeBackup(data: FinanceData, other: FinanceData): FinanceData {
+  const add = <T extends { id: string }>(a: T[], b: T[]) => {
+    const ids = new Set(a.map((x) => x.id));
+    return [...a, ...b.filter((x) => !ids.has(x.id))];
+  };
+  return {
+    ...data,
+    accounts: add(data.accounts, other.accounts),
+    categories: add(data.categories, other.categories),
+    transactions: add(data.transactions, other.transactions),
+    debts: add(data.debts, other.debts),
+    stock: add(data.stock, other.stock),
+    recurring: add(data.recurring, other.recurring),
+    purposes: [...new Set([...data.purposes, ...other.purposes])],
+    budgets: [...data.budgets, ...other.budgets.filter((b) => !data.budgets.some((x) => x.categoryId === b.categoryId))],
+  };
 }
