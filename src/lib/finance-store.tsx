@@ -1,4 +1,11 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  type Context,
+  type ReactNode,
+} from "react";
 import {
   applyRecurring,
   emptyData,
@@ -23,7 +30,10 @@ interface Store {
   restore: (d: FinanceData) => void;
 }
 
-const Ctx = createContext<Store | null>(null);
+const CTX_SYM = Symbol.for("ledgerly.finance.ctx");
+const globalStore = globalThis as Record<symbol, Context<Store | null> | undefined>;
+const Ctx: Context<Store | null> =
+  globalStore[CTX_SYM] ?? (globalStore[CTX_SYM] = createContext<Store | null>(null));
 
 export function FinanceProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<FinanceData>(emptyData);

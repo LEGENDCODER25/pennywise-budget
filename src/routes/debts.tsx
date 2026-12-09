@@ -9,7 +9,7 @@ import { useConfirm } from "@/components/finance/ConfirmDialog";
 import { InlineRename } from "@/components/finance/InlineRename";
 import { MoneyInput, formatMoneyInput } from "@/components/finance/MoneyInput";
 import { FieldLabel } from "@/components/finance/RequiredLabel";
-import { debtPaid, debtRemaining, money, uid, type Debt } from "@/lib/finance";
+import { debtPaid, debtRemaining, money, moveToTrash, uid, type Debt } from "@/lib/finance";
 import { useFinance } from "@/lib/finance-store";
 import { useT } from "@/lib/i18n";
 
@@ -217,12 +217,12 @@ function Debts() {
                       if (
                         !(await ask({
                           title: `Delete "${d.name}"?`,
-                          description: "This debt record will be removed.",
+                          description: "It will stay in the Trashbin for 15 days.",
                         }))
                       )
                         return;
-                      update((x) => ({ ...x, debts: x.debts.filter((y) => y.id !== d.id) }));
-                      toast("Debt deleted");
+                      update((x) => moveToTrash(x, "debt", d.id));
+                      toast("Debt moved to Trashbin");
                     }}
                   >
                     {t("delete")}

@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { Download } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Amount, PageTitle, Panel } from "@/components/finance/AppShell";
 import { useConfirm } from "@/components/finance/ConfirmDialog";
@@ -16,6 +17,7 @@ import {
   cents,
   incomeTotal,
   money,
+  moveAllToTrash,
   netWorth,
   spendingBreakdown,
   toCSV,
@@ -263,11 +265,14 @@ function Dashboard() {
           onClick={async () => {
             if (
               await ask({
-                title: "Erase all accounts, transactions, categories and debts?",
-                action: "Erase all",
+                title: "Move all accounts, transactions, categories and debts to Trashbin?",
+                description:
+                  "Everything will stay in the Trashbin for 15 days so you can restore it.",
+                action: "Move to Trashbin",
               })
             ) {
-              reset("empty");
+              update((d) => moveAllToTrash(d));
+              toast("All items moved to Trashbin");
             }
           }}
         >

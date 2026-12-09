@@ -11,11 +11,11 @@ import {
 import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
-import { reportLovableError } from "../lib/lovable-error-reporting";
-import { FinanceProvider } from "../lib/finance-store";
-import { AppShell } from "../components/finance/AppShell";
-import { ConfirmProvider } from "../components/finance/ConfirmDialog";
-import { Toaster } from "../components/ui/sonner";
+import { reportLovableError } from "@/lib/lovable-error-reporting";
+import { FinanceProvider } from "@/lib/finance-store";
+import { AppShell } from "@/components/finance/AppShell";
+import { ConfirmProvider } from "@/components/finance/ConfirmDialog";
+import { Toaster } from "@/components/ui/sonner";
 
 function NotFoundComponent() {
   return (
@@ -86,10 +86,18 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
       { title: "Ledgerly — Personal budget & finance" },
-      { name: "description", content: "Track accounts, split transactions, debts and spending — all saved in your browser." },
+      {
+        name: "description",
+        content:
+          "Track accounts, split transactions, debts and spending — all saved in your browser.",
+      },
       { name: "author", content: "Lovable" },
       { property: "og:title", content: "Ledgerly — Personal budget & finance" },
-      { property: "og:description", content: "Track accounts, split transactions, debts and spending — all saved in your browser." },
+      {
+        property: "og:description",
+        content:
+          "Track accounts, split transactions, debts and spending — all saved in your browser.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:site", content: "@Lovable" },

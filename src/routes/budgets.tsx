@@ -10,6 +10,7 @@ import { useConfirm } from "@/components/finance/ConfirmDialog";
 import { MoneyInput, formatMoneyInput } from "@/components/finance/MoneyInput";
 import { NativeSelect } from "@/components/finance/NativeSelect";
 import { FieldLabel } from "@/components/finance/RequiredLabel";
+import { moveToTrash } from "@/lib/finance";
 import { today, useFinance } from "@/lib/finance-store";
 import { useT } from "@/lib/i18n";
 
@@ -77,12 +78,16 @@ function Budgets() {
                 size="icon"
                 aria-label={`Delete ${b.name} budget`}
                 onClick={async () => {
-                  if (!(await ask({ title: `Delete the ${b.name} budget?`, action: "Delete" })))
+                  if (
+                    !(await ask({
+                      title: `Delete the ${b.name} budget?`,
+                      description: "It will stay in the Trashbin for 15 days.",
+                      action: "Delete",
+                    }))
+                  )
                     return;
-                  update((d) => ({
-                    ...d,
-                    budgets: d.budgets.filter((x) => x.categoryId !== b.categoryId),
-                  }));
+                  update((d) => moveToTrash(d, "budget", b.categoryId));
+                  toast("Budget moved to Trashbin");
                 }}
               >
                 <Trash2 className="size-4" />

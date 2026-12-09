@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ArrowLeft, ChevronDown, ChevronRight, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { CategoryIcon } from "@/lib/account-icons";
 import {
   money,
   spendingBreakdown,
@@ -89,7 +90,15 @@ export function SpendingStats({
                   }}
                   disabled={!!sub}
                 >
-                  <span className="min-w-0 break-words">{r.name}</span>
+                  <span className="flex min-w-0 items-center gap-2 break-words">
+                    {!cat && (
+                      <CategoryIcon
+                        icon={data.categories.find((c) => c.id === r.id)?.icon}
+                        className="size-4 shrink-0 text-primary"
+                      />
+                    )}
+                    <span className="min-w-0 break-words">{r.name}</span>
+                  </span>
                   <span className="flex shrink-0 items-center gap-2">
                     <span className={`num ${r.total < 0 ? "text-gain" : ""}`}>
                       {money(r.total)}

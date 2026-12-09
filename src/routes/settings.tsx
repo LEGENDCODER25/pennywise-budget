@@ -20,6 +20,7 @@ import {
   KIND_LABEL,
   mergeBackup,
   money,
+  moveToTrash,
   normalizeData,
   type Language,
 } from "@/lib/finance";
@@ -291,12 +292,14 @@ function Settings() {
                   if (
                     !(await ask({
                       title: `Remove "${p}"?`,
-                      description: "Transactions already using it keep their purpose.",
+                      description:
+                        "It will stay in the Trashbin for 15 days. Transactions already using it keep their purpose.",
                       action: "Remove",
                     }))
                   )
                     return;
-                  update((d) => ({ ...d, purposes: d.purposes.filter((x) => x !== p) }));
+                  update((d) => moveToTrash(d, "purpose", p));
+                  toast("Purpose moved to Trashbin");
                 }}
               >
                 <X className="size-3.5" />
@@ -358,12 +361,14 @@ function Settings() {
                     if (
                       !(await ask({
                         title: `Stop "${r.template.description}"?`,
-                        description: "Entries already created stay in your books.",
+                        description:
+                          "It will stay in the Trashbin for 15 days. Entries already created stay in your books.",
                         action: "Stop",
                       }))
                     )
                       return;
-                    update((d) => ({ ...d, recurring: d.recurring.filter((x) => x.id !== r.id) }));
+                    update((d) => moveToTrash(d, "recurring", r.id));
+                    toast("Recurring payment moved to Trashbin");
                   }}
                 >
                   <Trash2 className="size-4" />

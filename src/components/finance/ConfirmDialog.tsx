@@ -1,4 +1,12 @@
-import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useRef,
+  useState,
+  type Context,
+  type ReactNode,
+} from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -16,7 +24,11 @@ interface Ask {
   action?: string;
 }
 type ConfirmFn = (a: Ask) => Promise<boolean>;
-const Ctx = createContext<ConfirmFn | null>(null);
+const CONFIRM_SYM = Symbol.for("ledgerly.confirm.ctx");
+const globalConfirm = globalThis as Record<symbol, Context<ConfirmFn | null> | undefined>;
+const Ctx: Context<ConfirmFn | null> =
+  globalConfirm[CONFIRM_SYM] ??
+  (globalConfirm[CONFIRM_SYM] = createContext<ConfirmFn | null>(null));
 
 export function ConfirmProvider({ children }: { children: ReactNode }) {
   const [ask, setAsk] = useState<Ask | null>(null);

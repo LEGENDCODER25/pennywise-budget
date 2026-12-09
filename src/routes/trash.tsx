@@ -19,7 +19,13 @@ import {
   trashDaysLeft,
   type Account,
   type Category,
+  type Debt,
+  type Recurring,
+  type StockItem,
   type Transaction,
+  type TrashedBudget,
+  type TrashedPurpose,
+  type TrashedSubcategory,
   type TrashItem,
 } from "@/lib/finance";
 import { useFinance } from "@/lib/finance-store";
@@ -87,25 +93,71 @@ function TrashPage() {
   };
 
   const describeItem = (entry: TrashItem) => {
-    if (entry.type === "transaction") {
-      const tx = entry.item as Transaction;
-      return {
-        title: tx.description,
-        sub: `${tx.date} · ${KIND_LABEL[tx.kind]} · ${money(tx.amount)}`,
-      };
+    switch (entry.type) {
+      case "transaction": {
+        const tx = entry.item as Transaction;
+        return {
+          title: tx.description,
+          sub: `${tx.date} · ${KIND_LABEL[tx.kind]} · ${money(tx.amount)}`,
+        };
+      }
+      case "account": {
+        const acc = entry.item as Account;
+        return {
+          title: acc.lender ? `${acc.name} (${acc.lender})` : acc.name,
+          sub: `${accountTypeLabel(acc.type)} · Opening ${money(acc.openingBalance)}`,
+        };
+      }
+      case "category": {
+        const cat = entry.item as Category;
+        return {
+          title: cat.name,
+          sub: `${cat.subcategories.length} subcategor${cat.subcategories.length === 1 ? "y" : "ies"}`,
+        };
+      }
+      case "subcategory": {
+        const sub = entry.item as TrashedSubcategory;
+        return {
+          title: sub.name,
+          sub: `Under ${sub.categoryName || "Category"}`,
+        };
+      }
+      case "debt": {
+        const debt = entry.item as Debt;
+        return {
+          title: debt.name,
+          sub: `${debt.lender ? `${debt.lender} · ` : ""}Starting balance ${money(debt.startingBalance)}`,
+        };
+      }
+      case "budget": {
+        const b = entry.item as TrashedBudget;
+        return {
+          title: b.name || "Category budget",
+          sub: `${money(b.amount)} / month`,
+        };
+      }
+      case "stock": {
+        const s = entry.item as StockItem;
+        return {
+          title: s.name,
+          sub: `${s.quantity} ${s.unit}`,
+        };
+      }
+      case "recurring": {
+        const r = entry.item as Recurring;
+        return {
+          title: r.template.description,
+          sub: `${KIND_LABEL[r.template.kind]} · ${money(r.template.amount)} · ${r.frequency}`,
+        };
+      }
+      case "purpose": {
+        const p = entry.item as TrashedPurpose;
+        return {
+          title: p.name,
+          sub: "Purpose option",
+        };
+      }
     }
-    if (entry.type === "account") {
-      const acc = entry.item as Account;
-      return {
-        title: acc.name,
-        sub: `${accountTypeLabel(acc.type)} · Opening ${money(acc.openingBalance)}`,
-      };
-    }
-    const cat = entry.item as Category;
-    return {
-      title: cat.name,
-      sub: `${cat.subcategories.length} subcategorie${cat.subcategories.length === 1 ? "y" : "s"}`,
-    };
   };
 
   const sortedTrash = [...data.trash].sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));

@@ -5,6 +5,7 @@ import {
   debtRemaining,
   deleteForever,
   emptyData,
+  filterTransactionsByDateRange,
   hashPin,
   importCsv,
   importGenericJson,
@@ -13,6 +14,7 @@ import {
   lentEntries,
   lentRemaining,
   monthlyReport,
+  moveAllToTrash,
   moveItem,
   moveToTrash,
   netWorth,
@@ -676,5 +678,128 @@ describe("split expenses linked to Lent and subcategory transaction drilldown", 
       ["t3", 20],
       ["t1", 25],
     ]);
+  });
+});
+
+describe("custom date range reports and universal Trashbin", () => {
+  it("filters transactions and computes reportSummary over a custom date range", () => {
+    const d: FinanceData = {
+      ...emptyData(),
+      accounts: [{ id: "chk", name: "Checking", type: "checking", openingBalance: 1000 }],
+      categories: [{ id: "food", name: "Food", subcategories: [] }],
+      transactions: [
+        {
+          id: "a",
+          accountId: "chk",
+          date: "2026-11-28",
+          description: "Before range",
+          kind: "expense",
+          amount: 50,
+          splits: [{ categoryId: "food", amount: 50 }],
+          tags: [],
+        },
+        {
+          id: "b",
+          accountId: "chk",
+          date: "2026-12-02",
+          description: "In range income",
+          kind: "income",
+          amount: 400,
+          splits: [{ categoryId: "food", amount: 400 }],
+          tags: [],
+        },
+        {
+          id: "c",
+          accountId: "chk",
+          date: "2026-12-10",
+          description: "In range expense",
+          kind: "expense",
+          amount: 120,
+          splits: [{ categoryId: "food", amount: 120 }],
+          tags: [],
+        },
+        {
+          id: "d",
+          accountId: "chk",
+          date: "2026-12-20",
+          description: "After range",
+          kind: "expense",
+          amount: 75,
+          splits: [{ categoryId: "food", amount: 75 }],
+          tags: [],
+        },
+      ],
+    };
+
+    const ranged = filterTransactionsByDateRange(d.transactions, "2026-12-01", "2026-12-15");
+    expect(ranged.map((t) => t.id)).toEqual(["b", "c"]);
+    const summary = reportSummary(d, ranged);
+    expect(summary.income).toBe(400);
+    expect(summary.spent).toBe(120);
+    expect(summary.net).toBe(280);
+  });
+
+  it("moves debts, budgets, stock, recurring rules, purposes, subcategories, and bulk clear into Trashbin and restores them", () => {
+    const d: FinanceData = {
+      ...data(),
+      categories: [
+        { id: "food", name: "Food", subcategories: [{ id: "groc", name: "Groceries" }] },
+      ],
+      budgets: [{ categoryId: "food", amount: 300 }],
+      stock: [{ id: "s1", name: "Coffee beans", unit: "kg", quantity: 2 }],
+      recurring: [
+        {
+          id: "r1",
+          frequency: "monthly",
+          nextDate: "2027-01-01",
+          template: {
+            accountId: "chk",
+            description: "Rent",
+            kind: "expense",
+            amount: 1000,
+            splits: [{ categoryId: "food", amount: 1000 }],
+            tags: [],
+          },
+        },
+      ],
+      settings: { language: "en", pinHash: "abc123" },
+    };
+
+    let state = moveToTrash(d, "debt", "loan");
+    state = moveToTrash(state, "budget", "food");
+    state = moveToTrash(state, "stock", "s1");
+    state = moveToTrash(state, "recurring", "r1");
+    state = moveToTrash(state, "purpose", "Personal");
+    state = moveToTrash(state, "subcategory", "groc");
+
+    expect(state.debts).toHaveLength(0);
+    expect(state.budgets).toHaveLength(0);
+    expect(state.stock).toHaveLength(0);
+    expect(state.recurring).toHaveLength(0);
+    expect(state.purposes).not.toContain("Personal");
+    expect(state.categories[0]?.subcategories).toHaveLength(0);
+    expect(state.trash).toHaveLength(6);
+
+    for (const entry of [...state.trash]) {
+      state = restoreFromTrash(state, entry.id);
+    }
+    expect(state.debts).toHaveLength(1);
+    expect(state.budgets).toHaveLength(1);
+    expect(state.stock).toHaveLength(1);
+    expect(state.recurring).toHaveLength(1);
+    expect(state.purposes).toContain("Personal");
+    expect(state.categories[0]?.subcategories).toHaveLength(1);
+    expect(state.trash).toHaveLength(0);
+
+    const cleared = moveAllToTrash(state);
+    expect(cleared.accounts).toHaveLength(0);
+    expect(cleared.categories).toHaveLength(0);
+    expect(cleared.transactions).toHaveLength(0);
+    expect(cleared.debts).toHaveLength(0);
+    expect(cleared.stock).toHaveLength(0);
+    expect(cleared.budgets).toHaveLength(0);
+    expect(cleared.recurring).toHaveLength(0);
+    expect(cleared.settings.pinHash).toBe("abc123");
+    expect(cleared.trash.length).toBeGreaterThanOrEqual(8);
   });
 });

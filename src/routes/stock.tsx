@@ -1,13 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { Minus, Pencil, Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PageTitle, Panel } from "@/components/finance/AppShell";
 import { useConfirm } from "@/components/finance/ConfirmDialog";
 import { InlineRename } from "@/components/finance/InlineRename";
 import { FieldLabel } from "@/components/finance/RequiredLabel";
-import { adjustStockQuantity, uid } from "@/lib/finance";
+import { adjustStockQuantity, moveToTrash, uid } from "@/lib/finance";
 import { useFinance } from "@/lib/finance-store";
 import { useT } from "@/lib/i18n";
 
@@ -129,8 +130,15 @@ function Stock() {
                       variant="ghost"
                       aria-label={`Delete ${item.name}`}
                       onClick={async () => {
-                        if (!(await ask({ title: `Delete ${item.name}?` }))) return;
-                        update((d) => ({ ...d, stock: d.stock.filter((s) => s.id !== item.id) }));
+                        if (
+                          !(await ask({
+                            title: `Delete ${item.name}?`,
+                            description: "It will stay in the Trashbin for 15 days.",
+                          }))
+                        )
+                          return;
+                        update((d) => moveToTrash(d, "stock", item.id));
+                        toast("Item moved to Trashbin");
                         if (edit === item.id) clear();
                       }}
                     >

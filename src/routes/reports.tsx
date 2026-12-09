@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Download, FileSpreadsheet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Amount, PageTitle, Panel } from "@/components/finance/AppShell";
 import { CategoryPie, IncomeExpenseChart } from "@/components/finance/DashboardCharts";
 import { SpendingStats } from "@/components/finance/SpendingStats";
@@ -10,6 +11,7 @@ import { TransactionDialog } from "@/components/finance/TransactionForm";
 import { exportExcel } from "@/lib/excel";
 import {
   cents,
+  filterTransactionsByDateRange,
   lentEntries,
   lentRemaining,
   money,
@@ -58,7 +60,9 @@ function Reports() {
   const { data } = useFinance();
   const { t } = useT();
   const [month, setMonth] = useState(today().slice(0, 7));
-  const [scope, setScope] = useState<"month" | "all">("month");
+  const [startDate, setStartDate] = useState(() => `${today().slice(0, 7)}-01`);
+  const [endDate, setEndDate] = useState(() => today());
+  const [scope, setScope] = useState<"month" | "range" | "all">("month");
   const [editingTx, setEditingTx] = useState<Transaction | undefined>();
   const [editOpen, setEditOpen] = useState(false);
 
@@ -72,11 +76,23 @@ function Reports() {
   const periodTxs =
     scope === "month"
       ? data.transactions.filter((tx) => tx.date.startsWith(month))
-      : data.transactions;
+      : scope === "range"
+        ? filterTransactionsByDateRange(
+            data.transactions,
+            startDate || undefined,
+            endDate || undefined,
+          )
+        : data.transactions;
 
   const summary = scope === "month" ? monthlyReport(data, month) : reportSummary(data, periodTxs);
 
-  const stamp = scope === "month" ? month : "all-time";
+  const stamp =
+    scope === "month"
+      ? month
+      : scope === "range"
+        ? `${startDate || "start"}-to-${endDate || "end"}`
+        : "all-time";
+  const badRange = scope === "range" && !!startDate && !!endDate && startDate > endDate;
 
   return (
     <>
@@ -94,7 +110,11 @@ function Reports() {
             >
               <Download className="size-4" /> {t("exportCsv")}
             </Button>
-            <Button variant="outline" size="sm" onClick={() => void exportExcel(data)}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void exportExcel(data, periodTxs, `ledgerly-report-${stamp}.xlsx`)}
+            >
               <FileSpreadsheet className="size-4" /> {t("exportExcel")}
             </Button>
             <Button
@@ -152,14 +172,21 @@ function Reports() {
       <Panel className="mb-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-semibold">{t("periodSummary")}</h2>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="grid grid-cols-2 gap-1 rounded-md bg-muted p-0.5 text-xs">
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="grid grid-cols-3 gap-1 rounded-md bg-muted p-0.5 text-xs">
               <Button
                 size="sm"
                 variant={scope === "month" ? "secondary" : "ghost"}
                 onClick={() => setScope("month")}
               >
                 {t("thisMonth")}
+              </Button>
+              <Button
+                size="sm"
+                variant={scope === "range" ? "secondary" : "ghost"}
+                onClick={() => setScope("range")}
+              >
+                {t("betweenDates")}
               </Button>
               <Button
                 size="sm"
@@ -178,8 +205,45 @@ function Reports() {
                 className="h-9 w-40"
               />
             )}
+            {scope === "range" && (
+              <div className="flex flex-wrap items-end gap-2">
+                <div className="space-y-1">
+                  <Label htmlFor="report-start" className="text-xs text-muted-foreground">
+                    {t("startDate")}
+                  </Label>
+                  <Input
+                    id="report-start"
+                    aria-label={t("startDate")}
+                    type="date"
+                    value={startDate}
+                    max={endDate || undefined}
+                    onChange={(e) => setStartDate(e.target.value)}
+                    className="h-9 w-40"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="report-end" className="text-xs text-muted-foreground">
+                    {t("endDate")}
+                  </Label>
+                  <Input
+                    id="report-end"
+                    aria-label={t("endDate")}
+                    type="date"
+                    value={endDate}
+                    min={startDate || undefined}
+                    onChange={(e) => setEndDate(e.target.value)}
+                    className="h-9 w-40"
+                  />
+                </div>
+              </div>
+            )}
           </div>
         </div>
+        {badRange && (
+          <p className="mb-3 text-xs text-loss">
+            Start date is after end date — adjust the range to view matching transactions.
+          </p>
+        )}
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <div className="rounded-md bg-muted/60 p-3">
             <p className="text-xs text-muted-foreground">{t("income")}</p>

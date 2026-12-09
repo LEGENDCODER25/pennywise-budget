@@ -926,7 +926,11 @@ export function returnedOnSplit(data: FinanceData, expense: Transaction, index: 
   for (const t of data.transactions)
     if ((t.kind === "refund" || t.kind === "reimbursement") && t.originalExpenseId === expense.id)
       for (const r of t.splits)
-        if (!r.isLent && r.categoryId === s.categoryId && (r.subcategoryId ?? "") === (s.subcategoryId ?? ""))
+        if (
+          !r.isLent &&
+          r.categoryId === s.categoryId &&
+          (r.subcategoryId ?? "") === (s.subcategoryId ?? "")
+        )
           c += cents(r.amount);
   return c / 100;
 }
@@ -994,7 +998,12 @@ const TRASH_ARRAY_KEY: Partial<
   recurring: "recurring",
 };
 
-export function moveToTrash(data: FinanceData, type: TrashType, id: string, now = new Date()): FinanceData {
+export function moveToTrash(
+  data: FinanceData,
+  type: TrashType,
+  id: string,
+  now = new Date(),
+): FinanceData {
   const deletedAt = now.toISOString();
   if (type === "subcategory") {
     let found: TrashedSubcategory | null = null;
@@ -1043,6 +1052,19 @@ export function moveToTrash(data: FinanceData, type: TrashType, id: string, now 
   } as FinanceData;
 }
 
+/** Route every active record into the Trashbin instead of permanently erasing outside Trash. */
+export function moveAllToTrash(data: FinanceData, now = new Date()): FinanceData {
+  let next = data;
+  for (const t of data.transactions) next = moveToTrash(next, "transaction", t.id, now);
+  for (const b of data.budgets) next = moveToTrash(next, "budget", b.categoryId, now);
+  for (const r of data.recurring) next = moveToTrash(next, "recurring", r.id, now);
+  for (const d of data.debts) next = moveToTrash(next, "debt", d.id, now);
+  for (const s of data.stock) next = moveToTrash(next, "stock", s.id, now);
+  for (const c of data.categories) next = moveToTrash(next, "category", c.id, now);
+  for (const a of data.accounts) next = moveToTrash(next, "account", a.id, now);
+  return next;
+}
+
 export function restoreFromTrash(data: FinanceData, trashId: string): FinanceData {
   const t = data.trash.find((x) => x.id === trashId);
   if (!t) return data;
@@ -1058,7 +1080,11 @@ export function restoreFromTrash(data: FinanceData, trashId: string): FinanceDat
         )
       : [
           ...data.categories,
-          { id: sub.categoryId, name: sub.categoryName || "Restored Category", subcategories: [{ id: sub.id, name: sub.name }] },
+          {
+            id: sub.categoryId,
+            name: sub.categoryName || "Restored Category",
+            subcategories: [{ id: sub.id, name: sub.name }],
+          },
         ];
     return { ...data, categories, trash: restTrash };
   }
@@ -1150,9 +1176,7 @@ export function filterTransactionsByDateRange(
   startDate?: string,
   endDate?: string,
 ) {
-  return txs.filter(
-    (t) => (!startDate || t.date >= startDate) && (!endDate || t.date <= endDate),
-  );
+  return txs.filter((t) => (!startDate || t.date >= startDate) && (!endDate || t.date <= endDate));
 }
 
 export function reportSummary(data: FinanceData, sourceTxs: Transaction[]) {
