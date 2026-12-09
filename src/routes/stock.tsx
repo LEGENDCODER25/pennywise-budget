@@ -3,11 +3,12 @@ import { useState } from "react";
 import { Minus, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { PageTitle, Panel } from "@/components/finance/AppShell";
+import { useConfirm } from "@/components/finance/ConfirmDialog";
+import { FieldLabel } from "@/components/finance/RequiredLabel";
 import { adjustStockQuantity, uid } from "@/lib/finance";
 import { useFinance } from "@/lib/finance-store";
-import { useConfirm } from "@/components/finance/ConfirmDialog";
+import { useT } from "@/lib/i18n";
 
 export const Route = createFileRoute("/stock")({
   head: () => ({
@@ -22,8 +23,10 @@ export const Route = createFileRoute("/stock")({
   }),
   component: Stock,
 });
+
 function Stock() {
   const { data, update } = useFinance();
+  const { t } = useT();
   const ask = useConfirm();
   const [edit, setEdit] = useState<string | null>(null);
   const [name, setName] = useState("");
@@ -43,7 +46,7 @@ function Stock() {
     Number(quantity) >= 0;
   return (
     <>
-      <PageTitle title="Stock" sub={`${data.stock.length} items`} />
+      <PageTitle title={t("stockTitle")} sub={`${data.stock.length} items`} />
       <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
         <Panel>
           {!data.stock.length ? (
@@ -134,11 +137,15 @@ function Stock() {
             }}
           >
             <div className="space-y-1.5">
-              <Label htmlFor="stock-name">Item name</Label>
+              <FieldLabel htmlFor="stock-name" required>
+                Item name
+              </FieldLabel>
               <Input id="stock-name" value={name} onChange={(e) => setName(e.target.value)} />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="stock-unit">Unit</Label>
+              <FieldLabel htmlFor="stock-unit" required>
+                Unit
+              </FieldLabel>
               <Input
                 id="stock-unit"
                 value={unit}
@@ -147,7 +154,9 @@ function Stock() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="stock-quantity">Quantity</Label>
+              <FieldLabel htmlFor="stock-quantity" required>
+                Quantity
+              </FieldLabel>
               <Input
                 id="stock-quantity"
                 type="number"
@@ -163,7 +172,7 @@ function Stock() {
               </Button>
               {edit && (
                 <Button type="button" variant="outline" onClick={clear}>
-                  Cancel
+                  {t("cancel")}
                 </Button>
               )}
             </div>

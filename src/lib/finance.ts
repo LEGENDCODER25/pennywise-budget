@@ -1,4 +1,5 @@
-export type AccountType = "checking" | "savings" | "credit" | "cash" | "loan" | "payable" | "receivable";
+export type AccountType =
+  "checking" | "savings" | "credit" | "cash" | "loan" | "payable" | "receivable";
 
 export const ACCOUNT_TYPES: { value: AccountType; label: string }[] = [
   { value: "checking", label: "Checking" },
@@ -427,6 +428,7 @@ export function toCSV(data: FinanceData, txs = data.transactions) {
       "Direction",
       "Include in Total",
       "Borrower",
+      "Comment",
     ],
   ];
   for (const t of txs) {
@@ -448,6 +450,7 @@ export function toCSV(data: FinanceData, txs = data.transactions) {
         t.direction ?? "default",
         t.includeInTotal !== false ? "Yes" : "No",
         t.borrower ?? "",
+        t.comment ?? "",
       ]);
     }
   }
@@ -509,7 +512,18 @@ export function adjustStockQuantity(quantity: number, delta: number) {
 }
 
 export function emptyData(): FinanceData {
-  return { accounts: [], categories: [], transactions: [], debts: [], stock: [], purposes: [...DEFAULT_PURPOSES], budgets: [], recurring: [], trash: [], settings: { language: "en" } };
+  return {
+    accounts: [],
+    categories: [],
+    transactions: [],
+    debts: [],
+    stock: [],
+    purposes: [...DEFAULT_PURPOSES],
+    budgets: [],
+    recurring: [],
+    trash: [],
+    settings: { language: "en" },
+  };
 }
 
 export function sampleData(): FinanceData {
@@ -610,7 +624,8 @@ const FILLED = [...COLLECTIONS, "purposes", "budgets", "recurring", "trash"] as 
 
 /** Upgrade any saved/backup object to the current shape without dropping anything. */
 export function normalizeData(raw: unknown): FinanceData {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("Not a Ledgerly backup.");
+  if (!raw || typeof raw !== "object" || Array.isArray(raw))
+    throw new Error("Not a Ledgerly backup.");
   const src = raw as Record<string, unknown>;
   const out: Record<string, unknown> = { ...emptyData(), ...src };
   const base = emptyData() as unknown as Record<string, unknown>;
@@ -640,7 +655,12 @@ export const paybacks = (data: FinanceData, accountId: string) =>
     .filter((t) => t.kind === "transfer" && t.toAccountId === accountId)
     .sort((a, b) => b.date.localeCompare(a.date));
 
-export function validatePayback(data: FinanceData, payableId: string, fromId: string, amount: number) {
+export function validatePayback(
+  data: FinanceData,
+  payableId: string,
+  fromId: string,
+  amount: number,
+) {
   const err = validateTransfer(data, fromId, payableId, amount);
   if (err) return err;
   if (cents(amount) > cents(payableOwed(data, payableId))) return "Amount exceeds what you owe.";
@@ -650,9 +670,10 @@ export function validatePayback(data: FinanceData, payableId: string, fromId: st
 // ---------- Budgets ----------
 export function budgetProgress(data: FinanceData, monthKey: string) {
   const spent = new Map(
-    spendingBreakdown(data, data.transactions.filter((t) => t.date.startsWith(monthKey))).map(
-      (b) => [b.categoryId, b.total],
-    ),
+    spendingBreakdown(
+      data,
+      data.transactions.filter((t) => t.date.startsWith(monthKey)),
+    ).map((b) => [b.categoryId, b.total]),
   );
   return data.budgets.map((b) => {
     const used = spent.get(b.categoryId) ?? 0;
@@ -877,12 +898,29 @@ export function purgeTrash(data: FinanceData, now = new Date()) {
 }
 export const isPin = (p: string) => /^\d{4}$/.test(p);
 
+export async function hashPin(pin: string): Promise<string> {
+  const bytes = new TextEncoder().encode(`ledgerly-pin:${pin}`);
+  if (typeof globalThis.crypto !== "undefined" && globalThis.crypto.subtle) {
+    const buf = await globalThis.crypto.subtle.digest("SHA-256", bytes);
+    return Array.from(new Uint8Array(buf))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+  }
+  let h = 2166136261;
+  for (const b of bytes) {
+    h ^= b;
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16).padStart(8, "0");
+}
+
 // ---------- Search ----------
 export function searchAll(data: FinanceData, q: string) {
   const s = q.trim().toLowerCase();
   if (!s) return { transactions: [], accounts: [], categories: [] };
   const has = (v?: string) => !!v && v.toLowerCase().includes(s);
   const accName = (id?: string) => data.accounts.find((a) => a.id === id)?.name;
+  const debtName = (id?: string) => data.debts.find((d) => d.id === id)?.name;
   return {
     accounts: data.accounts.filter((a) => has(a.name) || has(a.lender)),
     categories: data.categories.filter(
@@ -897,6 +935,8 @@ export function searchAll(data: FinanceData, q: string) {
           has(t.purpose) ||
           has(accName(t.accountId)) ||
           has(accName(t.toAccountId)) ||
+          has(debtName(t.debtId)) ||
+          has(t.amount.toFixed(2)) ||
           t.tags.some(has) ||
           t.splits.some((x) => has(categoryLabel(data, x))),
       )
@@ -935,7 +975,7 @@ export function monthlyReport(data: FinanceData, monthKey: string) {
   };
 }
 
-// ---------- Import from other apps (CSV) ----------
+// ---------- Import from other apps (CSV & generic JSON) ----------
 function parseCsvRows(text: string) {
   const rows: string[][] = [];
   let row: string[] = [];
@@ -944,18 +984,108 @@ function parseCsvRows(text: string) {
   for (let i = 0; i < text.length; i++) {
     const ch = text[i] as string;
     if (q) {
-      if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; }
-      else if (ch === '"') q = false;
+      if (ch === '"' && text[i + 1] === '"') {
+        cell += '"';
+        i++;
+      } else if (ch === '"') q = false;
       else cell += ch;
     } else if (ch === '"') q = true;
-    else if (ch === ",") { row.push(cell); cell = ""; }
-    else if (ch === "\n" || ch === "\r") {
+    else if (ch === ",") {
+      row.push(cell);
+      cell = "";
+    } else if (ch === "\n" || ch === "\r") {
       if (ch === "\r" && text[i + 1] === "\n") i++;
-      row.push(cell); rows.push(row); row = []; cell = "";
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = "";
     } else cell += ch;
   }
-  if (cell || row.length) { row.push(cell); rows.push(row); }
+  if (cell || row.length) {
+    row.push(cell);
+    rows.push(row);
+  }
   return rows.filter((r) => r.some((c) => c.trim()));
+}
+
+function importMappedRows(
+  data: FinanceData,
+  items: {
+    date: string;
+    description: string;
+    amountRaw: string | number;
+    type?: string;
+    category?: string;
+    subcategory?: string;
+    account?: string;
+    note?: string;
+  }[],
+  fallbackAccountId: string,
+) {
+  const categories = data.categories.map((c) => ({ ...c, subcategories: [...c.subcategories] }));
+  const accounts = [...data.accounts];
+  const txs: Transaction[] = [];
+  let skipped = 0;
+  for (const item of items) {
+    const raw =
+      typeof item.amountRaw === "number"
+        ? item.amountRaw
+        : Number(String(item.amountRaw).replace(/[^0-9.-]/g, ""));
+    const d = new Date(item.date);
+    if (!Number.isFinite(raw) || raw === 0 || Number.isNaN(d.getTime())) {
+      skipped++;
+      continue;
+    }
+    const type = (item.type ?? "").toLowerCase();
+    const isIncome = type ? /income|credit|deposit/.test(type) : raw > 0;
+    const accName = (item.account ?? "").trim();
+    let acc = accName
+      ? accounts.find((a) => a.name.toLowerCase() === accName.toLowerCase())
+      : undefined;
+    if (accName && !acc) {
+      acc = { id: uid(), name: accName, type: "checking", openingBalance: 0 };
+      accounts.push(acc);
+    }
+    const accountId = acc?.id ?? fallbackAccountId;
+    if (!accountId) {
+      skipped++;
+      continue;
+    }
+    const catName = (item.category ?? "").trim() || (isIncome ? "Income" : "Uncategorized");
+    let cat = categories.find((c) => c.name.toLowerCase() === catName.toLowerCase());
+    if (!cat) {
+      cat = { id: uid(), name: catName, subcategories: [] };
+      categories.push(cat);
+    }
+    const subName = (item.subcategory ?? "").trim();
+    let sub = subName
+      ? cat.subcategories.find((x) => x.name.toLowerCase() === subName.toLowerCase())
+      : undefined;
+    if (subName && !sub) {
+      sub = { id: uid(), name: subName };
+      cat.subcategories.push(sub);
+    }
+    const amount = Math.abs(cents(raw)) / 100;
+    const note = (item.note ?? "").trim();
+    txs.push({
+      id: uid(),
+      accountId,
+      date: new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()))
+        .toISOString()
+        .slice(0, 10),
+      description: item.description.trim() || "Imported",
+      kind: isIncome ? "income" : "expense",
+      amount,
+      splits: [{ categoryId: cat.id, ...(sub ? { subcategoryId: sub.id } : {}), amount }],
+      tags: ["imported"],
+      ...(note ? { comment: note } : {}),
+    });
+  }
+  return {
+    data: { ...data, accounts, categories, transactions: [...data.transactions, ...txs] },
+    added: txs.length,
+    skipped,
+  };
 }
 
 /**
@@ -977,46 +1107,53 @@ export function importCsv(data: FinanceData, text: string, fallbackAccountId: st
   const iSub = col("subcategory", "sub-category");
   const iAcc = col("account");
   const iNote = col("notes", "note", "comment", "comments");
-  const categories = data.categories.map((c) => ({ ...c, subcategories: [...c.subcategories] }));
-  const accounts = [...data.accounts];
-  const txs: Transaction[] = [];
-  let skipped = 0;
-  for (const r of rows) {
-    const get = (i: number) => (i >= 0 ? (r[i] ?? "").trim() : "");
-    const raw = Number(get(iAmt).replace(/[^0-9.-]/g, ""));
-    const d = new Date(get(iDate));
-    if (!Number.isFinite(raw) || raw === 0 || Number.isNaN(d.getTime())) { skipped++; continue; }
-    const type = get(iType).toLowerCase();
-    const isIncome = type ? /income|credit|deposit/.test(type) : raw > 0;
-    const accName = get(iAcc);
-    let acc = accName ? accounts.find((a) => a.name.toLowerCase() === accName.toLowerCase()) : undefined;
-    if (accName && !acc) {
-      acc = { id: uid(), name: accName, type: "checking", openingBalance: 0 };
-      accounts.push(acc);
+  const get = (r: string[], i: number) => (i >= 0 ? (r[i] ?? "").trim() : "");
+  return importMappedRows(
+    data,
+    rows.map((r) => ({
+      date: get(r, iDate),
+      description: get(r, iDesc),
+      amountRaw: get(r, iAmt),
+      type: get(r, iType),
+      category: get(r, iCat),
+      subcategory: get(r, iSub),
+      account: get(r, iAcc),
+      note: get(r, iNote),
+    })),
+    fallbackAccountId,
+  );
+}
+
+/** Import a generic JSON export (array of transaction objects or `{ transactions: [...] }`) from another app. */
+export function importGenericJson(data: FinanceData, raw: unknown, fallbackAccountId: string) {
+  const list = Array.isArray(raw)
+    ? raw
+    : raw &&
+        typeof raw === "object" &&
+        Array.isArray((raw as Record<string, unknown>)["transactions"])
+      ? ((raw as Record<string, unknown>)["transactions"] as unknown[])
+      : null;
+  if (!list) throw new Error("Unsupported JSON format.");
+  const pick = (obj: Record<string, unknown>, ...keys: string[]) => {
+    for (const [k, v] of Object.entries(obj)) {
+      if (keys.includes(k.toLowerCase()) && v != null) return String(v);
     }
-    const accountId = acc?.id ?? fallbackAccountId;
-    if (!accountId) { skipped++; continue; }
-    const catName = get(iCat) || (isIncome ? "Income" : "Uncategorized");
-    let cat = categories.find((c) => c.name.toLowerCase() === catName.toLowerCase());
-    if (!cat) { cat = { id: uid(), name: catName, subcategories: [] }; categories.push(cat); }
-    const subName = get(iSub);
-    let sub = subName ? cat.subcategories.find((x) => x.name.toLowerCase() === subName.toLowerCase()) : undefined;
-    if (subName && !sub) { sub = { id: uid(), name: subName }; cat.subcategories.push(sub); }
-    const amount = Math.abs(cents(raw)) / 100;
-    const note = get(iNote);
-    txs.push({
-      id: uid(),
-      accountId,
-      date: new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())).toISOString().slice(0, 10),
-      description: get(iDesc) || "Imported",
-      kind: isIncome ? "income" : "expense",
-      amount,
-      splits: [{ categoryId: cat.id, ...(sub ? { subcategoryId: sub.id } : {}), amount }],
-      tags: ["imported"],
-      ...(note ? { comment: note } : {}),
-    });
-  }
-  return { data: { ...data, accounts, categories, transactions: [...data.transactions, ...txs] }, added: txs.length, skipped };
+    return "";
+  };
+  const rows = list
+    .filter((x): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x))
+    .map((obj) => ({
+      date: pick(obj, "date", "txdate", "createdat"),
+      description: pick(obj, "description", "desc", "payee", "memo", "name", "title"),
+      amountRaw: pick(obj, "amount", "total", "value"),
+      type: pick(obj, "type", "kind"),
+      category: pick(obj, "category"),
+      subcategory: pick(obj, "subcategory", "sub-category"),
+      account: pick(obj, "account", "accountname"),
+      note: pick(obj, "notes", "note", "comment", "comments"),
+    }));
+  if (!rows.length) throw new Error("No transaction rows found in JSON.");
+  return importMappedRows(data, rows, fallbackAccountId);
 }
 
 /** Add a Ledgerly backup's records to current data without replacing anything (skips ids already present). */
@@ -1034,6 +1171,9 @@ export function mergeBackup(data: FinanceData, other: FinanceData): FinanceData 
     stock: add(data.stock, other.stock),
     recurring: add(data.recurring, other.recurring),
     purposes: [...new Set([...data.purposes, ...other.purposes])],
-    budgets: [...data.budgets, ...other.budgets.filter((b) => !data.budgets.some((x) => x.categoryId === b.categoryId))],
+    budgets: [
+      ...data.budgets,
+      ...other.budgets.filter((b) => !data.budgets.some((x) => x.categoryId === b.categoryId)),
+    ],
   };
 }

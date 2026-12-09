@@ -1,23 +1,43 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useRef, useState } from "react";
-import { X } from "lucide-react";
-import { Input } from "@/components/ui/input";
-import { useConfirm } from "@/components/finance/ConfirmDialog";
-import { Download, FileSpreadsheet, Trash2, Upload } from "lucide-react";
-import { exportExcel } from "@/lib/excel";
+import { Download, FileSpreadsheet, FileUp, Lock, Trash2, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { PageTitle, Panel } from "@/components/finance/AppShell";
-import { KIND_LABEL, isBackupLike, money, normalizeData } from "@/lib/finance";
+import { useConfirm } from "@/components/finance/ConfirmDialog";
+import { NativeSelect } from "@/components/finance/NativeSelect";
+import { FieldLabel } from "@/components/finance/RequiredLabel";
+import { exportExcel } from "@/lib/excel";
+import {
+  hashPin,
+  importCsv,
+  importGenericJson,
+  isBackupLike,
+  isPin,
+  KIND_LABEL,
+  mergeBackup,
+  money,
+  normalizeData,
+  type Language,
+} from "@/lib/finance";
 import { useFinance } from "@/lib/finance-store";
+import { useT } from "@/lib/i18n";
 
 export const Route = createFileRoute("/settings")({
   head: () => ({
     meta: [
       { title: "Settings — Ledgerly" },
-      { name: "description", content: "Back up and restore all your Ledgerly data." },
+      {
+        name: "description",
+        content: "Language, security, backup and restore all your Ledgerly data.",
+      },
       { property: "og:title", content: "Settings — Ledgerly" },
-      { property: "og:description", content: "Back up and restore all your Ledgerly data." },
+      {
+        property: "og:description",
+        content: "Language, security, backup and restore all your Ledgerly data.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -25,10 +45,23 @@ export const Route = createFileRoute("/settings")({
   component: Settings,
 });
 
+const LANG_OPTIONS: { value: Language; label: string }[] = [
+  { value: "en", label: "English only" },
+  { value: "pa", label: "ਪੰਜਾਬੀ only (Punjabi)" },
+  { value: "both", label: "English & ਪੰਜਾਬੀ (Side-by-side)" },
+];
+
 function Settings() {
   const { data, restore, update } = useFinance();
+  const { t, lang } = useT();
   const ask = useConfirm();
   const [purpose, setPurpose] = useState("");
+  const [fallbackAccountId, setFallbackAccountId] = useState(data.accounts[0]?.id ?? "");
+  const [oldPin, setOldPin] = useState("");
+  const [newPin, setNewPin] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
+  const importRef = useRef<HTMLInputElement>(null);
+
   const addPurpose = () => {
     const p = purpose.trim();
     if (!p) return;
@@ -39,11 +72,14 @@ function Settings() {
     update((d) => ({ ...d, purposes: [...d.purposes, p] }));
     setPurpose("");
   };
-  const fileRef = useRef<HTMLInputElement>(null);
 
   const backup = () => {
     const stamp = new Date().toISOString().slice(0, 10);
-    const body = JSON.stringify({ app: "ledgerly", exportedAt: new Date().toISOString(), ...data }, null, 2);
+    const body = JSON.stringify(
+      { app: "ledgerly", exportedAt: new Date().toISOString(), ...data },
+      null,
+      2,
+    );
     const url = URL.createObjectURL(new Blob([body], { type: "application/json" }));
     const a = document.createElement("a");
     a.href = url;
@@ -54,13 +90,19 @@ function Settings() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
-  const onFile = async (f: File | undefined) => {
+  const onRestoreFile = async (f: File | undefined) => {
     if (!f) return;
     try {
       const parsed: unknown = JSON.parse(await f.text());
       if (!isBackupLike(parsed)) throw new Error("bad");
       const { app: _a, exportedAt: _e, ...rest } = parsed as Record<string, unknown>;
-      if (!(await ask({ title: "Replace everything in this browser with this backup?", action: "Restore" }))) return;
+      if (
+        !(await ask({
+          title: "Replace everything in this browser with this backup?",
+          action: "Restore",
+        }))
+      )
+        return;
       restore(normalizeData(rest));
       toast.success("Backup restored.");
     } catch {
@@ -70,22 +112,166 @@ function Settings() {
     }
   };
 
+  const onImportOtherApp = async (f: File | undefined) => {
+    if (!f) return;
+    try {
+      const text = await f.text();
+      const targetAcc = fallbackAccountId || data.accounts[0]?.id || "";
+      if (
+        f.name.toLowerCase().endsWith(".json") ||
+        text.trim().startsWith("{") ||
+        text.trim().startsWith("[")
+      ) {
+        const parsed: unknown = JSON.parse(text);
+        if (isBackupLike(parsed)) {
+          const { app: _a, exportedAt: _e, ...rest } = parsed as Record<string, unknown>;
+          const normalized = normalizeData(rest);
+          update((d) => mergeBackup(d, normalized));
+          toast.success("Merged Ledgerly backup into your existing books.");
+        } else {
+          const res = importGenericJson(data, parsed, targetAcc);
+          update(() => res.data);
+          toast.success(
+            `Imported ${res.added} transaction${res.added === 1 ? "" : "s"}${res.skipped ? ` (${res.skipped} skipped)` : ""}.`,
+          );
+        }
+      } else {
+        const res = importCsv(data, text, targetAcc);
+        update(() => res.data);
+        toast.success(
+          `Imported ${res.added} transaction${res.added === 1 ? "" : "s"}${res.skipped ? ` (${res.skipped} skipped)` : ""}.`,
+        );
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not import that file.");
+    } finally {
+      if (importRef.current) importRef.current.value = "";
+    }
+  };
+
+  const savePin = async () => {
+    if (!isPin(newPin)) {
+      toast.error("Enter a 4-digit PIN.");
+      return;
+    }
+    if (data.settings.pinHash) {
+      const check = await hashPin(oldPin);
+      if (check !== data.settings.pinHash) {
+        toast.error("Current PIN is incorrect.");
+        return;
+      }
+    }
+    const hashed = await hashPin(newPin);
+    update((d) => ({ ...d, settings: { ...d.settings, pinHash: hashed } }));
+    setOldPin("");
+    setNewPin("");
+    toast.success("Trashbin PIN updated.");
+  };
+
   return (
     <>
-      <PageTitle title="Settings" sub="Keep a copy of your books safe." />
+      <PageTitle title={t("settingsTitle")} sub={t("settingsSub")} />
+
+      <Panel title={t("languageTitle")} className="mb-6">
+        <p className="mb-3 text-sm text-muted-foreground">{t("languageDesc")}</p>
+        <div className="grid gap-2 sm:grid-cols-3">
+          {LANG_OPTIONS.map((opt) => (
+            <Button
+              key={opt.value}
+              type="button"
+              variant={lang === opt.value ? "default" : "outline"}
+              aria-pressed={lang === opt.value}
+              onClick={() =>
+                update((d) => ({ ...d, settings: { ...d.settings, language: opt.value } }))
+              }
+            >
+              {opt.label}
+            </Button>
+          ))}
+        </div>
+      </Panel>
+
+      <Panel title={t("trashTitle")} className="mb-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <p className="text-sm text-muted-foreground">
+            {t("trashSub")} ({data.trash.length} item{data.trash.length === 1 ? "" : "s"} in trash)
+          </p>
+          <Button variant="outline" size="sm" asChild>
+            <Link to="/trash">
+              <Lock className="size-4" /> Open Trashbin
+            </Link>
+          </Button>
+        </div>
+        <form
+          className="grid gap-3 sm:grid-cols-3 sm:items-end"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void savePin();
+          }}
+        >
+          {data.settings.pinHash && (
+            <div className="space-y-1.5">
+              <FieldLabel htmlFor="settings-old-pin" required>
+                Current 4-digit PIN
+              </FieldLabel>
+              <Input
+                id="settings-old-pin"
+                type="password"
+                inputMode="numeric"
+                maxLength={4}
+                className="num"
+                value={oldPin}
+                onChange={(e) => setOldPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                placeholder="••••"
+              />
+            </div>
+          )}
+          <div className="space-y-1.5">
+            <FieldLabel htmlFor="settings-new-pin" required>
+              {data.settings.pinHash ? "New 4-digit PIN" : "Set 4-digit PIN"}
+            </FieldLabel>
+            <Input
+              id="settings-new-pin"
+              type="password"
+              inputMode="numeric"
+              maxLength={4}
+              className="num"
+              value={newPin}
+              onChange={(e) => setNewPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
+              placeholder="••••"
+            />
+          </div>
+          <div>
+            <Button type="submit" variant="outline" disabled={!isPin(newPin)}>
+              {data.settings.pinHash ? "Change PIN" : "Set PIN"}
+            </Button>
+          </div>
+        </form>
+      </Panel>
+
       <Panel title="Purpose options" className="mb-6">
         <p className="mb-3 text-sm text-muted-foreground">
           These appear in the Purpose dropdown on every transaction.
         </p>
         <ul className="mb-3 flex flex-wrap gap-1.5">
           {data.purposes.map((p) => (
-            <li key={p} className="flex items-center gap-1 rounded-full bg-secondary py-0.5 pl-3 pr-1 text-sm">
+            <li
+              key={p}
+              className="flex items-center gap-1 rounded-full bg-secondary py-0.5 pl-3 pr-1 text-sm"
+            >
               {p}
               <button
                 aria-label={`Remove ${p}`}
                 className="rounded-full p-0.5 hover:bg-muted"
                 onClick={async () => {
-                  if (!(await ask({ title: `Remove "${p}"?`, description: "Transactions already using it keep their purpose.", action: "Remove" }))) return;
+                  if (
+                    !(await ask({
+                      title: `Remove "${p}"?`,
+                      description: "Transactions already using it keep their purpose.",
+                      action: "Remove",
+                    }))
+                  )
+                    return;
                   update((d) => ({ ...d, purposes: d.purposes.filter((x) => x !== p) }));
                 }}
               >
@@ -93,29 +279,51 @@ function Settings() {
               </button>
             </li>
           ))}
-          {data.purposes.length === 0 && <li className="text-xs text-muted-foreground">No options yet</li>}
+          {data.purposes.length === 0 && (
+            <li className="text-xs text-muted-foreground">No options yet</li>
+          )}
         </ul>
-        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); addPurpose(); }}>
-          <Input aria-label="New purpose" value={purpose} onChange={(e) => setPurpose(e.target.value)} placeholder="Add a purpose, e.g. Travel" className="h-9" />
-          <Button type="submit" variant="outline" disabled={!purpose.trim()}>Add</Button>
+        <form
+          className="flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            addPurpose();
+          }}
+        >
+          <Input
+            aria-label="New purpose"
+            value={purpose}
+            onChange={(e) => setPurpose(e.target.value)}
+            placeholder="Add a purpose, e.g. Travel"
+            className="h-9"
+          />
+          <Button type="submit" variant="outline" disabled={!purpose.trim()}>
+            {t("add")}
+          </Button>
         </form>
       </Panel>
+
       <Panel title="Recurring payments" className="mb-6">
         <p className="mb-3 text-sm text-muted-foreground">
-          Created when you pick "Repeat" on a new transaction. Due entries are added automatically each
-          time you open the app.
+          Created when you pick "Repeat" on a new transaction. Due entries are added automatically
+          each time you open the app.
         </p>
         {data.recurring.length === 0 ? (
           <p className="text-xs text-muted-foreground">No recurring payments yet</p>
         ) : (
           <ul className="divide-y divide-border">
             {data.recurring.map((r) => (
-              <li key={r.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 py-2 text-sm">
+              <li
+                key={r.id}
+                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 py-2 text-sm"
+              >
                 <div className="min-w-0">
                   <p className="truncate font-medium">{r.template.description}</p>
                   <p className="text-xs text-muted-foreground">
-                    {KIND_LABEL[r.template.kind]} · <span className="num">{money(r.template.amount)}</span> ·{" "}
-                    {r.frequency === "weekly" ? "every week" : "every month"} · next <span className="num">{r.nextDate}</span>
+                    {KIND_LABEL[r.template.kind]} ·{" "}
+                    <span className="num">{money(r.template.amount)}</span> ·{" "}
+                    {r.frequency === "weekly" ? "every week" : "every month"} · next{" "}
+                    <span className="num">{r.nextDate}</span>
                   </p>
                 </div>
                 <Button
@@ -123,7 +331,14 @@ function Settings() {
                   size="icon"
                   aria-label={`Stop ${r.template.description}`}
                   onClick={async () => {
-                    if (!(await ask({ title: `Stop "${r.template.description}"?`, description: "Entries already created stay in your books.", action: "Stop" }))) return;
+                    if (
+                      !(await ask({
+                        title: `Stop "${r.template.description}"?`,
+                        description: "Entries already created stay in your books.",
+                        action: "Stop",
+                      }))
+                    )
+                      return;
                     update((d) => ({ ...d, recurring: d.recurring.filter((x) => x.id !== r.id) }));
                   }}
                 >
@@ -134,17 +349,19 @@ function Settings() {
           </ul>
         )}
       </Panel>
-      <Panel title="Backup & restore">
+
+      <Panel title={t("backupRestore")}>
         <p className="mb-4 text-sm text-muted-foreground">
           The backup includes accounts, categories, sub-categories, tags, transactions, debts and
-          loans, money lent and borrowed, budgets, recurring payments and stock items. On iPhone, choose "Save to Files" after downloading.
+          loans, money lent and borrowed, budgets, recurring payments, trash, settings, and stock
+          items.
         </p>
         <div className="flex flex-wrap gap-2">
           <Button onClick={backup}>
             <Download className="size-4" /> Download Full Backup (.json)
           </Button>
           <Button variant="outline" onClick={() => void exportExcel(data)}>
-            <FileSpreadsheet className="size-4" /> Export to Excel (.xlsx)
+            <FileSpreadsheet className="size-4" /> {t("exportExcel")}
           </Button>
           <Button variant="outline" onClick={() => fileRef.current?.click()}>
             <Upload className="size-4" /> Restore From Backup (.json)
@@ -155,8 +372,48 @@ function Settings() {
             accept="application/json,.json"
             className="hidden"
             data-testid="restore-input"
-            onChange={(e) => void onFile(e.target.files?.[0])}
+            onChange={(e) => void onRestoreFile(e.target.files?.[0])}
           />
+        </div>
+
+        <div className="mt-6 border-t border-border pt-5">
+          <h3 className="text-base font-semibold">{t("importOtherApp")}</h3>
+          <p className="mt-1 mb-3 text-xs text-muted-foreground">
+            Import a CSV (with Date, Description, Amount columns; optional Category, Subcategory,
+            Account, Notes) or a JSON file from another budgeting app without wiping your current
+            books.
+          </p>
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="w-full max-w-xs space-y-1.5">
+              <Label htmlFor="import-fallback-acc">Default account (when file omits Account)</Label>
+              <NativeSelect
+                id="import-fallback-acc"
+                value={fallbackAccountId || data.accounts[0]?.id || ""}
+                onChange={(e) => setFallbackAccountId(e.target.value)}
+              >
+                {data.accounts.length === 0 ? (
+                  <option value="">Account column required</option>
+                ) : (
+                  data.accounts.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))
+                )}
+              </NativeSelect>
+            </div>
+            <Button variant="outline" onClick={() => importRef.current?.click()}>
+              <FileUp className="size-4" /> Import CSV / JSON
+            </Button>
+            <input
+              ref={importRef}
+              type="file"
+              accept=".csv,.json,text/csv,application/json"
+              className="hidden"
+              data-testid="import-other-input"
+              onChange={(e) => void onImportOtherApp(e.target.files?.[0])}
+            />
+          </div>
         </div>
       </Panel>
     </>

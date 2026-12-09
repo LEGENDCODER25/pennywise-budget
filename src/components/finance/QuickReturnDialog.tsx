@@ -4,15 +4,24 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { useFinance } from "@/lib/finance-store";
 import {
+  canReturn,
+  categoryLabel,
+  cents,
   money,
+  returnOneSplit,
   returnSplits,
   returnedAmount,
+  returnedOnSplit,
   uid,
   validateReturn,
   type Transaction,
 } from "@/lib/finance";
+import { useFinance } from "@/lib/finance-store";
+import { useT } from "@/lib/i18n";
+import { MoneyInput, formatMoneyInput } from "./MoneyInput";
+import { NativeSelect } from "./NativeSelect";
+import { FieldLabel } from "./RequiredLabel";
 
 export type QuickReturn = { expense: Transaction; kind: "refund" | "reimbursement" };
 
@@ -23,12 +32,13 @@ export function QuickReturnDialog({
   value: QuickReturn | null;
   onClose: () => void;
 }) {
+  const { t } = useT();
   return (
     <Dialog open={!!value} onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>
-            {value?.kind === "refund" ? "Mark as Refund" : "Record Reimbursement"}
+            {value?.kind === "refund" ? t("markAsRefund") : t("recordReimbursement")}
           </DialogTitle>
         </DialogHeader>
         {value && <Form key={value.expense.id + value.kind} {...value} onClose={onClose} />}
@@ -39,33 +49,69 @@ export function QuickReturnDialog({
 
 function Form({ expense, kind, onClose }: QuickReturn & { onClose: () => void }) {
   const { data, update } = useFinance();
-  const left = Math.max(
-    0,
-    (Math.round(expense.amount * 100) - Math.round(returnedAmount(data, expense.id) * 100)) / 100,
+  const { t } = useT();
+  const isSplit = expense.splits.length > 1;
+  const splitRemainingList = expense.splits.map(
+    (s, i) => Math.max(0, cents(s.amount) - cents(returnedOnSplit(data, expense, i))) / 100,
   );
-  const [amount, setAmount] = useState(String(left));
+  const firstOpenIdx = splitRemainingList.findIndex((rem) => rem > 0);
+  const [splitIndex, setSplitIndex] = useState(firstOpenIdx >= 0 ? firstOpenIdx : 0);
+
+  const leftTotal = Math.max(
+    0,
+    (cents(expense.amount) - cents(returnedAmount(data, expense.id))) / 100,
+  );
+  const initialAmount = isSplit ? (splitRemainingList[splitIndex] ?? 0) : leftTotal;
+  const [amount, setAmount] = useState(formatMoneyInput(initialAmount));
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
-  const error = !date ? "Choose a date." : validateReturn(data, expense, Number(amount));
+  const [comment, setComment] = useState("");
+
+  const blocked = !canReturn(expense);
+  const error = blocked
+    ? t("creditNoReturn")
+    : !date
+      ? "Choose a date."
+      : validateReturn(data, expense, Number(amount), isSplit ? splitIndex : undefined);
+
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">
         {expense.description} · <span className="num">{money(expense.amount)}</span> ·{" "}
-        <span className="num">{money(left)}</span> left to return
+        <span className="num">{money(leftTotal)}</span> left to return
       </p>
+      {isSplit && (
+        <div className="space-y-1.5">
+          <FieldLabel htmlFor="return-split" required>
+            {t("selectSplitReturn")}
+          </FieldLabel>
+          <NativeSelect
+            id="return-split"
+            value={String(splitIndex)}
+            onChange={(e) => {
+              const idx = Number(e.target.value);
+              setSplitIndex(idx);
+              setAmount(formatMoneyInput(splitRemainingList[idx] ?? 0));
+            }}
+          >
+            {expense.splits.map((s, i) => (
+              <option key={`${s.categoryId}-${s.subcategoryId ?? ""}-${i}`} value={i}>
+                {categoryLabel(data, s)} · {money(s.amount)} ({money(splitRemainingList[i] ?? 0)}{" "}
+                left)
+              </option>
+            ))}
+          </NativeSelect>
+        </div>
+      )}
       <div className="space-y-1.5">
-        <Label htmlFor="return-amount">Returned amount</Label>
-        <Input
-          id="return-amount"
-          className="num"
-          type="number"
-          min="0.01"
-          step="0.01"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-        />
+        <FieldLabel htmlFor="return-amount" required>
+          Returned amount
+        </FieldLabel>
+        <MoneyInput id="return-amount" min="0.01" value={amount} onValueChange={setAmount} />
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="return-date">Date</Label>
+        <FieldLabel htmlFor="return-date" required>
+          {t("date")}
+        </FieldLabel>
         <Input
           id="return-date"
           type="date"
@@ -73,16 +119,28 @@ function Form({ expense, kind, onClose }: QuickReturn & { onClose: () => void })
           onChange={(e) => setDate(e.target.value)}
         />
       </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="return-comment">{t("comments")}</Label>
+        <Input
+          id="return-comment"
+          value={comment}
+          onChange={(e) => setComment(e.target.value)}
+          placeholder="Optional note"
+        />
+      </div>
       {error && <p className="text-sm text-loss">{error}</p>}
       <div className="flex justify-end gap-2">
         <Button variant="outline" onClick={onClose}>
-          Cancel
+          {t("cancel")}
         </Button>
         <Button
           disabled={!!error}
           onClick={() => {
             if (error) return;
-            const amt = Number(amount);
+            const amt = Math.round(Number(amount) * 100) / 100;
+            const splits = isSplit
+              ? returnOneSplit(expense, splitIndex, amt)
+              : returnSplits(expense, amt);
             update((d) => ({
               ...d,
               transactions: [
@@ -94,10 +152,11 @@ function Form({ expense, kind, onClose }: QuickReturn & { onClose: () => void })
                   description: `${kind === "refund" ? "Refund" : "Reimbursement"} — ${expense.description}`,
                   kind,
                   amount: amt,
-                  splits: returnSplits(expense, amt),
+                  splits,
                   tags: expense.tags,
                   originalExpenseId: expense.id,
                   includeInTotal: expense.includeInTotal !== false,
+                  ...(comment.trim() ? { comment: comment.trim() } : {}),
                 },
               ],
             }));
@@ -105,7 +164,7 @@ function Form({ expense, kind, onClose }: QuickReturn & { onClose: () => void })
             onClose();
           }}
         >
-          Save
+          {t("save")}
         </Button>
       </div>
     </div>

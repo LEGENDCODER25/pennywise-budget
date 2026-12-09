@@ -283,3 +283,245 @@ describe("purposes and split tags", () => {
     expect(_norm({ purposes: ["Travel"] }).purposes).toEqual(["Travel"]);
   });
 });
+
+import {
+  canReturn,
+  deleteForever,
+  hashPin,
+  importCsv,
+  importGenericJson,
+  isPin,
+  monthlyReport,
+  moveItem,
+  moveToTrash,
+  payableOwed,
+  purgeTrash,
+  restoreFromTrash,
+  returnedOnSplit,
+  returnOneSplit,
+  runningBalances,
+  searchAll,
+  totalBalance,
+  trashDaysLeft,
+  TRASH_DAYS,
+} from "@/lib/finance";
+
+describe("lending, borrowing, and loan exclusion from totalBalance", () => {
+  it("excludes loans and payables from totalBalance, decreases on lent/payback, increases on collect/borrow", () => {
+    const d: FinanceData = {
+      ...emptyData(),
+      accounts: [
+        { id: "chk", name: "Checking", type: "checking", openingBalance: 1000 },
+        { id: "car", name: "Car Loan", type: "loan", openingBalance: -15000 },
+        {
+          id: "pay",
+          name: "Borrowed from Alex",
+          type: "payable",
+          openingBalance: 0,
+          lender: "Alex",
+        },
+      ],
+    };
+    expect(totalBalance(d)).toBe(1000);
+    expect(netWorth(d).liabilities).toBe(15000);
+
+    // Borrow $300 into checking
+    d.transactions.push({
+      id: "borrow1",
+      accountId: "pay",
+      toAccountId: "chk",
+      date: "2026-12-01",
+      description: "Borrowed — Alex",
+      kind: "transfer",
+      amount: 300,
+      splits: [],
+      tags: [],
+    });
+    expect(totalBalance(d)).toBe(1300);
+    expect(payableOwed(d, "pay")).toBe(300);
+
+    // Payback $100 from checking to payable
+    d.transactions.push({
+      id: "payback1",
+      accountId: "chk",
+      toAccountId: "pay",
+      date: "2026-12-02",
+      description: "Payback — Alex",
+      kind: "transfer",
+      amount: 100,
+      splits: [],
+      tags: [],
+      comment: "First installment",
+    });
+    expect(totalBalance(d)).toBe(1200);
+    expect(payableOwed(d, "pay")).toBe(200);
+
+    // Lend $250 from checking
+    d.transactions.push({
+      id: "lent1",
+      accountId: "chk",
+      date: "2026-12-03",
+      description: "Lent to Pat",
+      kind: "lent",
+      amount: 250,
+      splits: [],
+      tags: [],
+      borrower: "Pat",
+    });
+    expect(totalBalance(d)).toBe(950);
+
+    // Collect $50 back with comment
+    d.transactions.push({
+      id: "col1",
+      accountId: "chk",
+      date: "2026-12-04",
+      description: "Collection — Pat",
+      kind: "collection",
+      amount: 50,
+      splits: [],
+      tags: [],
+      lentId: "lent1",
+      borrower: "Pat",
+      comment: "Cash back",
+    });
+    expect(totalBalance(d)).toBe(1000);
+  });
+});
+
+describe("split returns and credit return validation", () => {
+  it("applies return to selected split category and blocks over-returns on that split", () => {
+    const d = data();
+    const exp: Transaction = {
+      id: "split-exp",
+      accountId: "chk",
+      date: "2026-12-01",
+      description: "Store run",
+      kind: "expense",
+      amount: 100,
+      splits: [
+        { categoryId: "food", subcategoryId: "groceries", amount: 70 },
+        { categoryId: "home", subcategoryId: "supplies", amount: 30 },
+      ],
+      tags: [],
+    };
+    d.transactions = [exp];
+
+    expect(canReturn(exp)).toBe(true);
+    expect(validateReturn(d, exp, 31, 1)).toMatch(/Only \$30\.00/);
+    expect(validateReturn(d, exp, 20, 1)).toBeNull();
+
+    const retSplits = returnOneSplit(exp, 1, 20);
+    expect(retSplits).toEqual([{ categoryId: "home", subcategoryId: "supplies", amount: 20 }]);
+
+    d.transactions.push({
+      id: "ret1",
+      accountId: "chk",
+      date: "2026-12-02",
+      description: "Refund",
+      kind: "refund",
+      amount: 20,
+      splits: retSplits,
+      tags: [],
+      originalExpenseId: "split-exp",
+    });
+
+    expect(returnedOnSplit(d, exp, 0)).toBe(0);
+    expect(returnedOnSplit(d, exp, 1)).toBe(20);
+    expect(validateReturn(d, exp, 11, 1)).toMatch(/Only \$10\.00/);
+    expect(validateReturn(d, exp, 10, 1)).toBeNull();
+  });
+
+  it("blocks refunds and reimbursements on credit transactions", () => {
+    const d = data();
+    const creditExp: Transaction = {
+      id: "cred-exp",
+      accountId: "chk",
+      date: "2026-12-01",
+      description: "Credit adjustment",
+      kind: "expense",
+      direction: "credit",
+      amount: 50,
+      splits: [{ categoryId: "c", amount: 50 }],
+      tags: [],
+    };
+    expect(canReturn(creditExp)).toBe(false);
+    expect(validateReturn(d, creditExp, 10)).toMatch(/Credit/);
+  });
+});
+
+describe("running balances, ordering, trash, search, reports, and imports", () => {
+  it("computes chronological running balance after each transaction", () => {
+    const d = data();
+    const map = runningBalances(d, "chk");
+    expect(map.get("1")).toBe(1500);
+    expect(map.get("2")).toBe(1200);
+  });
+
+  it("reorders accounts and categories cleanly with moveItem", () => {
+    expect(moveItem(["a", "b", "c"], 1, -1)).toEqual(["b", "a", "c"]);
+    expect(moveItem(["a", "b", "c"], 0, -1)).toEqual(["a", "b", "c"]);
+    expect(moveItem(["a", "b", "c"], 1, 1)).toEqual(["a", "c", "b"]);
+  });
+
+  it("moves items to trash, restores, hashes PIN, and auto-purges after 15 days", async () => {
+    const d = data();
+    const now = new Date("2026-12-10T00:00:00Z");
+    const trashed = moveToTrash(d, "transaction", "1", now);
+    expect(trashed.transactions).toHaveLength(1);
+    expect(trashed.trash).toHaveLength(1);
+    expect(trashDaysLeft(trashed.trash[0]!, now)).toBe(TRASH_DAYS);
+
+    const restored = restoreFromTrash(trashed, trashed.trash[0]!.id);
+    expect(restored.transactions).toHaveLength(2);
+    expect(restored.trash).toHaveLength(0);
+
+    const stillKept = purgeTrash(trashed, new Date("2026-12-24T00:00:00Z"));
+    expect(stillKept.trash).toHaveLength(1);
+
+    const expired = purgeTrash(trashed, new Date("2026-12-26T00:00:00Z"));
+    expect(expired.trash).toHaveLength(0);
+
+    const deleted = deleteForever(trashed, trashed.trash[0]!.id);
+    expect(deleted.trash).toHaveLength(0);
+
+    expect(isPin("1234")).toBe(true);
+    expect(isPin("12a4")).toBe(false);
+    const h1 = await hashPin("1234");
+    const h2 = await hashPin("1234");
+    const h3 = await hashPin("4321");
+    expect(h1).toBe(h2);
+    expect(h1).not.toBe(h3);
+  });
+
+  it("searches across transactions, comments, categories, and accounts", () => {
+    const d = data();
+    d.categories = [{ id: "c", name: "Groceries", subcategories: [{ id: "s1", name: "Organic" }] }];
+    d.transactions[0]!.comment = "Bonus check memo";
+    expect(searchAll(d, "bonus").transactions.map((t) => t.id)).toEqual(["1"]);
+    expect(searchAll(d, "organic").categories.map((c) => c.id)).toEqual(["c"]);
+    expect(searchAll(d, "checking").accounts.map((a) => a.id)).toEqual(["chk"]);
+  });
+
+  it("summarizes monthly reports and imports CSV and generic JSON", () => {
+    const d = data();
+    const rep = monthlyReport(d, "2026-01");
+    expect(rep.income).toBe(500);
+    expect(rep.spent).toBe(300);
+    expect(rep.net).toBe(200);
+
+    const csv =
+      "Date,Description,Amount,Category,Notes\n2026-12-01,Coffee,-4.50,Dining,Morning latte\n2026-12-02,Salary,1000,Work,Pay";
+    const csvRes = importCsv(d, csv, "chk");
+    expect(csvRes.added).toBe(2);
+    expect(csvRes.skipped).toBe(0);
+    expect(csvRes.data.transactions.some((t) => t.comment === "Morning latte")).toBe(true);
+
+    const jsonRes = importGenericJson(
+      d,
+      [{ date: "2026-12-05", description: "Bookstore", amount: -19.99, category: "Books" }],
+      "chk",
+    );
+    expect(jsonRes.added).toBe(1);
+    expect(jsonRes.data.categories.some((c) => c.name === "Books")).toBe(true);
+  });
+});

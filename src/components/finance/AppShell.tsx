@@ -1,46 +1,215 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
-import { Home, Package, Plus, Settings, Wallet } from "lucide-react";
-import { TransactionDialog } from "./TransactionForm";
+import { BarChart3, Home, Plus, Search, Settings, Trash2, Wallet, X } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { moveToTrash, searchAll, signed, type Transaction } from "@/lib/finance";
 import { useFinance } from "@/lib/finance-store";
+import { useT, type DictKey } from "@/lib/i18n";
+import { toast } from "sonner";
+import { useConfirm } from "./ConfirmDialog";
+import { QuickReturnDialog, type QuickReturn } from "./QuickReturnDialog";
+import { TransactionDetailDialog } from "./TransactionDetailDialog";
+import { TransactionDialog } from "./TransactionForm";
 
-const NAV = [
-  { to: "/", label: "Dashboard" },
-  { to: "/transactions", label: "Transactions" },
-  { to: "/accounts", label: "Accounts" },
-  { to: "/categories", label: "Categories" },
-  { to: "/debts", label: "Debts & Loans" },
-  { to: "/budgets", label: "Budgets" },
-  { to: "/stock", label: "Stock" },
-  { to: "/settings", label: "Settings" },
-] as const;
+const NAV: { to: string; labelKey: DictKey }[] = [
+  { to: "/", labelKey: "navDashboard" },
+  { to: "/transactions", labelKey: "navTransactions" },
+  { to: "/accounts", labelKey: "navAccounts" },
+  { to: "/categories", labelKey: "navCategories" },
+  { to: "/debts", labelKey: "navDebts" },
+  { to: "/budgets", labelKey: "navBudgets" },
+  { to: "/reports", labelKey: "navReports" },
+  { to: "/stock", labelKey: "navStock" },
+  { to: "/trash", labelKey: "navTrash" },
+  { to: "/settings", labelKey: "navSettings" },
+];
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { ready } = useFinance();
+  const { data, ready, update } = useFinance();
+  const { t } = useT();
+  const navigate = useNavigate();
+  const ask = useConfirm();
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<Transaction | undefined>();
+  const [detailTx, setDetailTx] = useState<Transaction | null>(null);
+  const [quickReturn, setQuickReturn] = useState<QuickReturn | null>(null);
+  const [query, setQuery] = useState("");
+
+  const results = ready && query.trim() ? searchAll(data, query) : null;
+  const hasResults =
+    results &&
+    (results.accounts.length > 0 ||
+      results.categories.length > 0 ||
+      results.transactions.length > 0);
+
   return (
     <div className="min-h-screen">
       <header className="border-b border-border bg-paper">
-        <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-4 md:flex-row md:items-center md:justify-between">
-          <Link to="/" className="flex items-baseline gap-2">
-            <span className="font-display text-2xl font-semibold text-primary">Ledgerly</span>
-            <span className="text-xs uppercase tracking-widest text-muted-foreground">
-              personal books
-            </span>
-          </Link>
+        <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-4">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            <Link to="/" className="flex items-baseline gap-2">
+              <span className="font-display text-2xl font-semibold text-primary">Ledgerly</span>
+              <span className="text-xs uppercase tracking-widest text-muted-foreground">
+                {t("brandSub")}
+              </span>
+            </Link>
+            <div className="relative w-full md:max-w-sm">
+              <Search
+                className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <Input
+                aria-label={t("searchPlaceholder")}
+                placeholder={t("searchPlaceholder")}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") setQuery("");
+                }}
+                className="h-9 bg-background pl-8 pr-8"
+              />
+              {query && (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={() => setQuery("")}
+                  className="absolute right-2 top-2 rounded-full p-0.5 text-muted-foreground hover:bg-muted"
+                >
+                  <X className="size-4" />
+                </button>
+              )}
+              {results && (
+                <div
+                  role="region"
+                  aria-label="Search results"
+                  className="absolute left-0 right-0 top-10 z-50 max-h-96 overflow-y-auto rounded-lg border border-border bg-popover p-3 shadow-lg"
+                >
+                  {!hasResults ? (
+                    <p className="text-sm text-muted-foreground">{t("searchNoResults")}</p>
+                  ) : (
+                    <div className="space-y-3 text-sm">
+                      {results.accounts.length > 0 && (
+                        <div>
+                          <p className="mb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                            {t("searchAccounts")}
+                          </p>
+                          <ul className="space-y-1">
+                            {results.accounts.slice(0, 5).map((a) => (
+                              <li key={a.id}>
+                                <button
+                                  type="button"
+                                  className="flex w-full items-center justify-between rounded px-2 py-1 text-left hover:bg-secondary"
+                                  onClick={() => {
+                                    setQuery("");
+                                    void navigate({
+                                      to: "/accounts/$accountId",
+                                      params: { accountId: a.id },
+                                    });
+                                  }}
+                                >
+                                  <span className="truncate font-medium">{a.name}</span>
+                                  {a.lender && (
+                                    <span className="text-xs text-muted-foreground">
+                                      {a.lender}
+                                    </span>
+                                  )}
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                      {results.categories.length > 0 && (
+                        <div>
+                          <p className="mb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                            {t("searchCategories")}
+                          </p>
+                          <ul className="space-y-1">
+                            {results.categories.slice(0, 5).map((c) => (
+                              <li key={c.id}>
+                                <button
+                                  type="button"
+                                  className="flex w-full items-center justify-between rounded px-2 py-1 text-left hover:bg-secondary"
+                                  onClick={() => {
+                                    setQuery("");
+                                    void navigate({
+                                      to: "/transactions",
+                                      search: { account: "", category: c.id, tag: "" },
+                                    });
+                                  }}
+                                >
+                                  <span className="truncate font-medium">{c.name}</span>
+                                  <span className="text-xs text-muted-foreground">
+                                    {c.subcategories.map((s) => s.name).join(", ")}
+                                  </span>
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                      {results.transactions.length > 0 && (
+                        <div>
+                          <p className="mb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                            {t("searchTransactions")}
+                          </p>
+                          <ul className="space-y-1">
+                            {results.transactions.slice(0, 8).map((tx) => (
+                              <li key={tx.id}>
+                                <button
+                                  type="button"
+                                  className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded px-2 py-1 text-left hover:bg-secondary"
+                                  onClick={() => {
+                                    setQuery("");
+                                    setDetailTx(tx);
+                                  }}
+                                >
+                                  <div className="min-w-0">
+                                    <p className="truncate font-medium">
+                                      <span className="num mr-1.5 text-xs text-muted-foreground">
+                                        {tx.date}
+                                      </span>
+                                      {tx.description}
+                                    </p>
+                                    {tx.comment && (
+                                      <p className="truncate text-xs text-muted-foreground">
+                                        {tx.comment}
+                                      </p>
+                                    )}
+                                  </div>
+                                  <Amount value={signed(tx)} className="text-xs" />
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
           <nav className="-mx-1 flex gap-1 overflow-x-auto">
             {NAV.map((n) => (
               <Link
                 key={n.to}
-                to={n.to}
+                to={n.to as "/"}
                 activeOptions={{ exact: n.to === "/" }}
-                className="shrink-0 rounded-md px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+                className="flex shrink-0 items-center gap-1 rounded-md px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
                 activeProps={{
                   className:
                     "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground",
                 }}
               >
-                {n.label}
+                {n.to === "/trash" && <Trash2 className="size-3.5" />}
+                {t(n.labelKey)}
+                {n.to === "/trash" && data.trash.length > 0 && (
+                  <Badge variant="secondary" className="ml-0.5 px-1.5 py-0 text-[10px]">
+                    {data.trash.length}
+                  </Badge>
+                )}
               </Link>
             ))}
           </nav>
@@ -49,30 +218,68 @@ export function AppShell({ children }: { children: ReactNode }) {
       <main className="mx-auto max-w-6xl px-4 pt-8 pb-28 md:pb-8">
         {ready ? children : <p className="text-sm text-muted-foreground">Opening your books…</p>}
       </main>
-      <BottomNav onAdd={() => setAdding(true)} />
-      {ready && <TransactionDialog open={adding} onOpenChange={setAdding} />}
+      <BottomNav
+        onAdd={() => {
+          setEditing(undefined);
+          setAdding(true);
+        }}
+      />
+      {ready && (
+        <>
+          <TransactionDialog
+            open={adding}
+            onOpenChange={(o) => {
+              setAdding(o);
+              if (!o) setEditing(undefined);
+            }}
+            initial={editing}
+          />
+          <TransactionDetailDialog
+            tx={detailTx}
+            onClose={() => setDetailTx(null)}
+            onEdit={(tx) => {
+              setEditing(tx);
+              setAdding(true);
+            }}
+            onDelete={async (tx) => {
+              if (
+                !(await ask({
+                  title: `Delete "${tx.description}"?`,
+                  description: "It will stay in the Trashbin for 15 days.",
+                }))
+              )
+                return;
+              update((d) => moveToTrash(d, "transaction", tx.id));
+              toast("Moved to Trashbin");
+            }}
+            onQuickReturn={(expense, kind) => setQuickReturn({ expense, kind })}
+          />
+          <QuickReturnDialog value={quickReturn} onClose={() => setQuickReturn(null)} />
+        </>
+      )}
     </div>
   );
 }
 
-const TABS = [
-  { to: "/", label: "Dashboard", icon: Home },
-  { to: "/accounts", label: "Accounts", icon: Wallet },
-  { to: "/stock", label: "Stock", icon: Package },
-  { to: "/settings", label: "Settings", icon: Settings },
-] as const;
+const TABS: { to: string; labelKey: DictKey; icon: typeof Home }[] = [
+  { to: "/", labelKey: "navDashboard", icon: Home },
+  { to: "/accounts", labelKey: "navAccounts", icon: Wallet },
+  { to: "/reports", labelKey: "navReports", icon: BarChart3 },
+  { to: "/settings", labelKey: "navSettings", icon: Settings },
+];
 
 function BottomNav({ onAdd }: { onAdd: () => void }) {
-  const tab = (t: (typeof TABS)[number]) => (
+  const { t } = useT();
+  const tab = (item: (typeof TABS)[number]) => (
     <Link
-      key={t.to}
-      to={t.to}
-      activeOptions={{ exact: t.to === "/" }}
+      key={item.to}
+      to={item.to as "/"}
+      activeOptions={{ exact: item.to === "/" }}
       className="flex flex-col items-center gap-0.5 py-2 text-[11px] text-muted-foreground"
       activeProps={{ className: "text-primary font-medium" }}
     >
-      <t.icon className="size-5" />
-      {t.label}
+      <item.icon className="size-5" />
+      <span className="truncate max-w-full px-1">{t(item.labelKey)}</span>
     </Link>
   );
   return (
@@ -81,8 +288,8 @@ function BottomNav({ onAdd }: { onAdd: () => void }) {
       className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
     >
       <div className="mx-auto grid max-w-md grid-cols-5 items-center">
-        {tab(TABS[0])}
-        {tab(TABS[1])}
+        {tab(TABS[0]!)}
+        {tab(TABS[1]!)}
         <button
           type="button"
           aria-label="Add transaction"
@@ -91,8 +298,8 @@ function BottomNav({ onAdd }: { onAdd: () => void }) {
         >
           <Plus className="size-7" />
         </button>
-        {tab(TABS[2])}
-        {tab(TABS[3])}
+        {tab(TABS[2]!)}
+        {tab(TABS[3]!)}
       </div>
     </nav>
   );
@@ -104,7 +311,7 @@ export function PageTitle({
   action,
 }: {
   title: string;
-  sub?: string;
+  sub?: string | undefined;
   action?: ReactNode;
 }) {
   return (
@@ -123,7 +330,7 @@ export function Panel({
   children,
   className = "",
 }: {
-  title?: string;
+  title?: string | undefined;
   children: ReactNode;
   className?: string;
 }) {

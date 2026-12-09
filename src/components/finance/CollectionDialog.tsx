@@ -4,9 +4,12 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { NativeSelect } from "./NativeSelect";
-import { useFinance } from "@/lib/finance-store";
 import { lentRemaining, money, uid, validateCollection, type Transaction } from "@/lib/finance";
+import { useFinance } from "@/lib/finance-store";
+import { useT } from "@/lib/i18n";
+import { MoneyInput, formatMoneyInput } from "./MoneyInput";
+import { NativeSelect } from "./NativeSelect";
+import { FieldLabel } from "./RequiredLabel";
 
 export function CollectionDialog({
   loan,
@@ -15,6 +18,7 @@ export function CollectionDialog({
   loan: Transaction | null;
   onClose: () => void;
 }) {
+  const { t } = useT();
   return (
     <Dialog
       open={!!loan}
@@ -24,7 +28,7 @@ export function CollectionDialog({
     >
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Record Collection</DialogTitle>
+          <DialogTitle>{t("recordCollection")}</DialogTitle>
         </DialogHeader>
         {loan && <CollectionForm key={loan.id} loan={loan} onClose={onClose} />}
       </DialogContent>
@@ -34,10 +38,12 @@ export function CollectionDialog({
 
 function CollectionForm({ loan, onClose }: { loan: Transaction; onClose: () => void }) {
   const { data, update } = useFinance();
+  const { t } = useT();
   const pending = lentRemaining(data, loan.id);
   const [to, setTo] = useState(loan.accountId);
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
-  const [amount, setAmount] = useState(String(pending));
+  const [amount, setAmount] = useState(formatMoneyInput(pending));
+  const [comment, setComment] = useState("");
   const error = !date ? "Choose a date." : validateCollection(data, loan.id, to, Number(amount));
   return (
     <div className="space-y-4">
@@ -45,7 +51,9 @@ function CollectionForm({ loan, onClose }: { loan: Transaction; onClose: () => v
         {loan.borrower ?? "Borrower"} · <span className="num">{money(pending)}</span> pending
       </p>
       <div className="space-y-1.5">
-        <Label htmlFor="collection-date">Date</Label>
+        <FieldLabel htmlFor="collection-date" required>
+          {t("date")}
+        </FieldLabel>
         <Input
           id="collection-date"
           type="date"
@@ -54,19 +62,15 @@ function CollectionForm({ loan, onClose }: { loan: Transaction; onClose: () => v
         />
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="collection-amount">Amount</Label>
-        <Input
-          id="collection-amount"
-          className="num"
-          type="number"
-          min="0.01"
-          step="0.01"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-        />
+        <FieldLabel htmlFor="collection-amount" required>
+          {t("amount")}
+        </FieldLabel>
+        <MoneyInput id="collection-amount" min="0.01" value={amount} onValueChange={setAmount} />
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="collection-to">Receiving account</Label>
+        <FieldLabel htmlFor="collection-to" required>
+          Receiving account
+        </FieldLabel>
         <NativeSelect id="collection-to" value={to} onChange={(e) => setTo(e.target.value)}>
           <option value="">Choose account</option>
           {data.accounts.map((a) => (
@@ -76,10 +80,19 @@ function CollectionForm({ loan, onClose }: { loan: Transaction; onClose: () => v
           ))}
         </NativeSelect>
       </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="collection-comment">{t("comments")}</Label>
+        <Input
+          id="collection-comment"
+          value={comment}
+          onChange={(e) => setComment(e.target.value)}
+          placeholder="Optional note about this collection"
+        />
+      </div>
       {error && <p className="text-sm text-loss">{error}</p>}
       <div className="flex justify-end gap-2">
         <Button variant="outline" onClick={onClose}>
-          Cancel
+          {t("cancel")}
         </Button>
         <Button
           disabled={!!error}
@@ -95,11 +108,12 @@ function CollectionForm({ loan, onClose }: { loan: Transaction; onClose: () => v
                   date,
                   description: `Collection — ${loan.borrower ?? loan.description}`,
                   kind: "collection",
-                  amount: Number(amount),
+                  amount: Math.round(Number(amount) * 100) / 100,
                   splits: [],
                   tags: [],
                   lentId: loan.id,
                   ...(loan.borrower ? { borrower: loan.borrower } : {}),
+                  ...(comment.trim() ? { comment: comment.trim() } : {}),
                   includeInTotal: loan.includeInTotal !== false,
                 },
               ],
@@ -108,7 +122,7 @@ function CollectionForm({ loan, onClose }: { loan: Transaction; onClose: () => v
             onClose();
           }}
         >
-          Record Collection
+          {t("recordCollection")}
         </Button>
       </div>
     </div>

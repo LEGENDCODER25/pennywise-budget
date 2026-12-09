@@ -1,5 +1,12 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { applyRecurring, emptyData, normalizeData, sampleData, type FinanceData } from "./finance";
+import {
+  applyRecurring,
+  emptyData,
+  normalizeData,
+  purgeTrash,
+  sampleData,
+  type FinanceData,
+} from "./finance";
 
 /** Local calendar date, YYYY-MM-DD. */
 export const today = () => new Date().toLocaleDateString("en-CA");
@@ -30,7 +37,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       setCanSave(true);
     } else {
       try {
-        setData(applyRecurring(normalizeData(JSON.parse(raw)), today()));
+        setData(purgeTrash(applyRecurring(normalizeData(JSON.parse(raw)), today())));
         // Keep a copy of what was there before this version touched it.
         localStorage.setItem(SAFETY_KEY, raw);
         setCanSave(true);
@@ -52,14 +59,14 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       value={{
         data,
         ready,
-        update: (fn) => setData((d) => applyRecurring(fn(d), today())),
+        update: (fn) => setData((d) => purgeTrash(applyRecurring(fn(d), today()))),
         reset: (to) => {
           setCanSave(true);
           setData(to === "sample" ? sampleData() : emptyData());
         },
         restore: (d) => {
           setCanSave(true);
-          setData(normalizeData(d));
+          setData(purgeTrash(normalizeData(d)));
         },
       }}
     >
