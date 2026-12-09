@@ -4,18 +4,52 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { lentRemaining, money, uid, validateCollection, type Transaction } from "@/lib/finance";
+import {
+  lentRemaining,
+  money,
+  uid,
+  validateCollection,
+  type LentEntry,
+  type Transaction,
+} from "@/lib/finance";
 import { useFinance } from "@/lib/finance-store";
 import { useT } from "@/lib/i18n";
 import { MoneyInput, formatMoneyInput } from "./MoneyInput";
 import { NativeSelect } from "./NativeSelect";
 import { FieldLabel } from "./RequiredLabel";
 
+export type CollectTarget = LentEntry | Transaction;
+
+function normalizeCollectTarget(loan: CollectTarget): {
+  id: string;
+  accountId: string;
+  borrower: string;
+  description: string;
+  includeInTotal: boolean;
+} {
+  if ("txId" in loan) {
+    return {
+      id: loan.id,
+      accountId: loan.accountId,
+      borrower: loan.borrower,
+      description: loan.description,
+      includeInTotal: loan.includeInTotal,
+    };
+  }
+  return {
+    id: loan.id,
+    accountId: loan.accountId,
+    borrower: loan.borrower ?? loan.description,
+    description: loan.description,
+    includeInTotal: loan.includeInTotal !== false,
+  };
+}
+
 export function CollectionDialog({
   loan,
   onClose,
 }: {
-  loan: Transaction | null;
+  loan: CollectTarget | null;
   onClose: () => void;
 }) {
   const { t } = useT();
@@ -36,19 +70,20 @@ export function CollectionDialog({
   );
 }
 
-function CollectionForm({ loan, onClose }: { loan: Transaction; onClose: () => void }) {
+function CollectionForm({ loan, onClose }: { loan: CollectTarget; onClose: () => void }) {
   const { data, update } = useFinance();
   const { t } = useT();
-  const pending = lentRemaining(data, loan.id);
-  const [to, setTo] = useState(loan.accountId);
+  const target = normalizeCollectTarget(loan);
+  const pending = lentRemaining(data, target.id);
+  const [to, setTo] = useState(target.accountId);
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [amount, setAmount] = useState(formatMoneyInput(pending));
   const [comment, setComment] = useState("");
-  const error = !date ? "Choose a date." : validateCollection(data, loan.id, to, Number(amount));
+  const error = !date ? "Choose a date." : validateCollection(data, target.id, to, Number(amount));
   return (
     <div className="space-y-4">
       <p className="font-medium">
-        {loan.borrower ?? "Borrower"} · <span className="num">{money(pending)}</span> pending
+        {target.borrower} · <span className="num">{money(pending)}</span> pending
       </p>
       <div className="space-y-1.5">
         <FieldLabel htmlFor="collection-date" required>
@@ -106,15 +141,15 @@ function CollectionForm({ loan, onClose }: { loan: Transaction; onClose: () => v
                   id: uid(),
                   accountId: to,
                   date,
-                  description: `Collection — ${loan.borrower ?? loan.description}`,
+                  description: `Collection — ${target.borrower}`,
                   kind: "collection",
                   amount: Math.round(Number(amount) * 100) / 100,
                   splits: [],
                   tags: [],
-                  lentId: loan.id,
-                  ...(loan.borrower ? { borrower: loan.borrower } : {}),
+                  lentId: target.id,
+                  borrower: target.borrower,
                   ...(comment.trim() ? { comment: comment.trim() } : {}),
-                  includeInTotal: loan.includeInTotal !== false,
+                  includeInTotal: target.includeInTotal,
                 },
               ],
             }));

@@ -7,6 +7,7 @@ import { useConfirm } from "@/components/finance/ConfirmDialog";
 import { BudgetBars } from "@/components/finance/BudgetBars";
 import { CategoryPie, IncomeExpenseChart } from "@/components/finance/DashboardCharts";
 import { DueReminders } from "@/components/finance/DueReminders";
+import { InlineRename } from "@/components/finance/InlineRename";
 import { SpendingStats } from "@/components/finance/SpendingStats";
 import { AccountIcon } from "@/lib/account-icons";
 import {
@@ -52,7 +53,7 @@ function download(name: string, body: string, type: string) {
 }
 
 function Dashboard() {
-  const { data, reset } = useFinance();
+  const { data, reset, update } = useFinance();
   const { t, accountType } = useT();
   const ask = useConfirm();
   const [period, setPeriod] = useState<"month" | "all">("month");
@@ -149,14 +150,25 @@ function Dashboard() {
                       <AccountIcon icon={a.icon} type={a.type} className="size-4" />
                     </span>
                     <div className="min-w-0">
-                      <p className="truncate font-medium">
-                        {a.name}
+                      <div className="flex items-center gap-2 font-medium">
+                        <InlineRename
+                          value={a.name}
+                          stopPropagation
+                          onRename={(next) =>
+                            update((d) => ({
+                              ...d,
+                              accounts: d.accounts.map((x) =>
+                                x.id === a.id ? { ...x, name: next } : x,
+                              ),
+                            }))
+                          }
+                        />
                         {a.includeInTotal === false && (
-                          <span className="ml-2 text-xs text-muted-foreground">
+                          <span className="shrink-0 text-xs text-muted-foreground">
                             {t("excluded")}
                           </span>
                         )}
-                      </p>
+                      </div>
                       <p className="text-xs text-muted-foreground">
                         {accountType(
                           a.type,

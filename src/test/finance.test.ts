@@ -1,24 +1,47 @@
 import { describe, expect, it } from "vitest";
 import {
   accountBalance,
+  canReturn,
   debtRemaining,
-  spendingBreakdown,
-  tagBreakdown,
+  deleteForever,
+  emptyData,
+  hashPin,
+  importCsv,
+  importGenericJson,
   incomeTotal,
+  isPin,
+  lentEntries,
+  lentRemaining,
+  monthlyReport,
+  moveItem,
+  moveToTrash,
+  netWorth,
+  payableOwed,
+  purgeTrash,
+  reportSummary,
+  restoreFromTrash,
+  returnedAmount,
+  returnedOnSplit,
+  returnOneSplit,
+  returnSplits,
+  runningBalances,
+  searchAll,
   signed,
+  spendingBreakdown,
+  splitLentId,
+  subcategoryTransactions,
+  tagBreakdown,
+  toCSV,
+  totalBalance,
+  trashDaysLeft,
+  TRASH_DAYS,
+  validateCollection,
+  validateReturn,
+  validateSplits,
   validateTransfer,
   adjustStockQuantity,
-  toCSV,
-  emptyData,
-  netWorth,
-  validateSplits,
-  lentRemaining,
-  validateCollection,
-  returnSplits,
-  returnedAmount,
-  validateReturn,
-  type Transaction,
   type FinanceData,
+  type Transaction,
 } from "@/lib/finance";
 
 function data(): FinanceData {
@@ -284,28 +307,6 @@ describe("purposes and split tags", () => {
   });
 });
 
-import {
-  canReturn,
-  deleteForever,
-  hashPin,
-  importCsv,
-  importGenericJson,
-  isPin,
-  monthlyReport,
-  moveItem,
-  moveToTrash,
-  payableOwed,
-  purgeTrash,
-  restoreFromTrash,
-  returnedOnSplit,
-  returnOneSplit,
-  runningBalances,
-  searchAll,
-  totalBalance,
-  trashDaysLeft,
-  TRASH_DAYS,
-} from "@/lib/finance";
-
 describe("lending, borrowing, and loan exclusion from totalBalance", () => {
   it("excludes loans and payables from totalBalance, decreases on lent/payback, increases on collect/borrow", () => {
     const d: FinanceData = {
@@ -523,5 +524,157 @@ describe("running balances, ordering, trash, search, reports, and imports", () =
     );
     expect(jsonRes.added).toBe(1);
     expect(jsonRes.data.categories.some((c) => c.name === "Books")).toBe(true);
+  });
+});
+
+describe("split expenses linked to Lent and subcategory transaction drilldown", () => {
+  it("tracks split-lent receivables separately from spending while deducting the full expense from the account", () => {
+    const d: FinanceData = {
+      ...emptyData(),
+      accounts: [{ id: "chk", name: "Checking", type: "checking", openingBalance: 500 }],
+      categories: [
+        { id: "food", name: "Food", subcategories: [{ id: "dinner", name: "Dining Out" }] },
+      ],
+      transactions: [],
+    };
+
+    expect(
+      validateSplits(100, [
+        { categoryId: "food", subcategoryId: "dinner", amount: 30 },
+        { categoryId: "", amount: 70, isLent: true, borrower: "" },
+      ]),
+    ).toMatch(/borrower/i);
+
+    const splitExp: Transaction = {
+      id: "tx-dinner",
+      accountId: "chk",
+      date: "2026-12-06",
+      description: "Group dinner",
+      kind: "expense",
+      amount: 100,
+      splits: [
+        { categoryId: "food", subcategoryId: "dinner", amount: 30 },
+        { categoryId: "", amount: 70, isLent: true, borrower: "Sam", lentId: "lent-sam-1" },
+      ],
+      tags: [],
+    };
+    d.transactions.push(splitExp);
+
+    expect(accountBalance(d, "chk")).toBe(400);
+    expect(totalBalance(d)).toBe(400);
+    expect(spendingBreakdown(d)).toEqual([
+      {
+        categoryId: "food",
+        name: "Food",
+        total: 30,
+        subs: [{ id: "dinner", name: "Dining Out", total: 30 }],
+      },
+    ]);
+
+    const entries = lentEntries(d);
+    expect(entries).toHaveLength(1);
+    expect(entries[0]?.id).toBe("lent-sam-1");
+    expect(entries[0]?.fromSplit).toBe(true);
+    expect(entries[0]?.borrower).toBe("Sam");
+    expect(lentRemaining(d, splitLentId("tx-dinner", 1, splitExp.splits[1]!))).toBe(70);
+    // Net worth: $400 cash + $70 receivable = $470
+    expect(netWorth(d).net).toBe(470);
+    // Return splits only apportion non-lent lines
+    expect(returnSplits(splitExp, 15)).toEqual([
+      { categoryId: "food", subcategoryId: "dinner", amount: 15 },
+    ]);
+
+    // Collect $50 of the $70 lent split
+    expect(validateCollection(d, "lent-sam-1", "chk", 80)).toMatch(/exceeds/);
+    expect(validateCollection(d, "lent-sam-1", "chk", 50)).toBeNull();
+    d.transactions.push({
+      id: "col-sam",
+      accountId: "chk",
+      date: "2026-12-07",
+      description: "Collection — Sam",
+      kind: "collection",
+      amount: 50,
+      splits: [],
+      tags: [],
+      lentId: "lent-sam-1",
+      borrower: "Sam",
+    });
+
+    expect(accountBalance(d, "chk")).toBe(450);
+    expect(lentRemaining(d, "lent-sam-1")).toBe(20);
+    expect(netWorth(d).net).toBe(470);
+
+    const rep = reportSummary(d, d.transactions);
+    expect(rep.spent).toBe(30);
+    expect(rep.lent).toBe(70);
+    expect(rep.collected).toBe(50);
+  });
+
+  it("lists individual underlying transactions per subcategory including refunds and excluding isLent splits", () => {
+    const d: FinanceData = {
+      ...emptyData(),
+      accounts: [{ id: "chk", name: "Checking", type: "checking", openingBalance: 1000 }],
+      categories: [
+        {
+          id: "food",
+          name: "Food",
+          subcategories: [
+            { id: "groc", name: "Groceries" },
+            { id: "dine", name: "Dining Out" },
+          ],
+        },
+      ],
+      transactions: [
+        {
+          id: "t1",
+          accountId: "chk",
+          date: "2026-12-01",
+          description: "Market haul",
+          kind: "expense",
+          amount: 80,
+          splits: [
+            { categoryId: "food", subcategoryId: "groc", amount: 55 },
+            { categoryId: "food", subcategoryId: "dine", amount: 25 },
+          ],
+          tags: [],
+        },
+        {
+          id: "t2",
+          accountId: "chk",
+          date: "2026-12-03",
+          description: "Spoiled milk refund",
+          kind: "refund",
+          amount: 10,
+          splits: [{ categoryId: "food", subcategoryId: "groc", amount: 10 }],
+          tags: [],
+          originalExpenseId: "t1",
+        },
+        {
+          id: "t3",
+          accountId: "chk",
+          date: "2026-12-04",
+          description: "Shared lunch",
+          kind: "expense",
+          amount: 40,
+          splits: [
+            { categoryId: "food", subcategoryId: "dine", amount: 20 },
+            { categoryId: "", amount: 20, isLent: true, borrower: "Pat" },
+          ],
+          tags: [],
+        },
+      ],
+    };
+
+    const grocTxs = subcategoryTransactions(d, "food", "groc");
+    expect(grocTxs.map((r) => [r.tx.id, r.spentAmount])).toEqual([
+      ["t2", -10],
+      ["t1", 55],
+    ]);
+
+    const dineTxs = subcategoryTransactions(d, "food", "dine");
+    expect(dineTxs.map((r) => [r.tx.id, r.spentAmount])).toEqual([
+      ["t3", 20],
+      ["t1", 25],
+    ]);
   });
 });

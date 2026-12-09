@@ -6,19 +6,19 @@ import { Input } from "@/components/ui/input";
 import { Amount, PageTitle, Panel } from "@/components/finance/AppShell";
 import { CategoryPie, IncomeExpenseChart } from "@/components/finance/DashboardCharts";
 import { SpendingStats } from "@/components/finance/SpendingStats";
+import { TransactionDialog } from "@/components/finance/TransactionForm";
 import { exportExcel } from "@/lib/excel";
 import {
   cents,
-  incomeTotal,
-  includedTransaction,
+  lentEntries,
   lentRemaining,
   money,
   monthlyReport,
   netWorth,
-  signed,
-  spendingBreakdown,
+  reportSummary,
   toCSV,
   totalBalance,
+  type Transaction,
 } from "@/lib/finance";
 import { today, useFinance } from "@/lib/finance-store";
 import { useT } from "@/lib/i18n";
@@ -59,54 +59,22 @@ function Reports() {
   const { t } = useT();
   const [month, setMonth] = useState(today().slice(0, 7));
   const [scope, setScope] = useState<"month" | "all">("month");
+  const [editingTx, setEditingTx] = useState<Transaction | undefined>();
+  const [editOpen, setEditOpen] = useState(false);
 
   const cash = totalBalance(data);
   const nw = netWorth(data);
   const pendingLent =
-    data.transactions
-      .filter((tx) => tx.kind === "lent" && includedTransaction(data, tx))
-      .reduce((s, tx) => s + cents(lentRemaining(data, tx.id)), 0) / 100;
+    lentEntries(data)
+      .filter((e) => e.includeInTotal)
+      .reduce((s, e) => s + cents(lentRemaining(data, e.id)), 0) / 100;
 
   const periodTxs =
     scope === "month"
       ? data.transactions.filter((tx) => tx.date.startsWith(month))
       : data.transactions;
 
-  const mRep = monthlyReport(data, month);
-  const allInc = incomeTotal(data, periodTxs);
-  const allSpend = spendingBreakdown(data, periodTxs);
-  const allSpent = allSpend.reduce((s, b) => s + cents(b.total), 0) / 100;
-  const byPurposeAll = (() => {
-    const map = new Map<string, number>();
-    for (const tx of periodTxs) {
-      if (tx.kind === "expense" && includedTransaction(data, tx)) {
-        const k = tx.purpose || "No purpose";
-        map.set(k, (map.get(k) ?? 0) - cents(signed(tx)));
-      }
-    }
-    return [...map]
-      .map(([name, c]) => ({ name, total: c / 100 }))
-      .sort((a, b) => b.total - a.total);
-  })();
-
-  const summary =
-    scope === "month"
-      ? mRep
-      : {
-          income: allInc,
-          spent: allSpent,
-          net: (cents(allInc) - cents(allSpent)) / 100,
-          lent:
-            periodTxs
-              .filter((tx) => tx.kind === "lent" && includedTransaction(data, tx))
-              .reduce((s, tx) => s + cents(tx.amount), 0) / 100,
-          collected:
-            periodTxs
-              .filter((tx) => tx.kind === "collection" && includedTransaction(data, tx))
-              .reduce((s, tx) => s + cents(tx.amount), 0) / 100,
-          byPurpose: byPurposeAll,
-          count: periodTxs.length,
-        };
+  const summary = scope === "month" ? monthlyReport(data, month) : reportSummary(data, periodTxs);
 
   const stamp = scope === "month" ? month : "all-time";
 
@@ -238,7 +206,14 @@ function Reports() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Panel title={t("spendingBreakdown")}>
-          <SpendingStats data={data} txs={periodTxs} />
+          <SpendingStats
+            data={data}
+            txs={periodTxs}
+            onEditTransaction={(tx) => {
+              setEditingTx(tx);
+              setEditOpen(true);
+            }}
+          />
         </Panel>
         <Panel title={t("categorySpending")}>
           <CategoryPie txs={periodTxs} />
@@ -264,6 +239,14 @@ function Reports() {
           )}
         </Panel>
       </div>
+      <TransactionDialog
+        open={editOpen}
+        onOpenChange={(o) => {
+          setEditOpen(o);
+          if (!o) setEditingTx(undefined);
+        }}
+        initial={editingTx}
+      />
     </>
   );
 }

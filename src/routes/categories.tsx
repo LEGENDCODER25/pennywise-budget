@@ -4,9 +4,12 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Plus, X } from "lucide-react
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { PageTitle, Panel } from "@/components/finance/AppShell";
 import { useConfirm } from "@/components/finance/ConfirmDialog";
+import { InlineRename } from "@/components/finance/InlineRename";
 import { FieldLabel } from "@/components/finance/RequiredLabel";
+import { CategoryIcon, IconPicker } from "@/lib/account-icons";
 import { moveItem, moveToTrash, uid, type Category } from "@/lib/finance";
 import { useFinance } from "@/lib/finance-store";
 import { useT } from "@/lib/i18n";
@@ -15,10 +18,7 @@ export const Route = createFileRoute("/categories")({
   head: () => ({
     meta: [
       { title: "Categories — Ledgerly" },
-      {
-        name: "description",
-        content: "Organise spending into parent categories and subcategories.",
-      },
+      { name: "description", content: "Organise spending into parent categories and subcategories." },
       { property: "og:title", content: "Categories — Ledgerly" },
       {
         property: "og:description",
@@ -36,6 +36,7 @@ function Categories() {
   const { data, update } = useFinance();
   const { t } = useT();
   const [name, setName] = useState("");
+  const [icon, setIcon] = useState("tag");
   const used = (pred: (s: { categoryId: string; subcategoryId?: string }) => boolean) =>
     data.transactions.some((tx) => tx.splits.some(pred));
   const setCat = (id: string, fn: (c: Category) => Category) =>
@@ -46,31 +47,43 @@ function Categories() {
       <PageTitle title={t("categoriesTitle")} sub={t("categoriesSub")} />
       <Panel className="mb-6">
         <form
-          className="space-y-2"
+          className="space-y-3"
           onSubmit={(e) => {
             e.preventDefault();
             if (!name.trim()) return;
             update((d) => ({
               ...d,
-              categories: [...d.categories, { id: uid(), name: name.trim(), subcategories: [] }],
+              categories: [
+                ...d.categories,
+                { id: uid(), name: name.trim(), icon, subcategories: [] },
+              ],
             }));
             setName("");
+            setIcon("tag");
           }}
         >
-          <FieldLabel htmlFor="new-category-name" required>
-            {t("category")}
-          </FieldLabel>
-          <div className="flex gap-2">
-            <Input
-              id="new-category-name"
-              aria-label="New category name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder={t("newCategoryPlaceholder")}
-            />
-            <Button type="submit" disabled={!name.trim()}>
-              <Plus className="size-4" /> {t("add")}
-            </Button>
+          <div className="grid gap-3 md:grid-cols-[1fr_20rem]">
+            <div className="space-y-2">
+              <FieldLabel htmlFor="new-category-name" required>
+                {t("category")}
+              </FieldLabel>
+              <div className="flex gap-2">
+                <Input
+                  id="new-category-name"
+                  aria-label="New category name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder={t("newCategoryPlaceholder")}
+                />
+                <Button type="submit" disabled={!name.trim()}>
+                  <Plus className="size-4" /> {t("add")}
+                </Button>
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label>{t("accountIcon")}</Label>
+              <IconPicker value={icon} onChange={setIcon} defaultTab="category" compact />
+            </div>
           </div>
         </form>
       </Panel>
@@ -81,9 +94,7 @@ function Categories() {
             cat={c}
             canMoveUp={index > 0}
             canMoveDown={index < data.categories.length - 1}
-            onMove={(dir) =>
-              update((d) => ({ ...d, categories: moveItem(d.categories, index, dir) }))
-            }
+            onMove={(dir) => update((d) => ({ ...d, categories: moveItem(d.categories, index, dir) }))}
             onMoveSub={(subIndex, dir) =>
               setCat(c.id, (x) => ({
                 ...x,
@@ -91,6 +102,13 @@ function Categories() {
               }))
             }
             onRename={(n) => setCat(c.id, (x) => ({ ...x, name: n }))}
+            onSetIcon={(ic) => setCat(c.id, (x) => ({ ...x, icon: ic }))}
+            onRenameSub={(sid, n) =>
+              setCat(c.id, (x) => ({
+                ...x,
+                subcategories: x.subcategories.map((s) => (s.id === sid ? { ...s, name: n } : s)),
+              }))
+            }
             onAddSub={(n) =>
               setCat(c.id, (x) => ({
                 ...x,
@@ -102,11 +120,15 @@ function Categories() {
                 toast.error("Transactions use this subcategory.");
                 return;
               }
-              if (!(await ask({ title: "Delete this subcategory?" }))) return;
-              setCat(c.id, (x) => ({
-                ...x,
-                subcategories: x.subcategories.filter((s) => s.id !== sid),
-              }));
+              if (
+                !(await ask({
+                  title: "Delete this subcategory?",
+                  description: "It will stay in the Trashbin for 15 days.",
+                }))
+              )
+                return;
+              update((d) => moveToTrash(d, "subcategory", sid));
+              toast("Subcategory moved to Trashbin");
             }}
             onDelete={async () => {
               if (used((s) => s.categoryId === c.id)) {
@@ -137,6 +159,8 @@ function CategoryCard({
   onMove,
   onMoveSub,
   onRename,
+  onSetIcon,
+  onRenameSub,
   onAddSub,
   onRemoveSub,
   onDelete,
@@ -147,21 +171,31 @@ function CategoryCard({
   onMove: (dir: -1 | 1) => void;
   onMoveSub: (index: number, dir: -1 | 1) => void;
   onRename: (n: string) => void;
+  onSetIcon: (ic: string) => void;
+  onRenameSub: (id: string, n: string) => void;
   onAddSub: (n: string) => void;
   onRemoveSub: (id: string) => void;
   onDelete: () => void;
 }) {
   const { t } = useT();
   const [sub, setSub] = useState("");
+  const [pickingIcon, setPickingIcon] = useState(false);
+
   return (
     <Panel>
-      <div className="mb-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1">
-        <input
-          aria-label="Category name"
-          defaultValue={cat.name}
-          onBlur={(e) => e.target.value.trim() && onRename(e.target.value.trim())}
-          className="min-w-0 bg-transparent font-display text-xl font-semibold outline-hidden focus:underline"
-        />
+      <div className="mb-3 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setPickingIcon((v) => !v)}
+          title="Change category icon"
+          aria-label={`Change icon for ${cat.name}`}
+          className="flex size-8 items-center justify-center rounded-full bg-secondary text-primary hover:bg-secondary/80"
+        >
+          <CategoryIcon icon={cat.icon} className="size-4" />
+        </button>
+        <div className="min-w-0 font-display text-xl font-semibold">
+          <InlineRename value={cat.name} ariaLabel="Category name" onRename={onRename} />
+        </div>
         <div className="flex items-center gap-0.5">
           <Button
             variant="ghost"
@@ -188,6 +222,19 @@ function CategoryCard({
           </Button>
         </div>
       </div>
+      {pickingIcon && (
+        <div className="mb-3">
+          <IconPicker
+            value={cat.icon ?? "tag"}
+            onChange={(ic) => {
+              onSetIcon(ic);
+              setPickingIcon(false);
+            }}
+            defaultTab="category"
+            compact
+          />
+        </div>
+      )}
       <ul className="mb-3 flex flex-wrap gap-1.5">
         {cat.subcategories.map((s, subIdx) => (
           <li
@@ -203,7 +250,12 @@ function CategoryCard({
             >
               <ArrowLeft className="size-3" />
             </button>
-            <span className="px-1">{s.name}</span>
+            <InlineRename
+              value={s.name}
+              ariaLabel={`Subcategory ${s.name}`}
+              onRename={(n) => onRenameSub(s.id, n)}
+              className="px-1"
+            />
             <button
               type="button"
               aria-label={`Move ${s.name} down`}
@@ -251,3 +303,4 @@ function CategoryCard({
     </Panel>
   );
 }
+

@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { PageTitle, Panel } from "@/components/finance/AppShell";
 import { useConfirm } from "@/components/finance/ConfirmDialog";
+import { InlineRename } from "@/components/finance/InlineRename";
 import { MoneyInput, formatMoneyInput } from "@/components/finance/MoneyInput";
 import { FieldLabel } from "@/components/finance/RequiredLabel";
 import { debtPaid, debtRemaining, money, uid, type Debt } from "@/lib/finance";
@@ -103,8 +104,35 @@ function Debts() {
               <Panel key={d.id}>
                 <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
                   <div className="min-w-0">
-                    <h2 className="truncate text-xl font-semibold">{d.name}</h2>
-                    <p className="text-xs text-muted-foreground">{d.lender || "—"}</p>
+                    <h2 className="truncate text-xl font-semibold">
+                      <InlineRename
+                        value={d.name}
+                        onRename={(next) =>
+                          update((x) => ({
+                            ...x,
+                            debts: x.debts.map((y) => (y.id === d.id ? { ...y, name: next } : y)),
+                          }))
+                        }
+                      />
+                    </h2>
+                    <div className="text-xs text-muted-foreground">
+                      {d.lender ? (
+                        <InlineRename
+                          value={d.lender}
+                          ariaLabel={`Rename lender ${d.lender}`}
+                          onRename={(next) =>
+                            update((x) => ({
+                              ...x,
+                              debts: x.debts.map((y) =>
+                                y.id === d.id ? { ...y, lender: next } : y,
+                              ),
+                            }))
+                          }
+                        />
+                      ) : (
+                        "—"
+                      )}
+                    </div>
                   </div>
                   <div className="text-right">
                     <p className="text-xs uppercase tracking-widest text-muted-foreground">

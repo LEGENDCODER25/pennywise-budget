@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PageTitle, Panel } from "@/components/finance/AppShell";
 import { useConfirm } from "@/components/finance/ConfirmDialog";
+import { InlineRename } from "@/components/finance/InlineRename";
 import { FieldLabel } from "@/components/finance/RequiredLabel";
 import { adjustStockQuantity, uid } from "@/lib/finance";
 import { useFinance } from "@/lib/finance-store";
@@ -59,9 +60,33 @@ function Stock() {
                   className="flex flex-wrap items-center justify-between gap-3 py-3"
                 >
                   <div className="min-w-0">
-                    <p className="break-words font-medium">{item.name}</p>
-                    <p className="text-sm text-muted-foreground">
-                      <span className="num">{item.quantity}</span> {item.unit}
+                    <div className="break-words font-medium">
+                      <InlineRename
+                        value={item.name}
+                        onRename={(next) =>
+                          update((d) => ({
+                            ...d,
+                            stock: d.stock.map((s) =>
+                              s.id === item.id ? { ...s, name: next } : s,
+                            ),
+                          }))
+                        }
+                      />
+                    </div>
+                    <p className="flex items-center gap-1 text-sm text-muted-foreground">
+                      <span className="num">{item.quantity}</span>
+                      <InlineRename
+                        value={item.unit}
+                        ariaLabel={`Rename unit ${item.unit}`}
+                        onRename={(next) =>
+                          update((d) => ({
+                            ...d,
+                            stock: d.stock.map((s) =>
+                              s.id === item.id ? { ...s, unit: next } : s,
+                            ),
+                          }))
+                        }
+                      />
                     </p>
                   </div>
                   <div className="flex items-center gap-1">

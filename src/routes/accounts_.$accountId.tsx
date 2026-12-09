@@ -6,6 +6,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Amount, PageTitle, Panel } from "@/components/finance/AppShell";
 import { useConfirm } from "@/components/finance/ConfirmDialog";
+import { CollectionDialog, type CollectTarget } from "@/components/finance/CollectionDialog";
+import { InlineRename } from "@/components/finance/InlineRename";
 import { QuickReturnDialog, type QuickReturn } from "@/components/finance/QuickReturnDialog";
 import { TransactionDetailDialog } from "@/components/finance/TransactionDetailDialog";
 import { TransactionDialog } from "@/components/finance/TransactionForm";
@@ -49,6 +51,7 @@ function AccountLedger() {
   const [editing, setEditing] = useState<Transaction | undefined>();
   const [detailTx, setDetailTx] = useState<Transaction | null>(null);
   const [quick, setQuick] = useState<QuickReturn | null>(null);
+  const [collect, setCollect] = useState<CollectTarget | null>(null);
 
   const acc = data.accounts.find((a) => a.id === accountId);
   const back = (
@@ -113,6 +116,16 @@ function AccountLedger() {
               <AccountIcon icon={acc.icon} type={acc.type} className="size-5" />
             </span>
             <div>
+              <InlineRename
+                value={acc.name}
+                className="font-semibold text-base"
+                onRename={(next) =>
+                  update((d) => ({
+                    ...d,
+                    accounts: d.accounts.map((x) => (x.id === acc.id ? { ...x, name: next } : x)),
+                  }))
+                }
+              />
               <p className="text-xs uppercase tracking-widest text-muted-foreground">
                 {t("originalOpeningBalance")}
               </p>
@@ -211,8 +224,10 @@ function AccountLedger() {
           toast("Moved to Trashbin");
         }}
         onQuickReturn={(expense, kind) => setQuick({ expense, kind })}
+        onCollect={(target) => setCollect(target)}
       />
       <QuickReturnDialog value={quick} onClose={() => setQuick(null)} />
+      <CollectionDialog loan={collect} onClose={() => setCollect(null)} />
     </>
   );
 }

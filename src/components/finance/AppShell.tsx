@@ -7,6 +7,7 @@ import { moveToTrash, searchAll, signed, type Transaction } from "@/lib/finance"
 import { useFinance } from "@/lib/finance-store";
 import { useT, type DictKey } from "@/lib/i18n";
 import { toast } from "sonner";
+import { CollectionDialog, type CollectTarget } from "./CollectionDialog";
 import { useConfirm } from "./ConfirmDialog";
 import { QuickReturnDialog, type QuickReturn } from "./QuickReturnDialog";
 import { TransactionDetailDialog } from "./TransactionDetailDialog";
@@ -34,6 +35,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [editing, setEditing] = useState<Transaction | undefined>();
   const [detailTx, setDetailTx] = useState<Transaction | null>(null);
   const [quickReturn, setQuickReturn] = useState<QuickReturn | null>(null);
+  const [collect, setCollect] = useState<CollectTarget | null>(null);
   const [query, setQuery] = useState("");
 
   const results = ready && query.trim() ? searchAll(data, query) : null;
@@ -253,8 +255,10 @@ export function AppShell({ children }: { children: ReactNode }) {
               toast("Moved to Trashbin");
             }}
             onQuickReturn={(expense, kind) => setQuickReturn({ expense, kind })}
+            onCollect={(target) => setCollect(target)}
           />
           <QuickReturnDialog value={quickReturn} onClose={() => setQuickReturn(null)} />
+          <CollectionDialog loan={collect} onClose={() => setCollect(null)} />
         </>
       )}
     </div>

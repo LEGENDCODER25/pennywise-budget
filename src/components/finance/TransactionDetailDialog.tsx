@@ -6,15 +6,18 @@ import {
   canReturn,
   categoryLabel,
   KIND_LABEL,
+  lentEntries,
   lentRemaining,
   money,
   returnedAmount,
   signed,
+  splitLentId,
   type Transaction,
 } from "@/lib/finance";
 import { useFinance } from "@/lib/finance-store";
 import { useT } from "@/lib/i18n";
 import { Amount } from "./AppShell";
+import type { CollectTarget } from "./CollectionDialog";
 
 export function TransactionDetailDialog({
   tx,
@@ -29,7 +32,7 @@ export function TransactionDetailDialog({
   onEdit?: (tx: Transaction) => void;
   onDelete?: (tx: Transaction) => void;
   onQuickReturn?: (tx: Transaction, kind: "refund" | "reimbursement") => void;
-  onCollect?: (tx: Transaction) => void;
+  onCollect?: (target: CollectTarget) => void;
 }) {
   const { data } = useFinance();
   const { t, kindLabel } = useT();
@@ -46,6 +49,7 @@ export function TransactionDetailDialog({
     : null;
   const returned = tx.kind === "expense" ? returnedAmount(data, tx.id) : 0;
   const lentLeft = tx.kind === "lent" ? lentRemaining(data, tx.id) : 0;
+  const splitLentEntries = lentEntries(data).filter((e) => e.fromSplit && e.txId === tx.id);
 
   return (
     <Dialog open={!!tx} onOpenChange={(o) => !o && onClose()}>
@@ -140,23 +144,50 @@ export function TransactionDetailDialog({
                 {t("splitBreakdown")}
               </p>
               <ul className="divide-y divide-border rounded-md border border-border">
-                {tx.splits.map((s, i) => (
-                  <li key={i} className="flex items-start justify-between gap-3 px-3 py-2">
-                    <div className="min-w-0">
-                      <p className="font-medium">{categoryLabel(data, s)}</p>
-                      {s.tags && s.tags.length > 0 && (
-                        <div className="mt-1 flex flex-wrap gap-1">
-                          {s.tags.map((g) => (
-                            <Badge key={g} variant="outline">
-                              #{g}
+                {tx.splits.map((s, i) => {
+                  const splitLentRem = s.isLent ? lentRemaining(data, splitLentId(tx.id, i, s)) : 0;
+                  const splitEntry = s.isLent
+                    ? splitLentEntries.find((e) => e.splitIndex === i)
+                    : undefined;
+                  return (
+                    <li key={i} className="flex items-start justify-between gap-3 px-3 py-2">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="font-medium">{categoryLabel(data, s)}</p>
+                          {s.isLent && (
+                            <Badge variant={splitLentRem > 0 ? "secondary" : "outline"}>
+                              {splitLentRem > 0 ? `Pending ${money(splitLentRem)}` : "Settled"}
                             </Badge>
-                          ))}
+                          )}
                         </div>
-                      )}
-                    </div>
-                    <span className="num shrink-0 font-medium">{money(s.amount)}</span>
-                  </li>
-                ))}
+                        {s.tags && s.tags.length > 0 && (
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            {s.tags.map((g) => (
+                              <Badge key={g} variant="outline">
+                                #{g}
+                              </Badge>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        {onCollect && splitEntry && splitLentRem > 0 && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              onClose();
+                              onCollect(splitEntry);
+                            }}
+                          >
+                            <HandCoins className="size-3.5" /> {t("recordCollection")}
+                          </Button>
+                        )}
+                        <span className="num font-medium">{money(s.amount)}</span>
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           )}
@@ -176,30 +207,32 @@ export function TransactionDetailDialog({
           )}
 
           <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-3">
-            {onQuickReturn && canReturn(tx) && (
-              <>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    onClose();
-                    onQuickReturn(tx, "refund");
-                  }}
-                >
-                  <Undo2 className="size-4" /> {t("markAsRefund")}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    onClose();
-                    onQuickReturn(tx, "reimbursement");
-                  }}
-                >
-                  <HandCoins className="size-4" /> {t("recordReimbursement")}
-                </Button>
-              </>
-            )}
+            {onQuickReturn &&
+              canReturn(tx) &&
+              (!tx.splits.length || tx.splits.some((s) => !s.isLent)) && (
+                <>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      onClose();
+                      onQuickReturn(tx, "refund");
+                    }}
+                  >
+                    <Undo2 className="size-4" /> {t("markAsRefund")}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      onClose();
+                      onQuickReturn(tx, "reimbursement");
+                    }}
+                  >
+                    <HandCoins className="size-4" /> {t("recordReimbursement")}
+                  </Button>
+                </>
+              )}
             {onCollect && tx.kind === "lent" && lentLeft > 0 && (
               <Button
                 size="sm"

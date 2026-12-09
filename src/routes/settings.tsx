@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PageTitle, Panel } from "@/components/finance/AppShell";
 import { useConfirm } from "@/components/finance/ConfirmDialog";
+import { InlineRename } from "@/components/finance/InlineRename";
 import { NativeSelect } from "@/components/finance/NativeSelect";
 import { FieldLabel } from "@/components/finance/RequiredLabel";
 import { exportExcel } from "@/lib/excel";
@@ -259,7 +260,30 @@ function Settings() {
               key={p}
               className="flex items-center gap-1 rounded-full bg-secondary py-0.5 pl-3 pr-1 text-sm"
             >
-              {p}
+              <InlineRename
+                value={p}
+                ariaLabel={`Rename purpose ${p}`}
+                onRename={(next) => {
+                  if (
+                    data.purposes.some((x) => x !== p && x.toLowerCase() === next.toLowerCase())
+                  ) {
+                    toast.error("That purpose already exists.");
+                    return;
+                  }
+                  update((d) => ({
+                    ...d,
+                    purposes: d.purposes.map((x) => (x === p ? next : x)),
+                    transactions: d.transactions.map((tx) =>
+                      tx.purpose === p ? { ...tx, purpose: next } : tx,
+                    ),
+                    recurring: d.recurring.map((r) =>
+                      r.template.purpose === p
+                        ? { ...r, template: { ...r.template, purpose: next } }
+                        : r,
+                    ),
+                  }));
+                }}
+              />
               <button
                 aria-label={`Remove ${p}`}
                 className="rounded-full p-0.5 hover:bg-muted"

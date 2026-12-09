@@ -50,23 +50,32 @@ export function QuickReturnDialog({
 function Form({ expense, kind, onClose }: QuickReturn & { onClose: () => void }) {
   const { data, update } = useFinance();
   const { t } = useT();
-  const isSplit = expense.splits.length > 1;
-  const splitRemainingList = expense.splits.map(
-    (s, i) => Math.max(0, cents(s.amount) - cents(returnedOnSplit(data, expense, i))) / 100,
+  const returnableSplits = expense.splits
+    .map((s, idx) => ({ s, idx }))
+    .filter(({ s }) => !s.isLent);
+  const isSplit = expense.splits.length > 1 && returnableSplits.length > 0;
+  const splitRemainingList = expense.splits.map((s, i) =>
+    s.isLent ? 0 : Math.max(0, cents(s.amount) - cents(returnedOnSplit(data, expense, i))) / 100,
   );
-  const firstOpenIdx = splitRemainingList.findIndex((rem) => rem > 0);
-  const [splitIndex, setSplitIndex] = useState(firstOpenIdx >= 0 ? firstOpenIdx : 0);
+  const firstOpenIdx =
+    returnableSplits.find(({ idx }) => (splitRemainingList[idx] ?? 0) > 0)?.idx ??
+    returnableSplits[0]?.idx ??
+    0;
+  const [splitIndex, setSplitIndex] = useState(firstOpenIdx);
 
+  const nonLentTotalCents = expense.splits.length
+    ? returnableSplits.reduce((sum, { s }) => sum + cents(s.amount), 0)
+    : cents(expense.amount);
   const leftTotal = Math.max(
     0,
-    (cents(expense.amount) - cents(returnedAmount(data, expense.id))) / 100,
+    (nonLentTotalCents - cents(returnedAmount(data, expense.id))) / 100,
   );
   const initialAmount = isSplit ? (splitRemainingList[splitIndex] ?? 0) : leftTotal;
   const [amount, setAmount] = useState(formatMoneyInput(initialAmount));
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [comment, setComment] = useState("");
 
-  const blocked = !canReturn(expense);
+  const blocked = !canReturn(expense) || nonLentTotalCents <= 0;
   const error = blocked
     ? t("creditNoReturn")
     : !date
@@ -93,9 +102,9 @@ function Form({ expense, kind, onClose }: QuickReturn & { onClose: () => void })
               setAmount(formatMoneyInput(splitRemainingList[idx] ?? 0));
             }}
           >
-            {expense.splits.map((s, i) => (
-              <option key={`${s.categoryId}-${s.subcategoryId ?? ""}-${i}`} value={i}>
-                {categoryLabel(data, s)} · {money(s.amount)} ({money(splitRemainingList[i] ?? 0)}{" "}
+            {returnableSplits.map(({ s, idx }) => (
+              <option key={`${s.categoryId}-${s.subcategoryId ?? ""}-${idx}`} value={idx}>
+                {categoryLabel(data, s)} · {money(s.amount)} ({money(splitRemainingList[idx] ?? 0)}{" "}
                 left)
               </option>
             ))}

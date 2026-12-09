@@ -8,13 +8,14 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Amount, PageTitle, Panel } from "@/components/finance/AppShell";
 import { BorrowDialog } from "@/components/finance/BorrowDialog";
-import { CollectionDialog } from "@/components/finance/CollectionDialog";
+import { CollectionDialog, type CollectTarget } from "@/components/finance/CollectionDialog";
 import { useConfirm } from "@/components/finance/ConfirmDialog";
+import { InlineRename } from "@/components/finance/InlineRename";
 import { MoneyInput, formatMoneyInput } from "@/components/finance/MoneyInput";
 import { NativeSelect } from "@/components/finance/NativeSelect";
 import { PaybackDialog } from "@/components/finance/PaybackDialog";
 import { FieldLabel } from "@/components/finance/RequiredLabel";
-import { ACCOUNT_ICONS, AccountIcon, defaultIconForType } from "@/lib/account-icons";
+import { AccountIcon, defaultIconForType, IconPicker } from "@/lib/account-icons";
 import {
   ACCOUNT_TYPES,
   accountBalance,
@@ -22,6 +23,7 @@ import {
   icsReminder,
   isLongTermDebt,
   lentCollected,
+  lentEntries,
   lentRemaining,
   money,
   moveItem,
@@ -33,7 +35,6 @@ import {
   type Account,
   type AccountType,
   type ReminderSound,
-  type Transaction,
 } from "@/lib/finance";
 import { today, useFinance } from "@/lib/finance-store";
 import { useT } from "@/lib/i18n";
@@ -70,7 +71,7 @@ function Accounts() {
   const [opening, setOpening] = useState("0.00");
   const [defaultMode, setMode] = useState<"income" | "expense">("expense");
   const [includeInTotal, setInclude] = useState(true);
-  const [collect, setCollect] = useState<Transaction | null>(null);
+  const [collect, setCollect] = useState<CollectTarget | null>(null);
   const [lender, setLender] = useState("");
   const [depositTo, setDepositTo] = useState("");
   const [dueDay, setDueDay] = useState("");
@@ -79,12 +80,16 @@ function Accounts() {
   const [borrowing, setBorrowing] = useState(false);
   const payables = data.accounts.filter((a) => a.type === "payable");
   const liquidAccounts = data.accounts.filter((a) => !isLongTermDebt(a));
-  const loans = data.transactions
-    .filter((tx) => tx.kind === "lent")
-    .sort((a, b) => b.date.localeCompare(a.date));
+  const loans = lentEntries(data).sort((a, b) => b.date.localeCompare(a.date));
 
   const [view, setView] = useState<"list" | "grid">("list");
   const ask = useConfirm();
+
+  const renameAccount = (id: string, nextName: string) =>
+    update((d) => ({
+      ...d,
+      accounts: d.accounts.map((x) => (x.id === id ? { ...x, name: nextName } : x)),
+    }));
 
   const reorder = (index: number, dir: -1 | 1) =>
     update((d) => ({ ...d, accounts: moveItem(d.accounts, index, dir) }));
@@ -278,7 +283,13 @@ function Accounts() {
                         <AccountIcon icon={a.icon} type={a.type} className="size-4" />
                       </span>
                       <div className="min-w-0">
-                        <p className="truncate font-medium">{a.name}</p>
+                        <div className="truncate font-medium">
+                          <InlineRename
+                            value={a.name}
+                            stopPropagation
+                            onRename={(next) => renameAccount(a.id, next)}
+                          />
+                        </div>
                         <p className="truncate text-xs text-muted-foreground">
                           {accountType(a.type, accountTypeLabel(a.type))}
                         </p>
@@ -304,21 +315,34 @@ function Accounts() {
                   key={a.id}
                   className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 py-3"
                 >
-                  <span className="flex size-9 items-center justify-center rounded-full bg-secondary text-primary">
+                  <Link
+                    to="/accounts/$accountId"
+                    params={{ accountId: a.id }}
+                    className="flex size-9 items-center justify-center rounded-full bg-secondary text-primary"
+                    aria-label={`Open ${a.name}`}
+                  >
                     <AccountIcon icon={a.icon} type={a.type} className="size-4" />
-                  </span>
-                  <Link to="/accounts/$accountId" params={{ accountId: a.id }} className="min-w-0">
-                    <p className="truncate font-medium">{a.name}</p>
-                    <p className="text-xs text-muted-foreground">
+                  </Link>
+                  <div className="min-w-0">
+                    <div className="font-medium">
+                      <InlineRename value={a.name} onRename={(next) => renameAccount(a.id, next)} />
+                    </div>
+                    <Link
+                      to="/accounts/$accountId"
+                      params={{ accountId: a.id }}
+                      className="block text-xs text-muted-foreground hover:underline"
+                    >
                       {accountType(a.type, accountTypeLabel(a.type))} · opened at{" "}
                       <span className="num">{a.openingBalance.toFixed(2)}</span>
-                    </p>
+                    </Link>
                     {a.includeInTotal === false && (
                       <p className="text-xs text-muted-foreground">{t("excluded")}</p>
                     )}
-                  </Link>
+                  </div>
                   <div className="flex flex-wrap items-center justify-end gap-0.5">
-                    <Amount value={accountBalance(data, a.id)} className="mr-2 text-lg" />
+                    <Link to="/accounts/$accountId" params={{ accountId: a.id }} className="mr-2">
+                      <Amount value={accountBalance(data, a.id)} className="text-lg" />
+                    </Link>
                     {actions(a, index)}
                   </div>
                 </li>
@@ -364,32 +388,14 @@ function Accounts() {
             </div>
             <div className="space-y-1.5">
               <Label>{t("accountIcon")}</Label>
-              <div className="grid grid-cols-6 gap-1.5">
-                {ACCOUNT_ICONS.map((opt) => {
-                  const Icon = opt.icon;
-                  const active = icon === opt.key;
-                  return (
-                    <button
-                      key={opt.key}
-                      type="button"
-                      aria-label={`Icon ${opt.label}`}
-                      aria-pressed={active}
-                      title={opt.label}
-                      onClick={() => {
-                        setIcon(opt.key);
-                        setIconTouched(true);
-                      }}
-                      className={`flex h-9 items-center justify-center rounded-md border transition-colors ${
-                        active
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : "border-border bg-paper text-muted-foreground hover:bg-secondary hover:text-foreground"
-                      }`}
-                    >
-                      <Icon className="size-4" />
-                    </button>
-                  );
-                })}
-              </div>
+              <IconPicker
+                value={icon}
+                onChange={(k) => {
+                  setIcon(k);
+                  setIconTouched(true);
+                }}
+                defaultTab="financial"
+              />
             </div>
             {type === "payable" && (
               <div className="space-y-1.5">
@@ -519,15 +525,16 @@ function Accounts() {
                 <li key={l.id} className="py-3">
                   <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
                     <div className="min-w-0">
-                      <p className="truncate font-medium">{l.borrower ?? l.description}</p>
+                      <p className="truncate font-medium">{l.borrower}</p>
                       <p className="text-xs text-muted-foreground">
                         <span className="num">{l.date}</span> · lent{" "}
                         <span className="num">{money(l.amount)}</span> from{" "}
-                        {data.accounts.find((a) => a.id === l.accountId)?.name ?? "Deleted account"}{" "}
-                        · collected <span className="num">{money(lentCollected(data, l.id))}</span>
+                        {data.accounts.find((a) => a.id === l.accountId)?.name ?? "Deleted account"}
+                        {l.fromSplit ? ` (${l.description})` : ""} · collected{" "}
+                        <span className="num">{money(lentCollected(data, l.id))}</span>
                       </p>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5">
                       <span className={`num font-medium ${pending > 0 ? "" : "text-gain"}`}>
                         {pending > 0 ? money(pending) : "Settled"}
                       </span>
@@ -539,6 +546,30 @@ function Accounts() {
                       >
                         {t("recordCollection")}
                       </Button>
+                      {!l.fromSplit && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Delete loan to ${l.borrower}`}
+                          onClick={async () => {
+                            if (collections.length > 0) {
+                              toast.error("Delete its collections first.");
+                              return;
+                            }
+                            if (
+                              !(await ask({
+                                title: `Delete lent record for "${l.borrower}"?`,
+                                description: "It will stay in the Trashbin for 15 days.",
+                              }))
+                            )
+                              return;
+                            update((d) => moveToTrash(d, "transaction", l.txId));
+                            toast("Lent record moved to Trashbin");
+                          }}
+                        >
+                          <Trash2 className="size-4" />
+                        </Button>
+                      )}
                     </div>
                   </div>
                   {collections.length > 0 && (
@@ -592,7 +623,23 @@ function Accounts() {
                 <li key={p.id} className="py-3">
                   <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
                     <div className="min-w-0">
-                      <p className="truncate font-medium">{p.lender || p.name}</p>
+                      <div className="truncate font-medium">
+                        <InlineRename
+                          value={p.lender || p.name}
+                          onRename={(next) =>
+                            update((d) => ({
+                              ...d,
+                              accounts: d.accounts.map((x) =>
+                                x.id === p.id
+                                  ? p.lender
+                                    ? { ...x, lender: next }
+                                    : { ...x, name: next }
+                                  : x,
+                              ),
+                            }))
+                          }
+                        />
+                      </div>
                       <p className="text-xs text-muted-foreground">
                         borrowed <span className="num">{money(borrowedTotal)}</span> · paid back{" "}
                         <span className="num">
@@ -601,7 +648,7 @@ function Accounts() {
                         {p.dueDay ? ` · next due ${nextDueDate(p.dueDay, today())}` : ""}
                       </p>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5">
                       <span className={`num font-medium ${owed > 0 ? "text-loss" : "text-gain"}`}>
                         {owed > 0 ? money(owed) : "Paid off"}
                       </span>
@@ -612,6 +659,32 @@ function Accounts() {
                         onClick={() => setPayback(p)}
                       >
                         {t("recordPayback")}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Delete borrowed record ${p.lender || p.name}`}
+                        onClick={async () => {
+                          if (
+                            data.transactions.some(
+                              (tx) => tx.accountId === p.id || tx.toAccountId === p.id,
+                            )
+                          ) {
+                            toast.error("Delete its linked transactions first.");
+                            return;
+                          }
+                          if (
+                            !(await ask({
+                              title: `Delete "${p.lender || p.name}"?`,
+                              description: "It will stay in the Trashbin for 15 days.",
+                            }))
+                          )
+                            return;
+                          update((d) => moveToTrash(d, "account", p.id));
+                          toast("Borrowed record moved to Trashbin");
+                        }}
+                      >
+                        <Trash2 className="size-4" />
                       </Button>
                     </div>
                   </div>

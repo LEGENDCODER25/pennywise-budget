@@ -53,6 +53,8 @@ export interface Category {
   id: string;
   name: string;
   subcategories: Subcategory[];
+  /** Icon key or emoji shown next to the category. */
+  icon?: string;
 }
 export interface Split {
   categoryId: string;
@@ -60,6 +62,12 @@ export interface Split {
   amount: number;
   /** Tags for this split line; older data falls back to the transaction's tags. */
   tags?: string[];
+  /** When true, this split line represents money lent to someone rather than personal spending. */
+  isLent?: boolean;
+  /** Borrower name when isLent is true. */
+  borrower?: string;
+  /** Stable id used by collection transactions when isLent is true. */
+  lentId?: string;
 }
 export type TxKind =
   "expense" | "income" | "lent" | "collection" | "refund" | "reimbursement" | "transfer";
@@ -145,12 +153,44 @@ export interface AppSettings {
   /** SHA-256 hex of the 4-digit Trash Bin PIN. */
   pinHash?: string;
 }
-export type TrashType = "transaction" | "account" | "category";
+export type TrashType =
+  | "transaction"
+  | "account"
+  | "category"
+  | "subcategory"
+  | "debt"
+  | "budget"
+  | "stock"
+  | "recurring"
+  | "purpose";
+export interface TrashedSubcategory {
+  id: string;
+  name: string;
+  categoryId: string;
+  categoryName: string;
+}
+export interface TrashedBudget extends Budget {
+  id: string;
+  name?: string;
+}
+export interface TrashedPurpose {
+  id: string;
+  name: string;
+}
 export interface TrashItem {
   id: string;
   type: TrashType;
   deletedAt: string;
-  item: Transaction | Account | Category;
+  item:
+    | Transaction
+    | Account
+    | Category
+    | TrashedSubcategory
+    | Debt
+    | TrashedBudget
+    | StockItem
+    | Recurring
+    | TrashedPurpose;
 }
 export const TRASH_DAYS = 15;
 
@@ -169,7 +209,9 @@ export function splitRemaining(total: number, splits: Pick<Split, "amount">[]) {
 export function validateSplits(total: number, splits: Split[]): string | null {
   if (!(total > 0)) return "Enter a total amount greater than zero.";
   if (splits.length === 0) return "Choose a category.";
-  if (splits.some((s) => !s.categoryId)) return "Every line needs a category.";
+  if (splits.some((s) => !s.isLent && !s.categoryId)) return "Every line needs a category.";
+  if (splits.some((s) => s.isLent && !s.borrower?.trim()))
+    return "Enter the borrower's name for each lent line.";
   if (splits.some((s) => !(s.amount > 0)))
     return "Every split line needs an amount greater than zero.";
   const rem = splitRemaining(total, splits);
@@ -251,15 +293,67 @@ export function netWorth(data: FinanceData) {
     if (b >= 0) assets += b;
     else liabilities += -b;
   }
-  for (const t of data.transactions)
-    if (t.kind === "lent" && includedTransaction(data, t))
-      assets += cents(lentRemaining(data, t.id));
+  for (const entry of lentEntries(data))
+    if (entry.includeInTotal) assets += cents(lentRemaining(data, entry.id));
   for (const d of data.debts) liabilities += cents(debtRemaining(data, d.id, true));
   return {
     assets: assets / 100,
     liabilities: liabilities / 100,
     net: (assets - liabilities) / 100,
   };
+}
+
+export interface LentEntry {
+  id: string;
+  txId: string;
+  splitIndex?: number;
+  accountId: string;
+  date: string;
+  description: string;
+  borrower: string;
+  amount: number;
+  includeInTotal: boolean;
+  fromSplit: boolean;
+}
+
+export const splitLentId = (txId: string, splitIndex: number, s: Pick<Split, "lentId">) =>
+  s.lentId || `${txId}#${splitIndex}`;
+
+export function lentEntries(data: FinanceData): LentEntry[] {
+  const out: LentEntry[] = [];
+  for (const t of data.transactions) {
+    if (t.kind === "lent") {
+      out.push({
+        id: t.id,
+        txId: t.id,
+        accountId: t.accountId,
+        date: t.date,
+        description: t.description,
+        borrower: t.borrower ?? t.description,
+        amount: t.amount,
+        includeInTotal: includedTransaction(data, t),
+        fromSplit: false,
+      });
+    } else if (t.kind === "expense" && t.direction !== "credit") {
+      t.splits.forEach((s, splitIndex) => {
+        if (s.isLent && s.amount > 0) {
+          out.push({
+            id: splitLentId(t.id, splitIndex, s),
+            txId: t.id,
+            splitIndex,
+            accountId: t.accountId,
+            date: t.date,
+            description: t.description,
+            borrower: s.borrower?.trim() || "Borrower",
+            amount: s.amount,
+            includeInTotal: includedTransaction(data, t),
+            fromSplit: true,
+          });
+        }
+      });
+    }
+  }
+  return out;
 }
 
 export function lentCollected(data: FinanceData, lentId: string) {
@@ -271,7 +365,7 @@ export function lentCollected(data: FinanceData, lentId: string) {
 }
 
 export function lentRemaining(data: FinanceData, lentId: string) {
-  const l = data.transactions.find((t) => t.id === lentId && t.kind === "lent");
+  const l = lentEntries(data).find((e) => e.id === lentId);
   if (!l) return 0;
   return Math.max(0, (cents(l.amount) - cents(lentCollected(data, lentId))) / 100);
 }
@@ -282,8 +376,7 @@ export function validateCollection(
   toAccountId: string,
   amount: number,
 ) {
-  if (!data.transactions.some((t) => t.id === lentId && t.kind === "lent"))
-    return "Choose a loan to collect.";
+  if (!lentEntries(data).some((e) => e.id === lentId)) return "Choose a loan to collect.";
   if (!data.accounts.some((a) => a.id === toAccountId)) return "Choose the receiving account.";
   if (!Number.isFinite(amount) || cents(amount) <= 0) return "Enter an amount greater than zero.";
   if (cents(amount) > cents(lentRemaining(data, lentId)))
@@ -326,15 +419,16 @@ export function validateReturn(
   return null;
 }
 
-/** Spread a returned amount across the expense's splits proportionally, in cents; remainder to the first lines. */
+/** Spread a returned amount across non-lent expense splits proportionally, in cents; remainder to the first lines. */
 export function returnSplits(expense: Transaction, amount: number): Split[] {
   const total = cents(amount);
-  const base = expense.splits.reduce((s, x) => s + cents(x.amount), 0);
-  if (!expense.splits.length || base <= 0) return [];
-  const shares = expense.splits.map((x) => Math.floor((cents(x.amount) * total) / base));
+  const eligible = expense.splits.filter((x) => !x.isLent);
+  const base = eligible.reduce((s, x) => s + cents(x.amount), 0);
+  if (!eligible.length || base <= 0) return [];
+  const shares = eligible.map((x) => Math.floor((cents(x.amount) * total) / base));
   let rest = total - shares.reduce((a, b) => a + b, 0);
   for (let i = 0; rest > 0; i = (i + 1) % shares.length, rest--) shares[i] = (shares[i] ?? 0) + 1;
-  return expense.splits
+  return eligible
     .map((x, i) => ({
       categoryId: x.categoryId,
       ...(x.subcategoryId ? { subcategoryId: x.subcategoryId } : {}),
@@ -356,6 +450,7 @@ export function spendingBreakdown(data: FinanceData, txs = data.transactions): B
     if (!["expense", "refund", "reimbursement"].includes(t.kind) || !includedTransaction(data, t))
       continue;
     for (const s of t.splits) {
+      if (s.isLent) continue;
       const sub = map.get(s.categoryId) ?? new Map<string, number>();
       const key = s.subcategoryId ?? "";
       sub.set(key, (sub.get(key) ?? 0) - cents(s.amount) * Math.sign(signed(t)));
@@ -381,6 +476,35 @@ export function spendingBreakdown(data: FinanceData, txs = data.transactions): B
   return out.sort((a, b) => b.total - a.total);
 }
 
+/** Underlying transactions contributing to one category/subcategory pair within a transaction list. */
+export function subcategoryTransactions(
+  data: FinanceData,
+  categoryId: string,
+  subcategoryId: string,
+  txs = data.transactions,
+) {
+  const out: { tx: Transaction; splitAmount: number; spentAmount: number }[] = [];
+  for (const t of txs) {
+    if (!["expense", "refund", "reimbursement"].includes(t.kind) || !includedTransaction(data, t))
+      continue;
+    let splitCents = 0;
+    for (const s of t.splits) {
+      if (s.isLent) continue;
+      if (s.categoryId === categoryId && (s.subcategoryId ?? "") === subcategoryId) {
+        splitCents += cents(s.amount);
+      }
+    }
+    if (splitCents > 0) {
+      out.push({
+        tx: t,
+        splitAmount: splitCents / 100,
+        spentAmount: (-splitCents * Math.sign(signed(t))) / 100,
+      });
+    }
+  }
+  return out.sort((a, b) => b.tx.date.localeCompare(a.tx.date));
+}
+
 export interface LedgerFilter {
   account?: string;
   category?: string;
@@ -390,7 +514,7 @@ export interface LedgerFilter {
 export function filterTransactions(data: FinanceData, f: LedgerFilter) {
   return data.transactions
     .filter((t) => !f.account || t.accountId === f.account || t.toAccountId === f.account)
-    .filter((t) => !f.category || t.splits.some((s) => s.categoryId === f.category))
+    .filter((t) => !f.category || t.splits.some((s) => !s.isLent && s.categoryId === f.category))
     .filter((t) => !f.tag || t.tags.includes(f.tag))
     .sort((a, b) => b.date.localeCompare(a.date));
 }
@@ -400,6 +524,7 @@ export function allTags(data: FinanceData) {
 }
 
 export function categoryLabel(data: FinanceData, s: Split) {
+  if (s.isLent) return s.borrower ? `Lent → ${s.borrower}` : "Lent";
   const c = data.categories.find((x) => x.id === s.categoryId);
   const sub = c?.subcategories.find((x) => x.id === s.subcategoryId);
   return sub ? `${c?.name} › ${sub.name}` : (c?.name ?? "—");
@@ -433,7 +558,8 @@ export function toCSV(data: FinanceData, txs = data.transactions) {
   ];
   for (const t of txs) {
     for (const s of t.splits.length ? t.splits : [{ categoryId: "", amount: t.amount }]) {
-      const c = data.categories.find((x) => x.id === s.categoryId);
+      const splitObj = s as Split;
+      const c = splitObj.isLent ? undefined : data.categories.find((x) => x.id === s.categoryId);
       rows.push([
         t.date,
         t.description,
@@ -441,15 +567,15 @@ export function toCSV(data: FinanceData, txs = data.transactions) {
         data.accounts.find((a) => a.id === t.toAccountId)?.name ?? "",
         t.kind,
         t.amount.toFixed(2),
-        c?.name ?? "",
-        c?.subcategories.find((x) => x.id === s.subcategoryId)?.name ?? "",
+        splitObj.isLent ? "Lent" : (c?.name ?? ""),
+        splitObj.isLent ? "" : (c?.subcategories.find((x) => x.id === s.subcategoryId)?.name ?? ""),
         s.amount.toFixed(2),
         t.tags.join("; "),
         data.debts.find((d) => d.id === t.debtId)?.name ?? "",
         t.originalExpenseId ?? "",
         t.direction ?? "default",
         t.includeInTotal !== false ? "Yes" : "No",
-        t.borrower ?? "",
+        splitObj.borrower ?? t.borrower ?? "",
         t.comment ?? "",
       ]);
     }
@@ -469,7 +595,11 @@ export function tagBreakdown(
     if (!["expense", "refund", "reimbursement"].includes(t.kind) || !includedTransaction(data, t))
       continue;
     for (const split of t.splits) {
-      if (split.categoryId !== categoryId || (split.subcategoryId ?? "") !== subcategoryId)
+      if (
+        split.isLent ||
+        split.categoryId !== categoryId ||
+        (split.subcategoryId ?? "") !== subcategoryId
+      )
         continue;
       const tags = [...new Set(split.tags ?? t.tags)].sort();
       if (!tags.length) tags.push("Untagged");
@@ -791,12 +921,12 @@ export function monthlyIncomeExpense(data: FinanceData, today: string, months = 
 /** Amount already returned against one split line (matched by category + subcategory). */
 export function returnedOnSplit(data: FinanceData, expense: Transaction, index: number) {
   const s = expense.splits[index];
-  if (!s) return 0;
+  if (!s || s.isLent) return 0;
   let c = 0;
   for (const t of data.transactions)
     if ((t.kind === "refund" || t.kind === "reimbursement") && t.originalExpenseId === expense.id)
       for (const r of t.splits)
-        if (r.categoryId === s.categoryId && (r.subcategoryId ?? "") === (s.subcategoryId ?? ""))
+        if (!r.isLent && r.categoryId === s.categoryId && (r.subcategoryId ?? "") === (s.subcategoryId ?? ""))
           c += cents(r.amount);
   return c / 100;
 }
@@ -804,7 +934,7 @@ export function returnedOnSplit(data: FinanceData, expense: Transaction, index: 
 /** Return only against one split line of the expense. */
 export function returnOneSplit(expense: Transaction, index: number, amount: number): Split[] {
   const s = expense.splits[index];
-  if (!s) return [];
+  if (!s || s.isLent) return [];
   return [
     {
       categoryId: s.categoryId,
@@ -853,34 +983,104 @@ export function moveItem<T>(list: T[], index: number, dir: -1 | 1): T[] {
 }
 
 // ---------- Trash ----------
-const TRASH_KEY: Record<TrashType, "transactions" | "accounts" | "categories"> = {
+const TRASH_ARRAY_KEY: Partial<
+  Record<TrashType, "transactions" | "accounts" | "categories" | "debts" | "stock" | "recurring">
+> = {
   transaction: "transactions",
   account: "accounts",
   category: "categories",
+  debt: "debts",
+  stock: "stock",
+  recurring: "recurring",
 };
-export function moveToTrash(data: FinanceData, type: TrashType, id: string, now = new Date()) {
-  const key = TRASH_KEY[type];
+
+export function moveToTrash(data: FinanceData, type: TrashType, id: string, now = new Date()): FinanceData {
+  const deletedAt = now.toISOString();
+  if (type === "subcategory") {
+    let found: TrashedSubcategory | null = null;
+    const categories = data.categories.map((c) => {
+      const sub = c.subcategories.find((s) => s.id === id);
+      if (!sub) return c;
+      found = { id: sub.id, name: sub.name, categoryId: c.id, categoryName: c.name };
+      return { ...c, subcategories: c.subcategories.filter((s) => s.id !== id) };
+    });
+    if (!found) return data;
+    return {
+      ...data,
+      categories,
+      trash: [...data.trash, { id: uid(), type, deletedAt, item: found }],
+    };
+  }
+  if (type === "budget") {
+    const b = data.budgets.find((x) => x.categoryId === id);
+    if (!b) return data;
+    const catName = data.categories.find((c) => c.id === b.categoryId)?.name;
+    const entry: TrashedBudget = { ...b, id: b.categoryId, ...(catName ? { name: catName } : {}) };
+    return {
+      ...data,
+      budgets: data.budgets.filter((x) => x.categoryId !== id),
+      trash: [...data.trash, { id: uid(), type, deletedAt, item: entry }],
+    };
+  }
+  if (type === "purpose") {
+    if (!data.purposes.includes(id)) return data;
+    const entry: TrashedPurpose = { id, name: id };
+    return {
+      ...data,
+      purposes: data.purposes.filter((x) => x !== id),
+      trash: [...data.trash, { id: uid(), type, deletedAt, item: entry }],
+    };
+  }
+  const key = TRASH_ARRAY_KEY[type];
+  if (!key) return data;
   const list = data[key] as { id: string }[];
   const item = list.find((x) => x.id === id);
   if (!item) return data;
   return {
     ...data,
     [key]: list.filter((x) => x.id !== id),
-    trash: [
-      ...data.trash,
-      { id: uid(), type, deletedAt: now.toISOString(), item: item as TrashItem["item"] },
-    ],
+    trash: [...data.trash, { id: uid(), type, deletedAt, item: item as TrashItem["item"] }],
   } as FinanceData;
 }
-export function restoreFromTrash(data: FinanceData, trashId: string) {
+
+export function restoreFromTrash(data: FinanceData, trashId: string): FinanceData {
   const t = data.trash.find((x) => x.id === trashId);
   if (!t) return data;
-  const key = TRASH_KEY[t.type];
+  const restTrash = data.trash.filter((x) => x.id !== trashId);
+  if (t.type === "subcategory") {
+    const sub = t.item as TrashedSubcategory;
+    const hasParent = data.categories.some((c) => c.id === sub.categoryId);
+    const categories = hasParent
+      ? data.categories.map((c) =>
+          c.id === sub.categoryId && !c.subcategories.some((s) => s.id === sub.id)
+            ? { ...c, subcategories: [...c.subcategories, { id: sub.id, name: sub.name }] }
+            : c,
+        )
+      : [
+          ...data.categories,
+          { id: sub.categoryId, name: sub.categoryName || "Restored Category", subcategories: [{ id: sub.id, name: sub.name }] },
+        ];
+    return { ...data, categories, trash: restTrash };
+  }
+  if (t.type === "budget") {
+    const b = t.item as TrashedBudget;
+    const budgets = data.budgets.some((x) => x.categoryId === b.categoryId)
+      ? data.budgets
+      : [...data.budgets, { categoryId: b.categoryId, amount: b.amount }];
+    return { ...data, budgets, trash: restTrash };
+  }
+  if (t.type === "purpose") {
+    const p = t.item as TrashedPurpose;
+    const purposes = data.purposes.includes(p.name) ? data.purposes : [...data.purposes, p.name];
+    return { ...data, purposes, trash: restTrash };
+  }
+  const key = TRASH_ARRAY_KEY[t.type];
+  if (!key) return data;
   const list = data[key] as { id: string }[];
   return {
     ...data,
-    [key]: list.some((x) => x.id === t.item.id) ? list : [...list, t.item],
-    trash: data.trash.filter((x) => x.id !== trashId),
+    [key]: list.some((x) => x.id === (t.item as { id: string }).id) ? list : [...list, t.item],
+    trash: restTrash,
   } as FinanceData;
 }
 export const deleteForever = (data: FinanceData, trashId: string): FinanceData => ({
@@ -938,40 +1138,82 @@ export function searchAll(data: FinanceData, q: string) {
           has(debtName(t.debtId)) ||
           has(t.amount.toFixed(2)) ||
           t.tags.some(has) ||
-          t.splits.some((x) => has(categoryLabel(data, x))),
+          t.splits.some((x) => has(categoryLabel(data, x)) || has(x.borrower)),
       )
       .sort((a, b) => b.date.localeCompare(a.date)),
   };
 }
 
 // ---------- Reports ----------
-export function monthlyReport(data: FinanceData, monthKey: string) {
-  const txs = data.transactions.filter(
-    (t) => t.date.startsWith(monthKey) && includedTransaction(data, t),
+export function filterTransactionsByDateRange(
+  txs: Transaction[],
+  startDate?: string,
+  endDate?: string,
+) {
+  return txs.filter(
+    (t) => (!startDate || t.date >= startDate) && (!endDate || t.date <= endDate),
   );
+}
+
+export function reportSummary(data: FinanceData, sourceTxs: Transaction[]) {
+  const txs = sourceTxs.filter((t) => includedTransaction(data, t));
   const income = incomeTotal(data, txs);
   const spending = spendingBreakdown(data, txs);
   const spent = spending.reduce((s, b) => s + cents(b.total), 0) / 100;
   const byPurpose = new Map<string, number>();
-  for (const t of txs)
+  for (const t of txs) {
     if (t.kind === "expense") {
       const k = t.purpose || "No purpose";
-      byPurpose.set(k, (byPurpose.get(k) ?? 0) - cents(signed(t)));
+      const nonLentCents = t.splits.length
+        ? t.splits.filter((s) => !s.isLent).reduce((sum, s) => sum + cents(s.amount), 0)
+        : cents(t.amount);
+      if (nonLentCents > 0) {
+        byPurpose.set(k, (byPurpose.get(k) ?? 0) + nonLentCents * -Math.sign(signed(t)));
+      }
     }
-  const lent = txs.filter((t) => t.kind === "lent").reduce((s, t) => s + cents(t.amount), 0) / 100;
+  }
+  const lentCents = txs.reduce((s, t) => {
+    if (t.kind === "lent") return s + cents(t.amount);
+    if (t.kind === "expense" && t.direction !== "credit") {
+      return s + t.splits.filter((x) => x.isLent).reduce((sum, x) => sum + cents(x.amount), 0);
+    }
+    return s;
+  }, 0);
   const collected =
     txs.filter((t) => t.kind === "collection").reduce((s, t) => s + cents(t.amount), 0) / 100;
   return {
     income,
     spent,
     net: (cents(income) - cents(spent)) / 100,
-    lent,
+    lent: lentCents / 100,
     collected,
     spending,
     byPurpose: [...byPurpose]
       .map(([name, c]) => ({ name, total: c / 100 }))
       .sort((a, b) => b.total - a.total),
     count: txs.length,
+  };
+}
+
+export function monthlyReport(data: FinanceData, monthKey: string) {
+  return reportSummary(
+    data,
+    data.transactions.filter((t) => t.date.startsWith(monthKey)),
+  );
+}
+
+export function renamePurpose(data: FinanceData, oldName: string, nextName: string): FinanceData {
+  const trimmed = nextName.trim();
+  if (!trimmed || trimmed === oldName) return data;
+  const purposes = data.purposes.includes(trimmed)
+    ? data.purposes.filter((p) => p !== oldName)
+    : data.purposes.map((p) => (p === oldName ? trimmed : p));
+  return {
+    ...data,
+    purposes,
+    transactions: data.transactions.map((t) =>
+      t.purpose === oldName ? { ...t, purpose: trimmed } : t,
+    ),
   };
 }
 

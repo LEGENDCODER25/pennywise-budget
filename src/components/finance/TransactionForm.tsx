@@ -12,7 +12,9 @@ import {
   categoryLabel,
   isUncategorized,
   KIND_LABEL,
+  lentEntries,
   money,
+  splitLentId,
   splitRemaining,
   TX_TYPES,
   uid,
@@ -46,6 +48,9 @@ interface Row {
   subcategoryId: string;
   amount: string;
   tags: string;
+  isLent: boolean;
+  borrower: string;
+  lentId: string;
 }
 
 export function TransactionDialog({
@@ -119,26 +124,58 @@ function TxForm({
   const isTransfer = kind === "transfer";
   const noCats = isUncategorized(kind);
   const isReturn = kind === "refund" || kind === "reimbursement";
+  const canLentSplit = kind === "expense" && direction !== "credit";
   const [split, setSplit] = useState((initial?.splits.length ?? 0) > 1);
-  const toRow = (s?: Split): Row => ({
+  const toRow = (s?: Split, existingLentId?: string): Row => ({
     key: uid(),
     categoryId: s?.categoryId ?? "",
     subcategoryId: s?.subcategoryId ?? "",
     amount: s ? formatMoneyInput(s.amount) : "0.00",
     tags: s?.tags?.join(", ") ?? "",
+    isLent: !!s?.isLent,
+    borrower: s?.borrower ?? "",
+    lentId: s?.lentId ?? existingLentId ?? "",
   });
   const [rows, setRows] = useState<Row[]>(
-    initial?.splits.length ? initial.splits.map(toRow) : [toRow()],
+    initial?.splits.length
+      ? initial.splits.map((s, idx) =>
+          toRow(s, s.isLent ? splitLentId(initial.id, idx, s) : undefined),
+        )
+      : [toRow()],
   );
+  const borrowerSuggestions = [
+    ...new Set(
+      lentEntries(data)
+        .map((e) => e.borrower)
+        .filter(Boolean),
+    ),
+  ].sort();
 
   const total = Number(amount) || 0;
   const effectiveRows = split ? rows : rows.slice(0, 1);
-  const splits: Split[] = effectiveRows.map((r) => ({
-    categoryId: r.categoryId,
-    ...(r.subcategoryId ? { subcategoryId: r.subcategoryId } : {}),
-    amount: split ? Number(r.amount) || 0 : total,
-    ...(parseTags(r.tags).length ? { tags: parseTags(r.tags) } : {}),
-  }));
+  const buildSplits = (assignNewLentIds: boolean): Split[] =>
+    effectiveRows.map((r) => {
+      const splitTags = parseTags(r.tags);
+      if (kind === "expense" && r.isLent) {
+        return {
+          categoryId: "",
+          amount: split ? Number(r.amount) || 0 : total,
+          isLent: true,
+          borrower: r.borrower.trim(),
+          ...(r.lentId || assignNewLentIds ? { lentId: r.lentId || uid() } : {}),
+          ...(splitTags.length ? { tags: splitTags } : {}),
+        };
+      }
+      return {
+        categoryId: r.categoryId,
+        ...(r.subcategoryId ? { subcategoryId: r.subcategoryId } : {}),
+        amount: split ? Number(r.amount) || 0 : total,
+        ...(splitTags.length ? { tags: splitTags } : {}),
+      };
+    });
+  const splits = buildSplits(false);
+  const hasInvalidCreditLent =
+    kind === "expense" && direction === "credit" && effectiveRows.some((r) => r.isLent);
   const linkedExpense =
     isReturn && originalExpenseId
       ? data.transactions.find((x) => x.id === originalExpenseId)
@@ -152,7 +189,9 @@ function TxForm({
         ? total > 0
           ? null
           : "Enter a total amount greater than zero."
-        : validateSplits(total, splits);
+        : hasInvalidCreditLent
+          ? "Credit (+) transactions cannot include a Lent split."
+          : validateSplits(total, splits);
   const error = !accountId
     ? "Add an account first."
     : !date
@@ -182,6 +221,7 @@ function TxForm({
 
   const save = () => {
     if (error) return;
+    const savedSplits = noCats ? [] : buildSplits(true);
     const tx: Transaction = {
       id: initial?.id ?? uid(),
       accountId,
@@ -189,7 +229,7 @@ function TxForm({
       description: description.trim(),
       kind,
       amount: Math.round(total * 100) / 100,
-      splits: noCats ? [] : splits,
+      splits: savedSplits,
       includeInTotal,
       ...(isTransfer ? { toAccountId } : !noCats && direction ? { direction } : {}),
       ...(noCats && kind !== "transfer" && borrower.trim() ? { borrower: borrower.trim() } : {}),
@@ -198,7 +238,10 @@ function TxForm({
       ...(purpose ? { purpose } : {}),
       ...(comment.trim() ? { comment: comment.trim() } : {}),
       tags: [
-        ...new Set([...parseTags(tags), ...(noCats ? [] : splits.flatMap((s) => s.tags ?? []))]),
+        ...new Set([
+          ...parseTags(tags),
+          ...(noCats ? [] : savedSplits.flatMap((s) => s.tags ?? [])),
+        ]),
       ],
       ...(kind === "expense" && debtId ? { debtId } : {}),
     };
@@ -308,10 +351,11 @@ function TxForm({
         {kind === "lent" && (
           <div className="space-y-1.5">
             <FieldLabel htmlFor="tx-borrower" required>
-              Borrower's Name
+              {t("borrowerName")}
             </FieldLabel>
             <Input
               id="tx-borrower"
+              list="lent-borrowers"
               value={borrower}
               onChange={(e) => setBorrower(e.target.value)}
               placeholder="e.g. Sam"
@@ -329,8 +373,9 @@ function TxForm({
                 const expense = data.transactions.find((x) => x.id === e.target.value);
                 if (expense) {
                   setSplit(false);
-                  if (expense.splits[0]) {
-                    setRows([toRow({ ...expense.splits[0], amount: Number(amount) || 0 })]);
+                  const firstNonLent = expense.splits.find((s) => !s.isLent);
+                  if (firstNonLent) {
+                    setRows([toRow({ ...firstNonLent, amount: Number(amount) || 0 })]);
                   }
                   setTags(expense.tags.join(", "));
                 }
@@ -345,30 +390,32 @@ function TxForm({
                   </option>
                 ))}
             </NativeSelect>
-            {linkedExpense && linkedExpense.splits.length > 1 && (
+            {linkedExpense && linkedExpense.splits.filter((s) => !s.isLent).length > 1 && (
               <div className="mt-2 rounded-md border border-border bg-muted/40 p-2">
                 <p className="mb-1.5 text-xs font-medium">{t("selectSplitReturn")}</p>
                 <div className="flex flex-wrap gap-1.5">
-                  {linkedExpense.splits.map((s, idx) => (
-                    <Button
-                      key={`${s.categoryId}-${s.subcategoryId ?? ""}-${idx}`}
-                      type="button"
-                      size="sm"
-                      variant={
-                        !split &&
-                        rows[0]?.categoryId === s.categoryId &&
-                        (rows[0]?.subcategoryId ?? "") === (s.subcategoryId ?? "")
-                          ? "default"
-                          : "outline"
-                      }
-                      onClick={() => {
-                        setSplit(false);
-                        setRows([toRow({ ...s, amount: Number(amount) || 0 })]);
-                      }}
-                    >
-                      {categoryLabel(data, s)} ({money(s.amount)})
-                    </Button>
-                  ))}
+                  {linkedExpense.splits
+                    .filter((s) => !s.isLent)
+                    .map((s, idx) => (
+                      <Button
+                        key={`${s.categoryId}-${s.subcategoryId ?? ""}-${idx}`}
+                        type="button"
+                        size="sm"
+                        variant={
+                          !split &&
+                          rows[0]?.categoryId === s.categoryId &&
+                          (rows[0]?.subcategoryId ?? "") === (s.subcategoryId ?? "")
+                            ? "default"
+                            : "outline"
+                        }
+                        onClick={() => {
+                          setSplit(false);
+                          setRows([toRow({ ...s, amount: Number(amount) || 0 })]);
+                        }}
+                      >
+                        {categoryLabel(data, s)} ({money(s.amount)})
+                      </Button>
+                    ))}
                 </div>
               </div>
             )}
@@ -459,6 +506,12 @@ function TxForm({
         </div>
       </div>
 
+      <datalist id="lent-borrowers">
+        {borrowerSuggestions.map((b) => (
+          <option key={b} value={b} />
+        ))}
+      </datalist>
+
       {!noCats && (
         <div className="border-t border-border pt-3">
           <div className="mb-3 flex items-center justify-between gap-2">
@@ -488,38 +541,83 @@ function TxForm({
           <div className="space-y-2">
             {effectiveRows.map((r, i) => {
               const cat = data.categories.find((c) => c.id === r.categoryId);
+              const showLentControls = canLentSplit && split;
+              const isLentLine = canLentSplit && r.isLent;
               return (
                 <div
                   key={r.key}
                   className={`grid gap-2 rounded-md ${split ? "grid-cols-[1fr_1fr] border border-border p-2 sm:grid-cols-[1fr_1fr_6.5rem_auto]" : "grid-cols-2"}`}
                 >
-                  <NativeSelect
-                    aria-label={`Category ${i + 1}`}
-                    value={r.categoryId}
-                    onChange={(e) =>
-                      setRow(r.key, { categoryId: e.target.value, subcategoryId: "" })
-                    }
-                  >
-                    <option value="">Category…</option>
-                    {data.categories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                  <NativeSelect
-                    aria-label={`Subcategory ${i + 1}`}
-                    value={r.subcategoryId}
-                    onChange={(e) => setRow(r.key, { subcategoryId: e.target.value })}
-                    disabled={!cat?.subcategories.length}
-                  >
-                    <option value="">{cat ? "General" : "Subcategory…"}</option>
-                    {cat?.subcategories.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}
-                      </option>
-                    ))}
-                  </NativeSelect>
+                  {showLentControls && (
+                    <div className="col-span-full flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-muted-foreground">
+                        Line {i + 1}
+                      </span>
+                      <div className="grid grid-cols-2 gap-1 rounded-md bg-muted p-0.5 text-xs">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={!isLentLine ? "secondary" : "ghost"}
+                          className="h-6 px-2 text-xs"
+                          onClick={() => setRow(r.key, { isLent: false })}
+                        >
+                          {t("category")}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={isLentLine ? "secondary" : "ghost"}
+                          className="h-6 px-2 text-xs"
+                          onClick={() =>
+                            setRow(r.key, { isLent: true, categoryId: "", subcategoryId: "" })
+                          }
+                        >
+                          {t("markSplitAsLent")}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                  {isLentLine ? (
+                    <div className="col-span-2">
+                      <Input
+                        aria-label={`Borrower for split ${i + 1}`}
+                        list="lent-borrowers"
+                        value={r.borrower}
+                        onChange={(e) => setRow(r.key, { borrower: e.target.value })}
+                        placeholder={`${t("borrowerName")} * (e.g. Sam)`}
+                      />
+                    </div>
+                  ) : (
+                    <>
+                      <NativeSelect
+                        aria-label={`Category ${i + 1}`}
+                        value={r.categoryId}
+                        onChange={(e) =>
+                          setRow(r.key, { categoryId: e.target.value, subcategoryId: "" })
+                        }
+                      >
+                        <option value="">Category…</option>
+                        {data.categories.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </NativeSelect>
+                      <NativeSelect
+                        aria-label={`Subcategory ${i + 1}`}
+                        value={r.subcategoryId}
+                        onChange={(e) => setRow(r.key, { subcategoryId: e.target.value })}
+                        disabled={!cat?.subcategories.length}
+                      >
+                        <option value="">{cat ? "General" : "Subcategory…"}</option>
+                        {cat?.subcategories.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name}
+                          </option>
+                        ))}
+                      </NativeSelect>
+                    </>
+                  )}
                   {split && (
                     <>
                       <MoneyInput

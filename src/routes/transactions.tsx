@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Amount, PageTitle, Panel } from "@/components/finance/AppShell";
 import { useConfirm } from "@/components/finance/ConfirmDialog";
 import { NativeSelect } from "@/components/finance/NativeSelect";
+import { CollectionDialog, type CollectTarget } from "@/components/finance/CollectionDialog";
 import { QuickReturnDialog, type QuickReturn } from "@/components/finance/QuickReturnDialog";
 import { TransactionDetailDialog } from "@/components/finance/TransactionDetailDialog";
 import { TransactionDialog } from "@/components/finance/TransactionForm";
@@ -65,6 +66,7 @@ function Ledger() {
   const [editing, setEditing] = useState<Transaction | undefined>();
   const [detailTx, setDetailTx] = useState<Transaction | null>(null);
   const [quick, setQuick] = useState<QuickReturn | null>(null);
+  const [collect, setCollect] = useState<CollectTarget | null>(null);
   const [q, setQ] = useState("");
 
   const baseTxs = filterTransactions(data, f);
@@ -270,7 +272,7 @@ function Ledger() {
                         value={signed(tx)}
                         className={`mr-2 pt-1.5 ${tx.kind === "income" ? "text-gain" : ""}`}
                       />
-                      {canReturn(tx) && (
+                      {canReturn(tx) && (!tx.splits.length || tx.splits.some((s) => !s.isLent)) && (
                         <>
                           <Button
                             variant="ghost"
@@ -328,8 +330,10 @@ function Ledger() {
         }}
         onDelete={(tx) => void removeTx(tx)}
         onQuickReturn={(expense, kind) => setQuick({ expense, kind })}
+        onCollect={(target) => setCollect(target)}
       />
       <QuickReturnDialog value={quick} onClose={() => setQuick(null)} />
+      <CollectionDialog loan={collect} onClose={() => setCollect(null)} />
       <TransactionDialog open={open} onOpenChange={setOpen} initial={editing} />
     </>
   );

@@ -129,10 +129,15 @@ export const DICT = {
     en: "Spending breakdowns, cash vs. debt summaries, and exports.",
     pa: "ਖਰਚ ਵੇਰਵਾ, ਨਕਦ ਬਨਾਮ ਕਰਜ਼ਾ ਸਾਰ, ਅਤੇ ਨਿਰਯਾਤ।",
   },
+  betweenDates: { en: "Between Dates", pa: "ਤਾਰੀਖ਼ਾਂ ਵਿਚਕਾਰ" },
+  startDate: { en: "Start date", pa: "ਸ਼ੁਰੂ ਤਾਰੀਖ਼" },
+  endDate: { en: "End date", pa: "ਅੰਤ ਤਾਰੀਖ਼" },
   cashVsDebt: { en: "Net Cash vs. Debt Summary", pa: "ਨਕਦ ਬਨਾਮ ਕਰਜ਼ਾ ਸਾਰ" },
   periodSummary: { en: "Period Summary", pa: "ਮਿਆਦ ਦਾ ਸਾਰ" },
   byPurpose: { en: "Spending by Purpose", pa: "ਉਦੇਸ਼ ਅਨੁਸਾਰ ਖਰਚ" },
   lendingSummary: { en: "Lending & Collections", pa: "ਉਧਾਰ ਅਤੇ ਵਸੂਲੀ" },
+  markSplitAsLent: { en: "Lent money", pa: "ਉਧਾਰ ਦਿੱਤਾ" },
+  borrowerName: { en: "Borrower's name", pa: "ਉਧਾਰ ਲੈਣ ਵਾਲੇ ਦਾ ਨਾਮ" },
 
   // Trash
   trashTitle: { en: "Trashbin", pa: "ਰੱਦੀ" },
