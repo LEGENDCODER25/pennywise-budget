@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { ArrowLeft, ArrowLeftRight, Plus } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, Plus, Pencil, Trash2, CalendarPlus } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import { TransactionDetailDialog } from "@/components/finance/TransactionDetailD
 import { TransactionDialog } from "@/components/finance/TransactionForm";
 import { AccountIcon } from "@/lib/account-icons";
 import {
+  icsReminder,
   accountBalance,
   accountEffect,
   accountTypeLabel,
@@ -24,7 +25,8 @@ import {
   type Transaction,
   type TxKind,
 } from "@/lib/finance";
-import { useFinance } from "@/lib/finance-store";
+import { downloadFile } from "@/lib/sounds";
+import { today, useFinance } from "@/lib/finance-store";
 import { useT } from "@/lib/i18n";
 
 export const Route = createFileRoute("/accounts_/$accountId")({
@@ -83,6 +85,46 @@ function AccountLedger() {
         sub={`${accountType(acc.type, accountTypeLabel(acc.type))} · ${txs.length} transaction${txs.length === 1 ? "" : "s"}`}
         action={
           <>
+            <Button size="sm" variant="outline" asChild>
+              <Link to="/accounts" search={{ edit: acc.id }}>
+                <Pencil className="size-4" /> {t("edit")}
+              </Link>
+            </Button>
+            <Button
+              size="sm"
+              variant="destructive"
+              onClick={async () => {
+                if (txs.length) {
+                  toast.error("This account has transactions. Delete or move them first.");
+                  return;
+                }
+                if (
+                  !(await ask({
+                    title: `Delete account "${acc.name}"?`,
+                    description: "It will stay in the Trashbin for 15 days.",
+                  }))
+                )
+                  return;
+                update((d) => moveToTrash(d, "account", acc.id));
+              }}
+            >
+              <Trash2 className="size-4" /> {t("delete")}
+            </Button>
+            {acc.dueDay && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  downloadFile(
+                    `${acc.name}-reminder.ics`,
+                    icsReminder(acc, today()),
+                    "text/calendar",
+                  )
+                }
+              >
+                <CalendarPlus className="size-4" /> Calendar reminder
+              </Button>
+            )}
             <Button
               size="sm"
               onClick={() => {

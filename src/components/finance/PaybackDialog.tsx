@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { money, payableOwed, uid, validatePayback, type Account } from "@/lib/finance";
+import { borrowingTransactions } from "@/lib/transaction-links";
 import { today, useFinance } from "@/lib/finance-store";
 import { useT } from "@/lib/i18n";
 import { MoneyInput, formatMoneyInput } from "./MoneyInput";
@@ -36,16 +37,45 @@ function PaybackForm({ payable, onClose }: { payable: Account; onClose: () => vo
   const { t } = useT();
   const owed = payableOwed(data, payable.id);
   const sources = data.accounts.filter((a) => a.id !== payable.id && a.type !== "payable");
+  const borrows = borrowingTransactions(data, payable.id);
+  const [originalId, setOriginalId] = useState(borrows.length === 1 ? (borrows[0]?.id ?? "") : "");
   const [from, setFrom] = useState(sources[0]?.id ?? "");
   const [date, setDate] = useState(today());
   const [amount, setAmount] = useState(formatMoneyInput(owed));
   const [comment, setComment] = useState("");
-  const error = !date ? "Choose a date." : validatePayback(data, payable.id, from, Number(amount));
+  const error = !date
+    ? "Choose a date."
+    : borrows.length > 0 && !originalId
+      ? "Choose the original borrowing."
+      : validatePayback(data, payable.id, from, Number(amount));
   return (
     <div className="space-y-4">
       <p className="font-medium">
         {payable.lender || payable.name} · <span className="num">{money(owed)}</span> owed
       </p>
+      {borrows.length > 0 ? (
+        <div className="space-y-1.5">
+          <FieldLabel htmlFor="payback-original" required>
+            Original borrowing
+          </FieldLabel>
+          <NativeSelect
+            id="payback-original"
+            value={originalId}
+            onChange={(event) => setOriginalId(event.target.value)}
+          >
+            <option value="">Choose borrowing</option>
+            {borrows.map((tx) => (
+              <option key={tx.id} value={tx.id}>
+                {tx.date} · {tx.description} · {money(tx.amount)}
+              </option>
+            ))}
+          </NativeSelect>
+        </div>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          This loan starts from an opening balance; there is no original transaction to link.
+        </p>
+      )}
       <div className="space-y-1.5">
         <FieldLabel htmlFor="payback-date" required>
           {t("date")}
@@ -109,6 +139,7 @@ function PaybackForm({ payable, onClose }: { payable: Account; onClose: () => vo
                   splits: [],
                   tags: [],
                   includeInTotal: true,
+                  ...(originalId ? { originalTransactionId: originalId } : {}),
                   ...(comment.trim() ? { comment: comment.trim() } : {}),
                 },
               ],

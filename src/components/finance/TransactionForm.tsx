@@ -27,6 +27,7 @@ import {
   type Transaction,
   type TxKind,
 } from "@/lib/finance";
+import { borrowingTransactions } from "@/lib/transaction-links";
 import { useFinance } from "@/lib/finance-store";
 import { useT } from "@/lib/i18n";
 import { MoneyInput, formatMoneyInput } from "./MoneyInput";
@@ -115,6 +116,7 @@ function TxForm({
   const [comment, setComment] = useState(initial?.comment ?? "");
   const [debtId, setDebtId] = useState(initial?.debtId ?? "");
   const [toAccountId, setToAccount] = useState(initial?.toAccountId ?? "");
+  const [originalBorrowId, setOriginalBorrow] = useState(initial?.originalTransactionId ?? "");
   const [originalExpenseId, setOriginalExpense] = useState(initial?.originalExpenseId ?? "");
   const [direction, setDirection] = useState<"" | "credit" | "debit">(initial?.direction ?? "");
   const [includeInTotal, setInclude] = useState(initial?.includeInTotal !== false);
@@ -180,7 +182,20 @@ function TxForm({
     isReturn && originalExpenseId
       ? data.transactions.find((x) => x.id === originalExpenseId)
       : undefined;
-  const returnErr = linkedExpense && !initial ? validateReturn(data, linkedExpense, total) : null;
+  const isRepayment =
+    isTransfer && data.accounts.some((a) => a.id === toAccountId && a.type === "payable");
+  const borrows = isRepayment ? borrowingTransactions(data, toAccountId) : [];
+  const repaymentOriginal = borrows.some((tx) => tx.id === originalBorrowId)
+    ? originalBorrowId
+    : borrows.length === 1
+      ? (borrows[0]?.id ?? "")
+      : "";
+  const returnErr =
+    isReturn && !originalExpenseId && !initial
+      ? "Choose the original expense."
+      : linkedExpense && !initial
+        ? validateReturn(data, linkedExpense, total)
+        : null;
   const splitError = isTransfer
     ? validateTransfer(data, accountId, toAccountId, total)
     : kind === "lent" && !borrower.trim()
@@ -202,7 +217,9 @@ function TxForm({
           ? "Add a description."
           : !noCats && split && rows.length < 2
             ? "A split needs at least two lines."
-            : (returnErr ?? splitError);
+            : isRepayment && borrows.length > 0 && !repaymentOriginal
+              ? "Choose the original borrowing."
+              : (returnErr ?? splitError);
   const remaining = splitRemaining(total, splits);
 
   const setRow = (key: string, patch: Partial<Row>) =>
@@ -235,6 +252,7 @@ function TxForm({
       ...(noCats && kind !== "transfer" && borrower.trim() ? { borrower: borrower.trim() } : {}),
       ...(kind === "collection" && initial?.lentId ? { lentId: initial.lentId } : {}),
       ...(isReturn && originalExpenseId ? { originalExpenseId } : {}),
+      ...(isRepayment && repaymentOriginal ? { originalTransactionId: repaymentOriginal } : {}),
       ...(purpose ? { purpose } : {}),
       ...(comment.trim() ? { comment: comment.trim() } : {}),
       tags: [
@@ -348,6 +366,25 @@ function TxForm({
             </NativeSelect>
           </div>
         )}
+        {isRepayment && borrows.length > 0 && (
+          <div className="space-y-1.5">
+            <FieldLabel htmlFor="tx-borrow-original" required>
+              Original borrowing
+            </FieldLabel>
+            <NativeSelect
+              id="tx-borrow-original"
+              value={repaymentOriginal}
+              onChange={(event) => setOriginalBorrow(event.target.value)}
+            >
+              <option value="">Choose borrowing</option>
+              {borrows.map((tx) => (
+                <option key={tx.id} value={tx.id}>
+                  {tx.date} · {tx.description} · {money(tx.amount)}
+                </option>
+              ))}
+            </NativeSelect>
+          </div>
+        )}
         {kind === "lent" && (
           <div className="space-y-1.5">
             <FieldLabel htmlFor="tx-borrower" required>
@@ -364,7 +401,9 @@ function TxForm({
         )}
         {isReturn && (
           <div className="space-y-1.5">
-            <Label htmlFor="tx-original">Original expense (optional)</Label>
+            <FieldLabel htmlFor="tx-original" required>
+              Original expense
+            </FieldLabel>
             <NativeSelect
               id="tx-original"
               value={originalExpenseId}
@@ -381,7 +420,7 @@ function TxForm({
                 }
               }}
             >
-              <option value="">No linked expense</option>
+              <option value="">Choose original expense</option>
               {data.transactions
                 .filter((x) => canReturn(x) && x.id !== initial?.id)
                 .map((x) => (

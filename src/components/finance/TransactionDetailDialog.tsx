@@ -1,4 +1,6 @@
-import { HandCoins, Pencil, Trash2, Undo2 } from "lucide-react";
+import { useState } from "react";
+import { HandCoins, Pencil, Trash2, Undo2, ArrowUpRight } from "lucide-react";
+import { originalTransaction, relatedTransactions } from "@/lib/transaction-links";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -20,7 +22,7 @@ import { Amount } from "./AppShell";
 import type { CollectTarget } from "./CollectionDialog";
 
 export function TransactionDetailDialog({
-  tx,
+  tx: initialTx,
   onClose,
   onEdit,
   onDelete,
@@ -36,23 +38,28 @@ export function TransactionDetailDialog({
 }) {
   const { data } = useFinance();
   const { t, kindLabel } = useT();
+  const [linkedId, setLinkedId] = useState<string | null>(null);
+  const tx = data.transactions.find((entry) => entry.id === linkedId) ?? initialTx;
+  const close = () => {
+    setLinkedId(null);
+    onClose();
+  };
 
   if (!tx) return null;
+  const original = originalTransaction(data, tx);
+  const related = relatedTransactions(data, tx);
 
   const acc = data.accounts.find((a) => a.id === tx.accountId)?.name ?? "Deleted account";
   const toAcc = tx.toAccountId
     ? (data.accounts.find((a) => a.id === tx.toAccountId)?.name ?? "Deleted account")
     : null;
   const debt = tx.debtId ? data.debts.find((d) => d.id === tx.debtId)?.name : null;
-  const orig = tx.originalExpenseId
-    ? data.transactions.find((x) => x.id === tx.originalExpenseId)
-    : null;
   const returned = tx.kind === "expense" ? returnedAmount(data, tx.id) : 0;
   const lentLeft = tx.kind === "lent" ? lentRemaining(data, tx.id) : 0;
   const splitLentEntries = lentEntries(data).filter((e) => e.fromSplit && e.txId === tx.id);
 
   return (
-    <Dialog open={!!tx} onOpenChange={(o) => !o && onClose()}>
+    <Dialog open={!!initialTx} onOpenChange={(o) => !o && close()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="font-display text-2xl">{tx.description}</DialogTitle>
@@ -108,11 +115,18 @@ export function TransactionDetailDialog({
                 <dd className="font-medium">{debt}</dd>
               </div>
             )}
-            {orig && (
+            {original && (
               <div className="col-span-2">
-                <dt className="text-xs text-muted-foreground">Linked original expense</dt>
-                <dd className="font-medium">
-                  {orig.date} · {orig.description} ({money(orig.amount)})
+                <dt className="text-xs text-muted-foreground">Original transaction</dt>
+                <dd>
+                  <Button
+                    variant="link"
+                    className="h-auto max-w-full whitespace-normal p-0 text-left"
+                    onClick={() => setLinkedId(original.id)}
+                  >
+                    {original.date} · {original.description} ({money(original.amount)}){" "}
+                    <ArrowUpRight className="size-4 shrink-0" />
+                  </Button>
                 </dd>
               </div>
             )}
@@ -137,6 +151,26 @@ export function TransactionDetailDialog({
               </div>
             )}
           </dl>
+
+          {related.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-xs font-medium text-muted-foreground">Related transactions</p>
+              <ul className="divide-y divide-border">
+                {related.map((entry) => (
+                  <li key={entry.id}>
+                    <Button
+                      variant="link"
+                      className="h-auto w-full justify-start whitespace-normal px-0 py-2 text-left"
+                      onClick={() => setLinkedId(entry.id)}
+                    >
+                      {entry.date} · {entry.description} · {money(entry.amount)}{" "}
+                      <ArrowUpRight className="size-4 shrink-0" />
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {tx.splits.length > 0 && (
             <div>
@@ -176,7 +210,7 @@ export function TransactionDetailDialog({
                             size="sm"
                             variant="outline"
                             onClick={() => {
-                              onClose();
+                              close();
                               onCollect(splitEntry);
                             }}
                           >
@@ -215,7 +249,7 @@ export function TransactionDetailDialog({
                     size="sm"
                     variant="outline"
                     onClick={() => {
-                      onClose();
+                      close();
                       onQuickReturn(tx, "refund");
                     }}
                   >
@@ -225,7 +259,7 @@ export function TransactionDetailDialog({
                     size="sm"
                     variant="outline"
                     onClick={() => {
-                      onClose();
+                      close();
                       onQuickReturn(tx, "reimbursement");
                     }}
                   >
@@ -238,7 +272,7 @@ export function TransactionDetailDialog({
                 size="sm"
                 variant="outline"
                 onClick={() => {
-                  onClose();
+                  close();
                   onCollect(tx);
                 }}
               >
@@ -250,7 +284,7 @@ export function TransactionDetailDialog({
                 size="sm"
                 variant="outline"
                 onClick={() => {
-                  onClose();
+                  close();
                   onEdit(tx);
                 }}
               >
@@ -262,14 +296,14 @@ export function TransactionDetailDialog({
                 size="sm"
                 variant="destructive"
                 onClick={() => {
-                  onClose();
+                  close();
                   onDelete(tx);
                 }}
               >
                 <Trash2 className="size-4" /> {t("delete")}
               </Button>
             )}
-            <Button size="sm" variant="ghost" onClick={onClose}>
+            <Button size="sm" variant="ghost" onClick={close}>
               {t("close")}
             </Button>
           </div>

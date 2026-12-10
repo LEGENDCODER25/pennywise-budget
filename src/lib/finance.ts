@@ -103,6 +103,8 @@ export interface Transaction {
   tags: string[];
   debtId?: string;
   originalExpenseId?: string;
+  /** Original borrowing transaction for a repayment. */
+  originalTransactionId?: string;
   toAccountId?: string;
   direction?: "credit" | "debit";
   includeInTotal?: boolean;
@@ -150,6 +152,7 @@ export interface FinanceData {
 export type Language = "en" | "pa" | "both";
 export interface AppSettings {
   language: Language;
+  defaultView?: "grid" | "list";
   /** SHA-256 hex of the 4-digit Trash Bin PIN. */
   pinHash?: string;
 }

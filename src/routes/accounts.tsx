@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState } from "react";
-import { ArrowDown, ArrowUp, CalendarPlus, HandCoins, Pencil, Trash2, Volume2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { HandCoins, Trash2, Volume2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,13 +20,11 @@ import {
   ACCOUNT_TYPES,
   accountBalance,
   accountTypeLabel,
-  icsReminder,
   isLongTermDebt,
   lentCollected,
   lentEntries,
   lentRemaining,
   money,
-  moveItem,
   moveToTrash,
   nextDueDate,
   payableOwed,
@@ -36,11 +34,15 @@ import {
   type AccountType,
   type ReminderSound,
 } from "@/lib/finance";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ReorderItems } from "@/components/finance/ReorderItems";
 import { today, useFinance } from "@/lib/finance-store";
 import { useT } from "@/lib/i18n";
-import { SOUNDS, downloadFile, playSound } from "@/lib/sounds";
+import { SOUNDS, playSound } from "@/lib/sounds";
 
 export const Route = createFileRoute("/accounts")({
+  validateSearch: (search: Record<string, unknown>): { edit?: string } =>
+    typeof search["edit"] === "string" ? { edit: search["edit"] } : {},
   head: () => ({
     meta: [
       { title: "Accounts — Ledgerly" },
@@ -61,7 +63,9 @@ export const Route = createFileRoute("/accounts")({
 });
 
 function Accounts() {
-  const { data, update } = useFinance();
+  const { data, update, ready } = useFinance();
+  const { edit } = Route.useSearch();
+  const navigate = Route.useNavigate();
   const { t, accountType } = useT();
   const [editId, setEditId] = useState<string | null>(null);
   const [name, setName] = useState("");
@@ -82,105 +86,31 @@ function Accounts() {
   const liquidAccounts = data.accounts.filter((a) => !isLongTermDebt(a));
   const loans = lentEntries(data).sort((a, b) => b.date.localeCompare(a.date));
 
-  const [view, setView] = useState<"list" | "grid">("list");
+  const [viewOverride, setView] = useState<"list" | "grid" | null>(null);
+  const view = viewOverride ?? data.settings.defaultView ?? "grid";
+  const [reordering, setReordering] = useState(false);
   const ask = useConfirm();
-
-  const renameAccount = (id: string, nextName: string) =>
-    update((d) => ({
-      ...d,
-      accounts: d.accounts.map((x) => (x.id === id ? { ...x, name: nextName } : x)),
-    }));
-
-  const reorder = (index: number, dir: -1 | 1) =>
-    update((d) => ({ ...d, accounts: moveItem(d.accounts, index, dir) }));
-
-  const actions = (a: Account, index: number) => (
-    <>
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label={`${t("moveUp")} ${a.name}`}
-        title={t("moveUp")}
-        disabled={index === 0}
-        onClick={() => reorder(index, -1)}
-      >
-        <ArrowUp className="size-4" />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label={`${t("moveDown")} ${a.name}`}
-        title={t("moveDown")}
-        disabled={index === data.accounts.length - 1}
-        onClick={() => reorder(index, 1)}
-      >
-        <ArrowDown className="size-4" />
-      </Button>
-      {a.dueDay && (
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={`Download .ics Calendar Reminder for ${a.name}`}
-          title="Download .ics Calendar Reminder"
-          onClick={() =>
-            downloadFile(
-              `${a.name.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-reminder.ics`,
-              icsReminder(a, today()),
-              "text/calendar",
-            )
-          }
-        >
-          <CalendarPlus className="size-4" />
-        </Button>
-      )}
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label={`Edit ${a.name}`}
-        onClick={() => {
-          setEditId(a.id);
-          setName(a.name);
-          setType(a.type);
-          setIcon(a.icon || defaultIconForType(a.type));
-          setIconTouched(true);
-          setOpening(formatMoneyInput(a.openingBalance));
-          setMode(a.defaultMode ?? "expense");
-          setInclude(a.includeInTotal !== false);
-          setLender(a.lender ?? "");
-          setDepositTo("");
-          setDueDay(a.dueDay ? String(a.dueDay) : "");
-          setSound(a.reminderSound ?? "chime");
-        }}
-      >
-        <Pencil className="size-4" />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label={`Delete ${a.name}`}
-        onClick={async () => {
-          if (data.transactions.some((tx) => tx.accountId === a.id || tx.toAccountId === a.id)) {
-            toast.error("This account has transactions. Delete or move them first.");
-            return;
-          }
-          if (
-            !(await ask({
-              title: `Delete account "${a.name}"?`,
-              description: "It will stay in the Trashbin for 15 days.",
-            }))
-          )
-            return;
-          update((d) => moveToTrash(d, "account", a.id));
-          toast("Account moved to Trashbin");
-        }}
-      >
-        <Trash2 className="size-4" />
-      </Button>
-    </>
-  );
+  useEffect(() => {
+    if (!ready || !edit) return;
+    const a = data.accounts.find((item) => item.id === edit);
+    if (!a) return;
+    setEditId(a.id);
+    setName(a.name);
+    setType(a.type);
+    setIcon(a.icon || defaultIconForType(a.type));
+    setIconTouched(true);
+    setOpening(formatMoneyInput(a.openingBalance));
+    setMode(a.defaultMode ?? "expense");
+    setInclude(a.includeInTotal !== false);
+    setLender(a.lender ?? "");
+    setDepositTo("");
+    setDueDay(a.dueDay ? String(a.dueDay) : "");
+    setSound(a.reminderSound ?? "chime");
+  }, [edit, ready]);
 
   const clear = () => {
     setEditId(null);
+    if (edit) void navigate({ search: {} });
     setName("");
     setType("checking");
     setIcon(defaultIconForType("checking"));
@@ -202,6 +132,7 @@ function Accounts() {
     const shouldDeposit = !editId && type === "payable" && depositTo && Math.abs(rawOpening) > 0;
     const borrowedAmt = Math.round(Math.abs(rawOpening) * 100) / 100;
     const acc: Account = {
+      ...data.accounts.find((a) => a.id === editId),
       id: accId,
       name: name.trim(),
       type,
@@ -242,6 +173,166 @@ function Accounts() {
     clear();
   };
 
+  const accountForm = (
+    <Panel title={editId ? t("editAccount") : t("newAccount")}>
+      <div className="space-y-3">
+        <div className="space-y-1.5">
+          <FieldLabel htmlFor="acc-name" required>
+            {t("accountName")}
+          </FieldLabel>
+          <Input
+            id="acc-name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="e.g. Joint Checking"
+          />
+        </div>
+        <div className="space-y-1.5">
+          <FieldLabel htmlFor="acc-type" required>
+            {t("accountType")}
+          </FieldLabel>
+          <NativeSelect
+            id="acc-type"
+            value={type}
+            onChange={(e) => {
+              const next = e.target.value as AccountType;
+              setType(next);
+              if (!iconTouched) setIcon(defaultIconForType(next));
+              if (next === "payable" && !depositTo && liquidAccounts[0]) {
+                setDepositTo(liquidAccounts[0].id);
+              }
+            }}
+          >
+            {ACCOUNT_TYPES.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {accountType(opt.value, opt.label)}
+              </option>
+            ))}
+          </NativeSelect>
+        </div>
+        <div className="space-y-1.5">
+          <Label>{t("accountIcon")}</Label>
+          <IconPicker
+            value={icon}
+            onChange={(k) => {
+              setIcon(k);
+              setIconTouched(true);
+            }}
+            defaultTab="financial"
+          />
+        </div>
+        {type === "payable" && (
+          <div className="space-y-1.5">
+            <Label htmlFor="acc-lender">{t("borrowedFrom")}</Label>
+            <Input
+              id="acc-lender"
+              value={lender}
+              onChange={(e) => setLender(e.target.value)}
+              placeholder="e.g. Mom, Alex"
+            />
+          </div>
+        )}
+        <div className="space-y-1.5">
+          <FieldLabel htmlFor="acc-open" required>
+            {type === "payable" ? t("amountBorrowed") : t("openingBalance")}
+          </FieldLabel>
+          <MoneyInput id="acc-open" value={opening} onValueChange={setOpening} />
+        </div>
+        {!editId && type === "payable" && liquidAccounts.length > 0 && (
+          <div className="space-y-1.5">
+            <Label htmlFor="acc-deposit">{t("depositIntoAccount")}</Label>
+            <NativeSelect
+              id="acc-deposit"
+              value={depositTo}
+              onChange={(e) => setDepositTo(e.target.value)}
+            >
+              <option value="">Opening balance only (no cash deposit)</option>
+              {liquidAccounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </NativeSelect>
+          </div>
+        )}
+        <div className="space-y-1.5">
+          <Label htmlFor="acc-mode">Default mode</Label>
+          <NativeSelect
+            id="acc-mode"
+            value={defaultMode}
+            onChange={(e) => setMode(e.target.value as "income" | "expense")}
+          >
+            <option value="expense">Expense</option>
+            <option value="income">Income</option>
+          </NativeSelect>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="acc-due">Payment due day (optional)</Label>
+          <Input
+            id="acc-due"
+            className="num"
+            type="number"
+            min="1"
+            max="31"
+            value={dueDay}
+            onChange={(e) => setDueDay(e.target.value)}
+            placeholder="Day of month, e.g. 15"
+          />
+          {!dueOk && <p className="text-xs text-loss">Enter a day from 1 to 31.</p>}
+        </div>
+        {dueDay && dueOk && (
+          <div className="space-y-1.5">
+            <Label htmlFor="acc-sound">Reminder sound</Label>
+            <div className="flex gap-2">
+              <NativeSelect
+                id="acc-sound"
+                value={sound}
+                onChange={(e) => setSound(e.target.value as ReminderSound)}
+              >
+                {SOUNDS.map((x) => (
+                  <option key={x.value} value={x.value}>
+                    {x.label}
+                  </option>
+                ))}
+              </NativeSelect>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label="Preview sound"
+                disabled={sound === "none"}
+                onClick={() => playSound(sound)}
+              >
+                <Volume2 className="size-4" />
+              </Button>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Plays on the Dashboard when a payment is 3 days away. After saving, use the calendar
+              button on the account to add a repeating reminder to your Calendar.
+            </p>
+          </div>
+        )}
+        <div className="flex items-center justify-between">
+          <Label htmlFor="acc-include">{t("includeInTotal")}</Label>
+          <Switch id="acc-include" checked={includeInTotal} onCheckedChange={setInclude} />
+        </div>
+        <div className="flex gap-2">
+          <Button
+            onClick={save}
+            disabled={!name.trim() || !Number.isFinite(Number(opening)) || !dueOk}
+          >
+            {editId ? t("save") : t("addAccount")}
+          </Button>
+          {editId && (
+            <Button variant="outline" onClick={clear}>
+              {t("cancel")}
+            </Button>
+          )}
+        </div>
+      </div>
+    </Panel>
+  );
+
   return (
     <>
       <PageTitle
@@ -267,246 +358,75 @@ function Accounts() {
               Grid
             </span>
           </div>
-          {data.accounts.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No accounts yet.</p>
-          ) : view === "grid" ? (
-            <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {data.accounts.map((a, index) => (
-                <li key={a.id} className="rounded-lg border border-border bg-paper p-3">
-                  <div className="mb-2 flex items-start justify-between gap-2">
-                    <Link
-                      to="/accounts/$accountId"
-                      params={{ accountId: a.id }}
-                      className="flex min-w-0 items-center gap-2"
-                    >
-                      <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
-                        <AccountIcon icon={a.icon} type={a.type} className="size-4" />
-                      </span>
-                      <div className="min-w-0">
-                        <div className="truncate font-medium">
-                          <InlineRename
-                            value={a.name}
-                            stopPropagation
-                            onRename={(next) => renameAccount(a.id, next)}
-                          />
-                        </div>
-                        <p className="truncate text-xs text-muted-foreground">
-                          {accountType(a.type, accountTypeLabel(a.type))}
-                        </p>
-                      </div>
-                    </Link>
-                  </div>
-                  <Link to="/accounts/$accountId" params={{ accountId: a.id }} className="block">
-                    <Amount value={accountBalance(data, a.id)} className="text-lg" />
-                    {a.includeInTotal === false && (
-                      <p className="text-xs text-muted-foreground">{t("excluded")}</p>
-                    )}
-                  </Link>
-                  <div className="mt-2 flex flex-wrap justify-end gap-0.5 border-t border-border pt-1.5">
-                    {actions(a, index)}
-                  </div>
-                </li>
-              ))}
-            </ul>
+          <div className="mb-3 flex justify-end">
+            <Button variant="outline" size="sm" onClick={() => setReordering((value) => !value)}>
+              {reordering ? "Done" : "Reorder"}
+            </Button>
+          </div>
+          {reordering ? (
+            <ReorderItems
+              items={data.accounts}
+              className={view === "grid" ? "grid grid-cols-2 gap-3 xl:grid-cols-3" : "space-y-2"}
+              onChange={(accounts) => update((d) => ({ ...d, accounts }))}
+            >
+              {(a) => (
+                <div className="min-w-0">
+                  <AccountIcon icon={a.icon} type={a.type} className="mb-2 size-5" />
+                  <p className="break-words font-medium">{a.name}</p>
+                  <Amount value={accountBalance(data, a.id)} className="block text-sm" />
+                </div>
+              )}
+            </ReorderItems>
           ) : (
-            <ul className="divide-y divide-border">
-              {data.accounts.map((a, index) => (
-                <li
-                  key={a.id}
-                  className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 py-3"
-                >
+            <ul
+              className={
+                view === "grid" ? "grid grid-cols-2 gap-3 xl:grid-cols-3" : "divide-y divide-border"
+              }
+            >
+              {data.accounts.map((a) => (
+                <li key={a.id} className="min-w-0">
                   <Link
                     to="/accounts/$accountId"
                     params={{ accountId: a.id }}
-                    className="flex size-9 items-center justify-center rounded-full bg-secondary text-primary"
-                    aria-label={`Open ${a.name}`}
+                    className={
+                      view === "grid"
+                        ? "flex h-full min-h-32 flex-col items-start gap-2 rounded-md border border-border bg-paper p-3 hover:bg-muted"
+                        : "flex items-center gap-3 py-3 hover:bg-muted"
+                    }
                   >
-                    <AccountIcon icon={a.icon} type={a.type} className="size-4" />
+                    <AccountIcon
+                      icon={a.icon}
+                      type={a.type}
+                      className="size-6 shrink-0 text-primary"
+                    />
+                    <span className="min-w-0 break-words font-medium">{a.name}</span>
+                    <Amount
+                      value={accountBalance(data, a.id)}
+                      className={
+                        view === "grid" ? "mt-auto block text-sm" : "ml-auto shrink-0 text-sm"
+                      }
+                    />
                   </Link>
-                  <div className="min-w-0">
-                    <div className="font-medium">
-                      <InlineRename value={a.name} onRename={(next) => renameAccount(a.id, next)} />
-                    </div>
-                    <Link
-                      to="/accounts/$accountId"
-                      params={{ accountId: a.id }}
-                      className="block text-xs text-muted-foreground hover:underline"
-                    >
-                      {accountType(a.type, accountTypeLabel(a.type))} · opened at{" "}
-                      <span className="num">{a.openingBalance.toFixed(2)}</span>
-                    </Link>
-                    {a.includeInTotal === false && (
-                      <p className="text-xs text-muted-foreground">{t("excluded")}</p>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap items-center justify-end gap-0.5">
-                    <Link to="/accounts/$accountId" params={{ accountId: a.id }} className="mr-2">
-                      <Amount value={accountBalance(data, a.id)} className="text-lg" />
-                    </Link>
-                    {actions(a, index)}
-                  </div>
                 </li>
               ))}
+              {data.accounts.length === 0 && (
+                <li className="text-sm text-muted-foreground">No accounts yet.</li>
+              )}
             </ul>
           )}
         </Panel>
-        <Panel title={editId ? t("editAccount") : t("newAccount")}>
-          <div className="space-y-3">
-            <div className="space-y-1.5">
-              <FieldLabel htmlFor="acc-name" required>
-                {t("accountName")}
-              </FieldLabel>
-              <Input
-                id="acc-name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="e.g. Joint Checking"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <FieldLabel htmlFor="acc-type" required>
-                {t("accountType")}
-              </FieldLabel>
-              <NativeSelect
-                id="acc-type"
-                value={type}
-                onChange={(e) => {
-                  const next = e.target.value as AccountType;
-                  setType(next);
-                  if (!iconTouched) setIcon(defaultIconForType(next));
-                  if (next === "payable" && !depositTo && liquidAccounts[0]) {
-                    setDepositTo(liquidAccounts[0].id);
-                  }
-                }}
-              >
-                {ACCOUNT_TYPES.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {accountType(opt.value, opt.label)}
-                  </option>
-                ))}
-              </NativeSelect>
-            </div>
-            <div className="space-y-1.5">
-              <Label>{t("accountIcon")}</Label>
-              <IconPicker
-                value={icon}
-                onChange={(k) => {
-                  setIcon(k);
-                  setIconTouched(true);
-                }}
-                defaultTab="financial"
-              />
-            </div>
-            {type === "payable" && (
-              <div className="space-y-1.5">
-                <Label htmlFor="acc-lender">{t("borrowedFrom")}</Label>
-                <Input
-                  id="acc-lender"
-                  value={lender}
-                  onChange={(e) => setLender(e.target.value)}
-                  placeholder="e.g. Mom, Alex"
-                />
-              </div>
-            )}
-            <div className="space-y-1.5">
-              <FieldLabel htmlFor="acc-open" required>
-                {type === "payable" ? t("amountBorrowed") : t("openingBalance")}
-              </FieldLabel>
-              <MoneyInput id="acc-open" value={opening} onValueChange={setOpening} />
-            </div>
-            {!editId && type === "payable" && liquidAccounts.length > 0 && (
-              <div className="space-y-1.5">
-                <Label htmlFor="acc-deposit">{t("depositIntoAccount")}</Label>
-                <NativeSelect
-                  id="acc-deposit"
-                  value={depositTo}
-                  onChange={(e) => setDepositTo(e.target.value)}
-                >
-                  <option value="">Opening balance only (no cash deposit)</option>
-                  {liquidAccounts.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </div>
-            )}
-            <div className="space-y-1.5">
-              <Label htmlFor="acc-mode">Default mode</Label>
-              <NativeSelect
-                id="acc-mode"
-                value={defaultMode}
-                onChange={(e) => setMode(e.target.value as "income" | "expense")}
-              >
-                <option value="expense">Expense</option>
-                <option value="income">Income</option>
-              </NativeSelect>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="acc-due">Payment due day (optional)</Label>
-              <Input
-                id="acc-due"
-                className="num"
-                type="number"
-                min="1"
-                max="31"
-                value={dueDay}
-                onChange={(e) => setDueDay(e.target.value)}
-                placeholder="Day of month, e.g. 15"
-              />
-              {!dueOk && <p className="text-xs text-loss">Enter a day from 1 to 31.</p>}
-            </div>
-            {dueDay && dueOk && (
-              <div className="space-y-1.5">
-                <Label htmlFor="acc-sound">Reminder sound</Label>
-                <div className="flex gap-2">
-                  <NativeSelect
-                    id="acc-sound"
-                    value={sound}
-                    onChange={(e) => setSound(e.target.value as ReminderSound)}
-                  >
-                    {SOUNDS.map((x) => (
-                      <option key={x.value} value={x.value}>
-                        {x.label}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="icon"
-                    aria-label="Preview sound"
-                    disabled={sound === "none"}
-                    onClick={() => playSound(sound)}
-                  >
-                    <Volume2 className="size-4" />
-                  </Button>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  Plays on the Dashboard when a payment is 3 days away. After saving, use the
-                  calendar button on the account to add a repeating reminder to your Calendar.
-                </p>
-              </div>
-            )}
-            <div className="flex items-center justify-between">
-              <Label htmlFor="acc-include">{t("includeInTotal")}</Label>
-              <Switch id="acc-include" checked={includeInTotal} onCheckedChange={setInclude} />
-            </div>
-            <div className="flex gap-2">
-              <Button
-                onClick={save}
-                disabled={!name.trim() || !Number.isFinite(Number(opening)) || !dueOk}
-              >
-                {editId ? t("save") : t("addAccount")}
-              </Button>
-              {editId && (
-                <Button variant="outline" onClick={clear}>
-                  {t("cancel")}
-                </Button>
-              )}
-            </div>
-          </div>
-        </Panel>
+        {editId ? (
+          <Dialog open onOpenChange={(open) => !open && clear()}>
+            <DialogContent className="max-h-[90vh] overflow-y-auto">
+              <DialogHeader>
+                <DialogTitle>{t("editAccount")}</DialogTitle>
+              </DialogHeader>
+              {accountForm}
+            </DialogContent>
+          </Dialog>
+        ) : (
+          accountForm
+        )}
       </div>
       <Panel title={t("moneyLentTitle")} className="mt-6">
         {loans.length === 0 ? (

@@ -4,6 +4,7 @@ import { Download, FileSpreadsheet, FileUp, Lock, Trash2, Upload, X } from "luci
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { PageTitle, Panel } from "@/components/finance/AppShell";
 import { useConfirm } from "@/components/finance/ConfirmDialog";
@@ -174,6 +175,23 @@ function Settings() {
     <>
       <PageTitle title={t("settingsTitle")} sub={t("settingsSub")} />
 
+      <Panel title="Default account & category view" className="mb-6">
+        <div className="flex items-center gap-3">
+          <Label htmlFor="default-grid">List</Label>
+          <Switch
+            id="default-grid"
+            aria-label="Default grid view"
+            checked={(data.settings.defaultView ?? "grid") === "grid"}
+            onCheckedChange={(grid) =>
+              update((d) => ({
+                ...d,
+                settings: { ...d.settings, defaultView: grid ? "grid" : "list" },
+              }))
+            }
+          />
+          <span className="text-sm">Grid</span>
+        </div>
+      </Panel>
       <Panel title={t("languageTitle")} className="mb-6">
         <p className="mb-3 text-sm text-muted-foreground">{t("languageDesc")}</p>
         <div className="grid gap-2 sm:grid-cols-3">
