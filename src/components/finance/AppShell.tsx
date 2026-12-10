@@ -64,6 +64,8 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Input
                 aria-label={t("searchPlaceholder")}
                 placeholder={t("searchPlaceholder")}
+                autoComplete="off"
+                suppressHydrationWarning
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => {
