@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   accountBalance,
+  buildBackupPayload,
   canReturn,
   debtRemaining,
   deleteForever,
@@ -10,6 +11,7 @@ import {
   importCsv,
   importGenericJson,
   incomeTotal,
+  isAutoBackupDue,
   isPin,
   lentEntries,
   lentRemaining,
@@ -18,6 +20,7 @@ import {
   moveItem,
   moveToTrash,
   netWorth,
+  nextDueDate,
   payableOwed,
   purgeTrash,
   reportSummary,
@@ -801,5 +804,86 @@ describe("custom date range reports and universal Trashbin", () => {
     expect(cleared.recurring).toHaveLength(0);
     expect(cleared.settings.pinHash).toBe("abc123");
     expect(cleared.trash.length).toBeGreaterThanOrEqual(8);
+  });
+});
+
+describe("credit card dates, opening balance recalculation, and auto-backup", () => {
+  it("computes upcoming statement and due dates for credit cards and preserves them in normalizeData", () => {
+    expect(nextDueDate(5, "2026-12-10")).toBe("2027-01-05");
+    expect(nextDueDate(25, "2026-12-10")).toBe("2026-12-25");
+    expect(nextDueDate(31, "2026-02-10")).toBe("2026-02-28");
+
+    const normalized = _norm({
+      accounts: [
+        {
+          id: "cc1",
+          name: "Visa",
+          type: "credit",
+          openingBalance: -150,
+          statementDay: 5,
+          dueDay: 25,
+        },
+      ],
+    });
+    expect(normalized.accounts[0]?.statementDay).toBe(5);
+    expect(normalized.accounts[0]?.dueDay).toBe(25);
+  });
+
+  it("recalculates current and running balances when openingBalance is adjusted", () => {
+    const d = data();
+    expect(accountBalance(d, "chk")).toBe(1200);
+    expect(runningBalances(d, "chk").get("1")).toBe(1500);
+    expect(runningBalances(d, "chk").get("2")).toBe(1200);
+
+    const adjusted: FinanceData = {
+      ...d,
+      accounts: d.accounts.map((a) => (a.id === "chk" ? { ...a, openingBalance: 1500 } : a)),
+    };
+    expect(accountBalance(adjusted, "chk")).toBe(1700);
+    expect(runningBalances(adjusted, "chk").get("1")).toBe(2000);
+    expect(runningBalances(adjusted, "chk").get("2")).toBe(1700);
+  });
+
+  it("evaluates auto-backup schedule rules and builds valid backup payloads", () => {
+    const now = new Date("2026-12-10T12:00:00.000Z");
+    expect(isAutoBackupDue(undefined, now)).toBe(false);
+    expect(isAutoBackupDue({ enabled: false, frequency: "daily" }, now)).toBe(false);
+    expect(isAutoBackupDue({ enabled: true, frequency: "daily" }, now)).toBe(true);
+    expect(isAutoBackupDue({ enabled: true, frequency: "on_change" }, now)).toBe(true);
+
+    expect(
+      isAutoBackupDue(
+        { enabled: true, frequency: "daily", lastBackupAt: "2026-12-10T01:00:00.000Z" },
+        now,
+      ),
+    ).toBe(false);
+    expect(
+      isAutoBackupDue(
+        { enabled: true, frequency: "daily", lastBackupAt: "2026-12-09T11:59:59.000Z" },
+        now,
+      ),
+    ).toBe(true);
+
+    expect(
+      isAutoBackupDue(
+        { enabled: true, frequency: "weekly", lastBackupAt: "2026-12-05T12:00:00.000Z" },
+        now,
+      ),
+    ).toBe(false);
+    expect(
+      isAutoBackupDue(
+        { enabled: true, frequency: "weekly", lastBackupAt: "2026-12-03T11:59:59.000Z" },
+        now,
+      ),
+    ).toBe(true);
+
+    const d = data();
+    d.settings.autoBackup = { enabled: true, frequency: "weekly", folderName: "Backups" };
+    const normalized = _norm(JSON.parse(buildBackupPayload(d, now)));
+    expect(normalized.settings.autoBackup).toEqual({
+      enabled: true,
+      frequency: "weekly",
+      folderName: "Backups",
+    });
   });
 });

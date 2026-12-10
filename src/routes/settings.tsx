@@ -1,6 +1,15 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useRef, useState } from "react";
-import { Download, FileSpreadsheet, FileUp, Lock, Trash2, Upload, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import {
+  Download,
+  FileSpreadsheet,
+  FileUp,
+  FolderOpen,
+  Lock,
+  Trash2,
+  Upload,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,8 +20,10 @@ import { useConfirm } from "@/components/finance/ConfirmDialog";
 import { InlineRename } from "@/components/finance/InlineRename";
 import { NativeSelect } from "@/components/finance/NativeSelect";
 import { FieldLabel } from "@/components/finance/RequiredLabel";
+import { clearBackupFolderHandle, pickBackupFolder, supportsFolderPicker } from "@/lib/auto-backup";
 import { exportExcel } from "@/lib/excel";
 import {
+  buildBackupPayload,
   hashPin,
   importCsv,
   importGenericJson,
@@ -23,6 +34,7 @@ import {
   money,
   moveToTrash,
   normalizeData,
+  type AutoBackupFrequency,
   type Language,
 } from "@/lib/finance";
 import { useFinance } from "@/lib/finance-store";
@@ -64,6 +76,63 @@ function Settings() {
   const [newPin, setNewPin] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
   const importRef = useRef<HTMLInputElement>(null);
+  const [canPickFolder, setCanPickFolder] = useState(false);
+
+  useEffect(() => {
+    setCanPickFolder(supportsFolderPicker());
+  }, []);
+
+  const autoBackup = data.settings.autoBackup ?? {
+    enabled: false,
+    frequency: "daily" as AutoBackupFrequency,
+  };
+
+  const updateAutoBackup = (patch: Partial<typeof autoBackup>) =>
+    update((d) => ({
+      ...d,
+      settings: {
+        ...d.settings,
+        autoBackup: {
+          enabled: d.settings.autoBackup?.enabled ?? false,
+          frequency: d.settings.autoBackup?.frequency ?? "daily",
+          ...(d.settings.autoBackup?.lastBackupAt
+            ? { lastBackupAt: d.settings.autoBackup.lastBackupAt }
+            : {}),
+          ...(d.settings.autoBackup?.folderName
+            ? { folderName: d.settings.autoBackup.folderName }
+            : {}),
+          ...patch,
+        },
+      },
+    }));
+
+  const chooseFolder = async () => {
+    try {
+      const res = await pickBackupFolder();
+      if (res) {
+        updateAutoBackup({ folderName: res.name });
+        toast.success(`Auto-backup folder set to "${res.name}"`);
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
+      toast.error(
+        "Folder selection isn't allowed in this browser or frame. Backups will download automatically instead.",
+      );
+    }
+  };
+
+  const clearFolder = async () => {
+    await clearBackupFolderHandle();
+    update((d) => {
+      const current = d.settings.autoBackup ?? { enabled: false, frequency: "daily" as const };
+      const { folderName: _removed, ...rest } = current;
+      return {
+        ...d,
+        settings: { ...d.settings, autoBackup: rest },
+      };
+    });
+    toast("Switched auto-backup destination to browser downloads");
+  };
 
   const addPurpose = () => {
     const p = purpose.trim();
@@ -78,11 +147,7 @@ function Settings() {
 
   const backup = () => {
     const stamp = new Date().toISOString().slice(0, 10);
-    const body = JSON.stringify(
-      { app: "ledgerly", exportedAt: new Date().toISOString(), ...data },
-      null,
-      2,
-    );
+    const body = buildBackupPayload(data);
     const url = URL.createObjectURL(new Blob([body], { type: "application/json" }));
     const a = document.createElement("a");
     a.href = url;
@@ -421,6 +486,68 @@ function Settings() {
             data-testid="restore-input"
             onChange={(e) => void onRestoreFile(e.target.files?.[0])}
           />
+        </div>
+
+        <div className="mt-6 border-t border-border pt-5">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h3 className="text-base font-semibold">Auto-Backup</h3>
+              <p className="text-xs text-muted-foreground">
+                Automatically save a full JSON backup on a schedule or whenever your books change.
+              </p>
+            </div>
+            <Switch
+              id="auto-backup-toggle"
+              aria-label="Enable Auto-Backup"
+              checked={autoBackup.enabled}
+              onCheckedChange={(enabled) => updateAutoBackup({ enabled })}
+            />
+          </div>
+          {autoBackup.enabled && (
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="auto-backup-freq">Frequency</Label>
+                <NativeSelect
+                  id="auto-backup-freq"
+                  value={autoBackup.frequency}
+                  onChange={(e) =>
+                    updateAutoBackup({ frequency: e.target.value as AutoBackupFrequency })
+                  }
+                >
+                  <option value="daily">Daily</option>
+                  <option value="weekly">Weekly</option>
+                  <option value="on_change">On Change</option>
+                </NativeSelect>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Save destination</Label>
+                <div className="flex flex-wrap items-center gap-2">
+                  {canPickFolder ? (
+                    <>
+                      <Button type="button" variant="outline" size="sm" onClick={chooseFolder}>
+                        <FolderOpen className="size-4" />{" "}
+                        {autoBackup.folderName
+                          ? `Folder: ${autoBackup.folderName}`
+                          : "Choose folder"}
+                      </Button>
+                      {autoBackup.folderName && (
+                        <Button type="button" variant="ghost" size="sm" onClick={clearFolder}>
+                          Use Downloads
+                        </Button>
+                      )}
+                    </>
+                  ) : (
+                    <span className="text-sm text-muted-foreground">Browser Downloads (.json)</span>
+                  )}
+                </div>
+              </div>
+              <p className="text-xs text-muted-foreground sm:col-span-2">
+                {autoBackup.lastBackupAt
+                  ? `Last auto-backup: ${new Date(autoBackup.lastBackupAt).toLocaleString()}`
+                  : "No auto-backup recorded yet."}
+              </p>
+            </div>
+          )}
         </div>
 
         <div className="mt-6 border-t border-border pt-5">

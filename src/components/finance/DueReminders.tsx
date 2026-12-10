@@ -26,7 +26,10 @@ export function DueReminders() {
   }, [urgent, now]);
   if (!due.length) return null;
   return (
-    <section className="mb-6 rounded-lg border border-border bg-card p-4" aria-label="Payment reminders">
+    <section
+      className="mb-6 rounded-lg border border-border bg-card p-4"
+      aria-label="Payment reminders"
+    >
       <h2 className="mb-2 flex items-center gap-2 font-semibold">
         <BellRing className="size-4 text-loss" /> Payments due soon
       </h2>
@@ -35,7 +38,8 @@ export function DueReminders() {
           <li key={a.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
             <span className="truncate">{a.name}</span>
             <span className={days <= 3 ? "font-medium text-loss" : "text-muted-foreground"}>
-              {days === 0 ? "Due today" : days === 1 ? "Due tomorrow" : `Due in ${days} days`} · <span className="num">{date}</span>
+              {days === 0 ? "Due today" : days === 1 ? "Due tomorrow" : `Due in ${days} days`} ·{" "}
+              <span className="num">{date}</span>
             </span>
           </li>
         ))}

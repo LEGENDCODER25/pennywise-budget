@@ -78,6 +78,7 @@ function Accounts() {
   const [collect, setCollect] = useState<CollectTarget | null>(null);
   const [lender, setLender] = useState("");
   const [depositTo, setDepositTo] = useState("");
+  const [statementDay, setStatementDay] = useState("");
   const [dueDay, setDueDay] = useState("");
   const [sound, setSound] = useState<ReminderSound>("chime");
   const [payback, setPayback] = useState<Account | null>(null);
@@ -104,6 +105,7 @@ function Accounts() {
     setInclude(a.includeInTotal !== false);
     setLender(a.lender ?? "");
     setDepositTo("");
+    setStatementDay(a.statementDay ? String(a.statementDay) : "");
     setDueDay(a.dueDay ? String(a.dueDay) : "");
     setSound(a.reminderSound ?? "chime");
   }, [edit, ready]);
@@ -120,19 +122,33 @@ function Accounts() {
     setInclude(true);
     setLender("");
     setDepositTo("");
+    setStatementDay("");
     setDueDay("");
     setSound("chime");
   };
   const dueNum = Number(dueDay);
   const dueOk = dueDay === "" || (Number.isInteger(dueNum) && dueNum >= 1 && dueNum <= 31);
+  const statementNum = Number(statementDay);
+  const statementOk =
+    type !== "credit" ||
+    statementDay === "" ||
+    (Number.isInteger(statementNum) && statementNum >= 1 && statementNum <= 31);
   const save = () => {
     const rawOpening = Number(opening);
-    if (!name.trim() || !Number.isFinite(rawOpening) || !dueOk) return;
+    if (!name.trim() || !Number.isFinite(rawOpening) || !dueOk || !statementOk) return;
     const accId = editId ?? uid();
     const shouldDeposit = !editId && type === "payable" && depositTo && Math.abs(rawOpening) > 0;
     const borrowedAmt = Math.round(Math.abs(rawOpening) * 100) / 100;
+    const existing = data.accounts.find((a) => a.id === editId);
+    const {
+      dueDay: _prevDue,
+      statementDay: _prevStatement,
+      reminderSound: _prevSound,
+      lender: _prevLender,
+      ...baseExisting
+    } = existing ?? ({} as Partial<Account>);
     const acc: Account = {
-      ...data.accounts.find((a) => a.id === editId),
+      ...baseExisting,
       id: accId,
       name: name.trim(),
       type,
@@ -146,6 +162,7 @@ function Accounts() {
       defaultMode,
       includeInTotal,
       ...(type === "payable" && lender.trim() ? { lender: lender.trim() } : {}),
+      ...(type === "credit" && statementDay ? { statementDay: statementNum } : {}),
       ...(dueDay ? { dueDay: dueNum, reminderSound: sound } : {}),
     };
     update((d) => ({
@@ -266,8 +283,26 @@ function Accounts() {
             <option value="income">Income</option>
           </NativeSelect>
         </div>
+        {type === "credit" && (
+          <div className="space-y-1.5">
+            <Label htmlFor="acc-statement">Statement Date (optional)</Label>
+            <Input
+              id="acc-statement"
+              className="num"
+              type="number"
+              min="1"
+              max="31"
+              value={statementDay}
+              onChange={(e) => setStatementDay(e.target.value)}
+              placeholder="Day of month (1–31), e.g. 5"
+            />
+            {!statementOk && <p className="text-xs text-loss">Enter a day from 1 to 31.</p>}
+          </div>
+        )}
         <div className="space-y-1.5">
-          <Label htmlFor="acc-due">Payment due day (optional)</Label>
+          <Label htmlFor="acc-due">
+            {type === "credit" ? "Due Date (optional)" : "Payment due day (optional)"}
+          </Label>
           <Input
             id="acc-due"
             className="num"
@@ -276,7 +311,9 @@ function Accounts() {
             max="31"
             value={dueDay}
             onChange={(e) => setDueDay(e.target.value)}
-            placeholder="Day of month, e.g. 15"
+            placeholder={
+              type === "credit" ? "Day of month (1–31), e.g. 25" : "Day of month, e.g. 15"
+            }
           />
           {!dueOk && <p className="text-xs text-loss">Enter a day from 1 to 31.</p>}
         </div>
@@ -319,7 +356,7 @@ function Accounts() {
         <div className="flex gap-2">
           <Button
             onClick={save}
-            disabled={!name.trim() || !Number.isFinite(Number(opening)) || !dueOk}
+            disabled={!name.trim() || !Number.isFinite(Number(opening)) || !dueOk || !statementOk}
           >
             {editId ? t("save") : t("addAccount")}
           </Button>

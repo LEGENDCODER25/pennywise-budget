@@ -1,14 +1,26 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { ArrowLeft, ArrowLeftRight, Plus, Pencil, Trash2, CalendarPlus } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowLeftRight,
+  Plus,
+  Pencil,
+  Trash2,
+  CalendarPlus,
+  ShieldCheck,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Amount, PageTitle, Panel } from "@/components/finance/AppShell";
 import { useConfirm } from "@/components/finance/ConfirmDialog";
 import { CollectionDialog, type CollectTarget } from "@/components/finance/CollectionDialog";
 import { InlineRename } from "@/components/finance/InlineRename";
+import { MoneyInput, formatMoneyInput } from "@/components/finance/MoneyInput";
 import { QuickReturnDialog, type QuickReturn } from "@/components/finance/QuickReturnDialog";
+import { FieldLabel } from "@/components/finance/RequiredLabel";
 import { TransactionDetailDialog } from "@/components/finance/TransactionDetailDialog";
 import { TransactionDialog } from "@/components/finance/TransactionForm";
 import { AccountIcon } from "@/lib/account-icons";
@@ -18,9 +30,14 @@ import {
   accountEffect,
   accountTypeLabel,
   categoryLabel,
+  cents,
+  daysBetween,
+  hashPin,
+  isPin,
   KIND_LABEL,
   money,
   moveToTrash,
+  nextDueDate,
   runningBalances,
   type Transaction,
   type TxKind,
@@ -43,6 +60,12 @@ export const Route = createFileRoute("/accounts_/$accountId")({
   component: AccountLedger,
 });
 
+function formatUpcomingRelative(days: number) {
+  if (days === 0) return "Today";
+  if (days === 1) return "Tomorrow";
+  return `in ${days} days`;
+}
+
 function AccountLedger() {
   const { accountId } = Route.useParams();
   const { data, update } = useFinance();
@@ -54,6 +77,13 @@ function AccountLedger() {
   const [detailTx, setDetailTx] = useState<Transaction | null>(null);
   const [quick, setQuick] = useState<QuickReturn | null>(null);
   const [collect, setCollect] = useState<CollectTarget | null>(null);
+
+  const [openingOpen, setOpeningOpen] = useState(false);
+  const [openingUnlocked, setOpeningUnlocked] = useState(false);
+  const [pin, setPin] = useState("");
+  const [confirmPin, setConfirmPin] = useState("");
+  const [pinErr, setPinErr] = useState("");
+  const [openingDraft, setOpeningDraft] = useState("0.00");
 
   const acc = data.accounts.find((a) => a.id === accountId);
   const back = (
@@ -76,6 +106,82 @@ function AccountLedger() {
     .map(({ tx }) => tx);
   const balances = runningBalances(data, acc.id);
   const name = (id?: string) => data.accounts.find((a) => a.id === id)?.name ?? "Deleted account";
+  const now = today();
+  const upcomingStatement = acc.statementDay ? nextDueDate(acc.statementDay, now) : null;
+  const upcomingDue = acc.dueDay ? nextDueDate(acc.dueDay, now) : null;
+
+  const hasPin = !!data.settings.pinHash;
+
+  const openOpeningModal = () => {
+    setOpeningUnlocked(false);
+    setPin("");
+    setConfirmPin("");
+    setPinErr("");
+    setOpeningDraft(formatMoneyInput(acc.openingBalance));
+    setOpeningOpen(true);
+  };
+
+  const closeOpeningModal = () => {
+    setOpeningOpen(false);
+    setOpeningUnlocked(false);
+    setPin("");
+    setConfirmPin("");
+    setPinErr("");
+  };
+
+  const setupOpeningPin = async () => {
+    if (!isPin(pin)) {
+      setPinErr("Enter a 4-digit PIN (0000–9999).");
+      return;
+    }
+    if (pin !== confirmPin) {
+      setPinErr("PINs do not match.");
+      return;
+    }
+    const hashed = await hashPin(pin);
+    update((d) => ({ ...d, settings: { ...d.settings, pinHash: hashed } }));
+    setPinErr("");
+    setPin("");
+    setConfirmPin("");
+    setOpeningUnlocked(true);
+    toast.success("PIN set");
+  };
+
+  const verifyOpeningPin = async () => {
+    if (!isPin(pin)) {
+      setPinErr("Enter your 4-digit PIN.");
+      return;
+    }
+    const hashed = await hashPin(pin);
+    if (hashed !== data.settings.pinHash) {
+      setPinErr("Incorrect PIN.");
+      return;
+    }
+    setPinErr("");
+    setPin("");
+    setOpeningUnlocked(true);
+  };
+
+  const currentTotalBalance = accountBalance(data, acc.id);
+  const txFlowCents = cents(currentTotalBalance) - cents(acc.openingBalance);
+  const parsedDraft = Number(openingDraft);
+  const previewCurrentBalance = Number.isFinite(parsedDraft)
+    ? (cents(parsedDraft) + txFlowCents) / 100
+    : currentTotalBalance;
+
+  const saveOpeningBalance = () => {
+    const rawOpening = Number(openingDraft);
+    if (!Number.isFinite(rawOpening)) return;
+    const nextOpening = Math.round(rawOpening * 100) / 100;
+    update((d) => ({
+      ...d,
+      accounts: d.accounts.map((x) =>
+        x.id === acc.id ? { ...x, openingBalance: nextOpening } : x,
+      ),
+    }));
+    toast.success("Opening balance updated");
+    closeOpeningModal();
+  };
 
   return (
     <>
@@ -171,16 +277,58 @@ function AccountLedger() {
               <p className="text-xs uppercase tracking-widest text-muted-foreground">
                 {t("originalOpeningBalance")}
               </p>
-              <Amount value={acc.openingBalance} className="text-lg font-medium" />
+              <div className="flex items-center gap-1.5">
+                <Amount value={acc.openingBalance} className="text-lg font-medium" />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="size-6 text-muted-foreground hover:text-foreground"
+                  aria-label="Edit opening balance"
+                  onClick={openOpeningModal}
+                >
+                  <Pencil className="size-3.5" />
+                </Button>
+              </div>
             </div>
           </div>
           <div className="text-right">
             <p className="text-xs uppercase tracking-widest text-muted-foreground">
               {t("currentBalance")}
             </p>
-            <Amount value={accountBalance(data, acc.id)} className="text-2xl font-semibold" />
+            <Amount value={currentTotalBalance} className="text-2xl font-semibold" />
           </div>
         </div>
+        {acc.type === "credit" && (upcomingStatement || upcomingDue) && (
+          <div className="mt-4 flex flex-wrap gap-x-8 gap-y-2 border-t border-border pt-3 text-sm">
+            {upcomingStatement && (
+              <div>
+                <p className="text-xs uppercase tracking-widest text-muted-foreground">
+                  Upcoming statement date
+                </p>
+                <p className="mt-0.5">
+                  <span className="num font-medium">{upcomingStatement}</span>{" "}
+                  <span className="text-xs text-muted-foreground">
+                    ({formatUpcomingRelative(daysBetween(now, upcomingStatement))})
+                  </span>
+                </p>
+              </div>
+            )}
+            {upcomingDue && (
+              <div>
+                <p className="text-xs uppercase tracking-widest text-muted-foreground">
+                  Upcoming due date
+                </p>
+                <p className="mt-0.5">
+                  <span className="num font-medium">{upcomingDue}</span>{" "}
+                  <span className="text-xs text-muted-foreground">
+                    ({formatUpcomingRelative(daysBetween(now, upcomingDue))})
+                  </span>
+                </p>
+              </div>
+            )}
+          </div>
+        )}
       </Panel>
 
       <Panel>
@@ -236,6 +384,148 @@ function AccountLedger() {
           </ul>
         )}
       </Panel>
+
+      <Dialog open={openingOpen} onOpenChange={(open) => !open && closeOpeningModal()}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {openingUnlocked
+                ? "Edit opening balance"
+                : hasPin
+                  ? "Enter PIN to edit opening balance"
+                  : "Set a 4-digit PIN"}
+            </DialogTitle>
+          </DialogHeader>
+          {!openingUnlocked ? (
+            !hasPin ? (
+              <form
+                className="space-y-3"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void setupOpeningPin();
+                }}
+              >
+                <div className="flex items-start gap-2 text-sm text-muted-foreground">
+                  <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" />
+                  <span>Set a 4-digit PIN to protect opening balance edits and your Trashbin.</span>
+                </div>
+                <div className="space-y-1.5">
+                  <FieldLabel htmlFor="open-new-pin" required>
+                    4-digit PIN
+                  </FieldLabel>
+                  <Input
+                    id="open-new-pin"
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={4}
+                    pattern="\d{4}"
+                    className="num"
+                    value={pin}
+                    onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                    placeholder="••••"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <FieldLabel htmlFor="open-confirm-pin" required>
+                    Confirm 4-digit PIN
+                  </FieldLabel>
+                  <Input
+                    id="open-confirm-pin"
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={4}
+                    pattern="\d{4}"
+                    className="num"
+                    value={confirmPin}
+                    onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                    placeholder="••••"
+                  />
+                </div>
+                {pinErr && <p className="text-sm text-loss">{pinErr}</p>}
+                <div className="flex justify-end gap-2">
+                  <Button type="button" variant="outline" onClick={closeOpeningModal}>
+                    {t("cancel")}
+                  </Button>
+                  <Button type="submit" disabled={!isPin(pin) || !isPin(confirmPin)}>
+                    Set PIN &amp; Continue
+                  </Button>
+                </div>
+              </form>
+            ) : (
+              <form
+                className="space-y-3"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void verifyOpeningPin();
+                }}
+              >
+                <p className="text-sm text-muted-foreground">
+                  Enter your 4-digit Trashbin PIN to adjust the original opening balance for{" "}
+                  <span className="font-medium text-foreground">{acc.name}</span>.
+                </p>
+                <div className="space-y-1.5">
+                  <FieldLabel htmlFor="open-pin" required>
+                    4-digit PIN
+                  </FieldLabel>
+                  <Input
+                    id="open-pin"
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={4}
+                    pattern="\d{4}"
+                    className="num"
+                    value={pin}
+                    onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                    placeholder="••••"
+                  />
+                </div>
+                {pinErr && <p className="text-sm text-loss">{pinErr}</p>}
+                <div className="flex justify-end gap-2">
+                  <Button type="button" variant="outline" onClick={closeOpeningModal}>
+                    {t("cancel")}
+                  </Button>
+                  <Button type="submit" disabled={!isPin(pin)}>
+                    Continue
+                  </Button>
+                </div>
+              </form>
+            )
+          ) : (
+            <form
+              className="space-y-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                saveOpeningBalance();
+              }}
+            >
+              <div className="space-y-1.5">
+                <FieldLabel htmlFor="edit-opening-balance" required>
+                  {t("originalOpeningBalance")}
+                </FieldLabel>
+                <MoneyInput
+                  id="edit-opening-balance"
+                  value={openingDraft}
+                  onValueChange={setOpeningDraft}
+                />
+              </div>
+              <div className="rounded-md bg-muted/50 px-3 py-2 text-sm">
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">Recalculated current balance</span>
+                  <Amount value={previewCurrentBalance} className="font-semibold" />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="outline" onClick={closeOpeningModal}>
+                  {t("cancel")}
+                </Button>
+                <Button type="submit" disabled={!Number.isFinite(parsedDraft)}>
+                  {t("save")}
+                </Button>
+              </div>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
 
       <TransactionDialog
         open={txOpen}

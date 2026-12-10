@@ -8,9 +8,19 @@ export const SOUNDS: { value: ReminderSound; label: string }[] = [
 ];
 
 const NOTES: Record<ReminderSound, [number, number][]> = {
-  chime: [[880, 0], [1320, 0.18]],
-  bell: [[660, 0], [660, 0.5]],
-  beep: [[1000, 0], [1000, 0.15], [1000, 0.3]],
+  chime: [
+    [880, 0],
+    [1320, 0.18],
+  ],
+  bell: [
+    [660, 0],
+    [660, 0.5],
+  ],
+  beep: [
+    [1000, 0],
+    [1000, 0.15],
+    [1000, 0.3],
+  ],
   none: [],
 };
 

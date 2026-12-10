@@ -27,6 +27,8 @@ export interface Account {
   lender?: string;
   /** Day of month (1-31) a payment is due; enables reminders. */
   dueDay?: number;
+  /** Day of month (1-31) a credit card statement closes. */
+  statementDay?: number;
   reminderSound?: ReminderSound;
   /** Key from ACCOUNT_ICONS shown next to the account. */
   icon?: string;
@@ -150,11 +152,19 @@ export interface FinanceData {
   settings: AppSettings;
 }
 export type Language = "en" | "pa" | "both";
+export type AutoBackupFrequency = "daily" | "weekly" | "on_change";
+export interface AutoBackupSettings {
+  enabled: boolean;
+  frequency: AutoBackupFrequency;
+  lastBackupAt?: string;
+  folderName?: string;
+}
 export interface AppSettings {
   language: Language;
   defaultView?: "grid" | "list";
   /** SHA-256 hex of the 4-digit Trash Bin PIN. */
   pinHash?: string;
+  autoBackup?: AutoBackupSettings;
 }
 export type TrashType =
   | "transaction"
@@ -1445,4 +1455,26 @@ export function mergeBackup(data: FinanceData, other: FinanceData): FinanceData 
       ...other.budgets.filter((b) => !data.budgets.some((x) => x.categoryId === b.categoryId)),
     ],
   };
+}
+
+// ---------- Backups ----------
+export function buildBackupPayload(data: FinanceData, now = new Date()): string {
+  return JSON.stringify({ app: "ledgerly", exportedAt: now.toISOString(), ...data }, null, 2);
+}
+
+const AUTO_BACKUP_INTERVAL_MS: Record<Exclude<AutoBackupFrequency, "on_change">, number> = {
+  daily: 86_400_000,
+  weekly: 7 * 86_400_000,
+};
+
+export function isAutoBackupDue(
+  autoBackup: AutoBackupSettings | undefined,
+  now = new Date(),
+): boolean {
+  if (!autoBackup?.enabled) return false;
+  if (autoBackup.frequency === "on_change") return true;
+  if (!autoBackup.lastBackupAt) return true;
+  const lastMs = Date.parse(autoBackup.lastBackupAt);
+  if (Number.isNaN(lastMs)) return true;
+  return now.getTime() - lastMs >= AUTO_BACKUP_INTERVAL_MS[autoBackup.frequency];
 }
