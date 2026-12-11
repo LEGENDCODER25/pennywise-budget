@@ -1,12 +1,4 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useRef,
-  useState,
-  type Context,
-  type ReactNode,
-} from "react";
+import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -22,13 +14,10 @@ interface Ask {
   title: string;
   description?: string;
   action?: string;
+  destructive?: boolean;
 }
 type ConfirmFn = (a: Ask) => Promise<boolean>;
-const CONFIRM_SYM = Symbol.for("ledgerly.confirm.ctx");
-const globalConfirm = globalThis as Record<symbol, Context<ConfirmFn | null> | undefined>;
-const Ctx: Context<ConfirmFn | null> =
-  globalConfirm[CONFIRM_SYM] ??
-  (globalConfirm[CONFIRM_SYM] = createContext<ConfirmFn | null>(null));
+const Ctx = createContext<ConfirmFn | null>(null);
 
 export function ConfirmProvider({ children }: { children: ReactNode }) {
   const [ask, setAsk] = useState<Ask | null>(null);
@@ -46,6 +35,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     resolver.current = null;
     setAsk(null);
   };
+  const isDestructive = ask?.destructive !== false;
   return (
     <Ctx.Provider value={confirm}>
       {children}
@@ -60,7 +50,11 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
           <AlertDialogFooter>
             <AlertDialogCancel onClick={() => finish(false)}>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              className={
+                isDestructive
+                  ? "bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                  : ""
+              }
               onClick={() => finish(true)}
             >
               {ask?.action ?? "Delete"}

@@ -4,91 +4,134 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { NativeSelect } from "./NativeSelect";
+import { useFinance } from "@/lib/finance-store";
 import {
+  accountBalance,
+  buildCollectAllTransactions,
+  cents,
   lentRemaining,
   money,
+  txLentAmount,
   uid,
   validateCollection,
-  type LentEntry,
+  type Account,
   type Transaction,
 } from "@/lib/finance";
-import { useFinance } from "@/lib/finance-store";
-import { useT } from "@/lib/i18n";
-import { MoneyInput, formatMoneyInput } from "./MoneyInput";
-import { NativeSelect } from "./NativeSelect";
-import { FieldLabel } from "./RequiredLabel";
-
-export type CollectTarget = LentEntry | Transaction;
-
-function normalizeCollectTarget(loan: CollectTarget): {
-  id: string;
-  accountId: string;
-  borrower: string;
-  description: string;
-  includeInTotal: boolean;
-} {
-  if ("txId" in loan) {
-    return {
-      id: loan.id,
-      accountId: loan.accountId,
-      borrower: loan.borrower,
-      description: loan.description,
-      includeInTotal: loan.includeInTotal,
-    };
-  }
-  return {
-    id: loan.id,
-    accountId: loan.accountId,
-    borrower: loan.borrower ?? loan.description,
-    description: loan.description,
-    includeInTotal: loan.includeInTotal !== false,
-  };
-}
 
 export function CollectionDialog({
   loan,
+  personAccount,
+  collectAll,
   onClose,
 }: {
-  loan: CollectTarget | null;
+  loan: Transaction | null;
+  personAccount?: Account | null | undefined;
+  collectAll?: Account | null | undefined;
   onClose: () => void;
 }) {
-  const { t } = useT();
+  const open = !!loan || !!collectAll;
+  const dialogKey = collectAll ? `all-${collectAll.id}` : loan ? `tx-${loan.id}` : "closed";
   return (
     <Dialog
-      open={!!loan}
+      open={open}
       onOpenChange={(o) => {
         if (!o) onClose();
       }}
     >
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{t("recordCollection")}</DialogTitle>
+          <DialogTitle>
+            {collectAll ? `Collect All — ${collectAll.name}` : "Record Collection"}
+          </DialogTitle>
         </DialogHeader>
-        {loan && <CollectionForm key={loan.id} loan={loan} onClose={onClose} />}
+        {open && (
+          <CollectionForm
+            key={dialogKey}
+            loan={loan}
+            personAccount={personAccount}
+            collectAll={collectAll}
+            onClose={onClose}
+          />
+        )}
       </DialogContent>
     </Dialog>
   );
 }
 
-function CollectionForm({ loan, onClose }: { loan: CollectTarget; onClose: () => void }) {
+function CollectionForm({
+  loan,
+  personAccount,
+  collectAll,
+  onClose,
+}: {
+  loan: Transaction | null;
+  personAccount?: Account | null | undefined;
+  collectAll?: Account | null | undefined;
+  onClose: () => void;
+}) {
   const { data, update } = useFinance();
-  const { t } = useT();
-  const target = normalizeCollectTarget(loan);
-  const pending = lentRemaining(data, target.id);
-  const [to, setTo] = useState(target.accountId);
+  const targetPerson =
+    collectAll ??
+    personAccount ??
+    (loan?.personAccountId ? data.accounts.find((a) => a.id === loan.personAccountId) : undefined);
+  const targetPersonId = targetPerson?.id;
+
+  const pending = collectAll
+    ? Math.max(0, accountBalance(data, collectAll.id))
+    : loan
+      ? lentRemaining(data, loan.id, targetPersonId)
+      : 0;
+
+  const receivingOptions = data.accounts.filter(
+    (a) => a.id !== targetPersonId && a.type !== "person",
+  );
+  const selectableAccounts = receivingOptions.length
+    ? receivingOptions
+    : data.accounts.filter((a) => a.id !== targetPersonId);
+
+  const defaultTo = (() => {
+    if (loan && selectableAccounts.some((a) => a.id === loan.accountId)) return loan.accountId;
+    if (collectAll) {
+      const latestLent = data.transactions
+        .filter((t) => txLentAmount(t, collectAll.id) > 0)
+        .sort((a, b) => b.date.localeCompare(a.date))[0];
+      if (latestLent && selectableAccounts.some((a) => a.id === latestLent.accountId))
+        return latestLent.accountId;
+    }
+    return selectableAccounts[0]?.id ?? "";
+  })();
+
+  const [to, setTo] = useState(defaultTo);
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
-  const [amount, setAmount] = useState(formatMoneyInput(pending));
+  const [amount, setAmount] = useState(pending > 0 ? String(pending) : "");
   const [comment, setComment] = useState("");
-  const error = !date ? "Choose a date." : validateCollection(data, target.id, to, Number(amount));
+
+  const numericAmount = Number(amount);
+  const error = !date
+    ? "Choose a date."
+    : collectAll
+      ? !to || !data.accounts.some((a) => a.id === to && a.id !== collectAll.id)
+        ? "Choose the receiving account."
+        : !Number.isFinite(numericAmount) || cents(numericAmount) <= 0
+          ? "Enter an amount greater than zero."
+          : cents(numericAmount) > cents(pending)
+            ? "Amount exceeds the pending balance."
+            : null
+      : loan
+        ? validateCollection(data, loan.id, to, numericAmount, targetPersonId)
+        : "Choose a loan to collect.";
+
+  const label = targetPerson?.name ?? loan?.borrower ?? "Borrower";
+  const trimmedComment = comment.trim();
+
   return (
     <div className="space-y-4">
       <p className="font-medium">
-        {target.borrower} · <span className="num">{money(pending)}</span> pending
+        {label} · <span className="num">{money(pending)}</span> pending
       </p>
       <div className="space-y-1.5">
-        <FieldLabel htmlFor="collection-date" required>
-          {t("date")}
-        </FieldLabel>
+        <Label htmlFor="collection-date">Date</Label>
         <Input
           id="collection-date"
           type="date"
@@ -97,18 +140,22 @@ function CollectionForm({ loan, onClose }: { loan: CollectTarget; onClose: () =>
         />
       </div>
       <div className="space-y-1.5">
-        <FieldLabel htmlFor="collection-amount" required>
-          {t("amount")}
-        </FieldLabel>
-        <MoneyInput id="collection-amount" min="0.01" value={amount} onValueChange={setAmount} />
+        <Label htmlFor="collection-amount">Amount</Label>
+        <Input
+          id="collection-amount"
+          className="num"
+          type="number"
+          min="0.01"
+          step="0.01"
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+        />
       </div>
       <div className="space-y-1.5">
-        <FieldLabel htmlFor="collection-to" required>
-          Receiving account
-        </FieldLabel>
+        <Label htmlFor="collection-to">Receiving account</Label>
         <NativeSelect id="collection-to" value={to} onChange={(e) => setTo(e.target.value)}>
           <option value="">Choose account</option>
-          {data.accounts.map((a) => (
+          {selectableAccounts.map((a) => (
             <option key={a.id} value={a.id}>
               {a.name}
             </option>
@@ -116,23 +163,40 @@ function CollectionForm({ loan, onClose }: { loan: CollectTarget; onClose: () =>
         </NativeSelect>
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="collection-comment">{t("comments")}</Label>
+        <Label htmlFor="collection-comment">Comment (optional)</Label>
         <Input
           id="collection-comment"
           value={comment}
           onChange={(e) => setComment(e.target.value)}
-          placeholder="Optional note about this collection"
+          placeholder="e.g. Paid via Venmo"
         />
       </div>
       {error && <p className="text-sm text-loss">{error}</p>}
       <div className="flex justify-end gap-2">
         <Button variant="outline" onClick={onClose}>
-          {t("cancel")}
+          Cancel
         </Button>
         <Button
           disabled={!!error}
           onClick={() => {
             if (error) return;
+            if (collectAll) {
+              const created = buildCollectAllTransactions(data, collectAll, {
+                date,
+                toAccountId: to,
+                amount: numericAmount,
+                ...(trimmedComment ? { comment: trimmedComment } : {}),
+              });
+              update((d) => ({
+                ...d,
+                transactions: [...d.transactions, ...created],
+              }));
+              toast.success("Collection recorded");
+              onClose();
+              return;
+            }
+            if (!loan) return;
+            const borrowerLabel = targetPerson?.name ?? loan.borrower;
             update((d) => ({
               ...d,
               transactions: [
@@ -141,15 +205,16 @@ function CollectionForm({ loan, onClose }: { loan: CollectTarget; onClose: () =>
                   id: uid(),
                   accountId: to,
                   date,
-                  description: `Collection — ${target.borrower}`,
+                  description: `Collection — ${borrowerLabel ?? loan.description}`,
                   kind: "collection",
-                  amount: Math.round(Number(amount) * 100) / 100,
+                  amount: numericAmount,
                   splits: [],
                   tags: [],
-                  lentId: target.id,
-                  borrower: target.borrower,
-                  ...(comment.trim() ? { comment: comment.trim() } : {}),
-                  includeInTotal: target.includeInTotal,
+                  lentId: loan.id,
+                  ...(targetPersonId ? { personAccountId: targetPersonId } : {}),
+                  ...(borrowerLabel ? { borrower: borrowerLabel } : {}),
+                  ...(trimmedComment ? { comment: trimmedComment } : {}),
+                  includeInTotal: loan.includeInTotal !== false,
                 },
               ],
             }));
@@ -157,7 +222,7 @@ function CollectionForm({ loan, onClose }: { loan: CollectTarget; onClose: () =>
             onClose();
           }}
         >
-          {t("recordCollection")}
+          {collectAll ? "Collect All" : "Record Collection"}
         </Button>
       </div>
     </div>

@@ -44,6 +44,3 @@ use the editor.
 - Purpose options live in `FinanceData.purposes` (defaults via `emptyData`); splits may carry their own `tags`, and the transaction's `tags` holds the union so filters keep working.
 - Deletes go through `useConfirm()` (`ConfirmDialog.tsx`), never `window.confirm`, for a consistent in-app modal.
 - Account ledger page is `accounts_.$accountId.tsx` (un-nested so `/accounts` needs no Outlet); mobile bottom nav lives in AppShell.
-- Resolve two-way ledger links through `transaction-links.ts`, including stable lent split IDs; never invent originals for legacy opening balances or ambiguous repayments.
-- Accounts and categories share `settings.defaultView`; use the shared dnd-kit reorder mode with touch handles and keyboard sorting so normal rows remain free of arrows.
-- Account editing opens the existing form from the ledger through the accounts `edit` search parameter; category management opens in a detail dialog to keep front cards clean.

@@ -14,11 +14,9 @@ import { Route as AccountsRouteImport } from './routes/accounts'
 import { Route as BudgetsRouteImport } from './routes/budgets'
 import { Route as CategoriesRouteImport } from './routes/categories'
 import { Route as DebtsRouteImport } from './routes/debts'
-import { Route as ReportsRouteImport } from './routes/reports'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as StockRouteImport } from './routes/stock'
 import { Route as TransactionsRouteImport } from './routes/transactions'
-import { Route as TrashRouteImport } from './routes/trash'
 import { Route as AccountsAccountIdRouteImport } from './routes/accounts_.$accountId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -46,11 +44,6 @@ const DebtsRoute = DebtsRouteImport.update({
   path: '/debts',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ReportsRoute = ReportsRouteImport.update({
-  id: '/reports',
-  path: '/reports',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -66,11 +59,6 @@ const TransactionsRoute = TransactionsRouteImport.update({
   path: '/transactions',
   getParentRoute: () => rootRouteImport,
 } as any)
-const TrashRoute = TrashRouteImport.update({
-  id: '/trash',
-  path: '/trash',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const AccountsAccountIdRoute = AccountsAccountIdRouteImport.update({
   id: '/accounts_/$accountId',
   path: '/accounts/$accountId',
@@ -83,11 +71,9 @@ export interface FileRoutesByFullPath {
   '/budgets': typeof BudgetsRoute
   '/categories': typeof CategoriesRoute
   '/debts': typeof DebtsRoute
-  '/reports': typeof ReportsRoute
   '/settings': typeof SettingsRoute
   '/stock': typeof StockRoute
   '/transactions': typeof TransactionsRoute
-  '/trash': typeof TrashRoute
   '/accounts/$accountId': typeof AccountsAccountIdRoute
 }
 export interface FileRoutesByTo {
@@ -96,11 +82,9 @@ export interface FileRoutesByTo {
   '/budgets': typeof BudgetsRoute
   '/categories': typeof CategoriesRoute
   '/debts': typeof DebtsRoute
-  '/reports': typeof ReportsRoute
   '/settings': typeof SettingsRoute
   '/stock': typeof StockRoute
   '/transactions': typeof TransactionsRoute
-  '/trash': typeof TrashRoute
   '/accounts/$accountId': typeof AccountsAccountIdRoute
 }
 export interface FileRoutesById {
@@ -110,11 +94,9 @@ export interface FileRoutesById {
   '/budgets': typeof BudgetsRoute
   '/categories': typeof CategoriesRoute
   '/debts': typeof DebtsRoute
-  '/reports': typeof ReportsRoute
   '/settings': typeof SettingsRoute
   '/stock': typeof StockRoute
   '/transactions': typeof TransactionsRoute
-  '/trash': typeof TrashRoute
   '/accounts_/$accountId': typeof AccountsAccountIdRoute
 }
 export interface FileRouteTypes {
@@ -125,11 +107,9 @@ export interface FileRouteTypes {
     | '/budgets'
     | '/categories'
     | '/debts'
-    | '/reports'
     | '/settings'
     | '/stock'
     | '/transactions'
-    | '/trash'
     | '/accounts/$accountId'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -138,11 +118,9 @@ export interface FileRouteTypes {
     | '/budgets'
     | '/categories'
     | '/debts'
-    | '/reports'
     | '/settings'
     | '/stock'
     | '/transactions'
-    | '/trash'
     | '/accounts/$accountId'
   id:
     | '__root__'
@@ -151,11 +129,9 @@ export interface FileRouteTypes {
     | '/budgets'
     | '/categories'
     | '/debts'
-    | '/reports'
     | '/settings'
     | '/stock'
     | '/transactions'
-    | '/trash'
     | '/accounts_/$accountId'
   fileRoutesById: FileRoutesById
 }
@@ -165,11 +141,9 @@ export interface RootRouteChildren {
   BudgetsRoute: typeof BudgetsRoute
   CategoriesRoute: typeof CategoriesRoute
   DebtsRoute: typeof DebtsRoute
-  ReportsRoute: typeof ReportsRoute
   SettingsRoute: typeof SettingsRoute
   StockRoute: typeof StockRoute
   TransactionsRoute: typeof TransactionsRoute
-  TrashRoute: typeof TrashRoute
   AccountsAccountIdRoute: typeof AccountsAccountIdRoute
 }
 
@@ -210,13 +184,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DebtsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/reports': {
-      id: '/reports'
-      path: '/reports'
-      fullPath: '/reports'
-      preLoaderRoute: typeof ReportsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/settings': {
       id: '/settings'
       path: '/settings'
@@ -238,13 +205,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TransactionsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/trash': {
-      id: '/trash'
-      path: '/trash'
-      fullPath: '/trash'
-      preLoaderRoute: typeof TrashRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/accounts_/$accountId': {
       id: '/accounts_/$accountId'
       path: '/accounts/$accountId'
@@ -261,11 +221,9 @@ const rootRouteChildren: RootRouteChildren = {
   BudgetsRoute: BudgetsRoute,
   CategoriesRoute: CategoriesRoute,
   DebtsRoute: DebtsRoute,
-  ReportsRoute: ReportsRoute,
   SettingsRoute: SettingsRoute,
   StockRoute: StockRoute,
   TransactionsRoute: TransactionsRoute,
-  TrashRoute: TrashRoute,
   AccountsAccountIdRoute: AccountsAccountIdRoute,
 }
 export const routeTree = rootRouteImport

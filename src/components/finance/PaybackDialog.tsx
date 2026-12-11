@@ -4,13 +4,9 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { money, payableOwed, uid, validatePayback, type Account } from "@/lib/finance";
-import { borrowingTransactions } from "@/lib/transaction-links";
-import { today, useFinance } from "@/lib/finance-store";
-import { useT } from "@/lib/i18n";
-import { MoneyInput, formatMoneyInput } from "./MoneyInput";
 import { NativeSelect } from "./NativeSelect";
-import { FieldLabel } from "./RequiredLabel";
+import { today, useFinance } from "@/lib/finance-store";
+import { money, payableOwed, uid, validatePayback, type Account } from "@/lib/finance";
 
 export function PaybackDialog({
   payable,
@@ -19,12 +15,11 @@ export function PaybackDialog({
   payable: Account | null;
   onClose: () => void;
 }) {
-  const { t } = useT();
   return (
     <Dialog open={!!payable} onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{t("recordPayback")}</DialogTitle>
+          <DialogTitle>Record Payback</DialogTitle>
         </DialogHeader>
         {payable && <PaybackForm key={payable.id} payable={payable} onClose={onClose} />}
       </DialogContent>
@@ -34,52 +29,21 @@ export function PaybackDialog({
 
 function PaybackForm({ payable, onClose }: { payable: Account; onClose: () => void }) {
   const { data, update } = useFinance();
-  const { t } = useT();
   const owed = payableOwed(data, payable.id);
-  const sources = data.accounts.filter((a) => a.id !== payable.id && a.type !== "payable");
-  const borrows = borrowingTransactions(data, payable.id);
-  const [originalId, setOriginalId] = useState(borrows.length === 1 ? (borrows[0]?.id ?? "") : "");
+  const sources = data.accounts.filter(
+    (a) => a.id !== payable.id && a.type !== "payable" && a.type !== "person",
+  );
   const [from, setFrom] = useState(sources[0]?.id ?? "");
   const [date, setDate] = useState(today());
-  const [amount, setAmount] = useState(formatMoneyInput(owed));
-  const [comment, setComment] = useState("");
-  const error = !date
-    ? "Choose a date."
-    : borrows.length > 0 && !originalId
-      ? "Choose the original borrowing."
-      : validatePayback(data, payable.id, from, Number(amount));
+  const [amount, setAmount] = useState(String(owed));
+  const error = !date ? "Choose a date." : validatePayback(data, payable.id, from, Number(amount));
   return (
     <div className="space-y-4">
       <p className="font-medium">
         {payable.lender || payable.name} · <span className="num">{money(owed)}</span> owed
       </p>
-      {borrows.length > 0 ? (
-        <div className="space-y-1.5">
-          <FieldLabel htmlFor="payback-original" required>
-            Original borrowing
-          </FieldLabel>
-          <NativeSelect
-            id="payback-original"
-            value={originalId}
-            onChange={(event) => setOriginalId(event.target.value)}
-          >
-            <option value="">Choose borrowing</option>
-            {borrows.map((tx) => (
-              <option key={tx.id} value={tx.id}>
-                {tx.date} · {tx.description} · {money(tx.amount)}
-              </option>
-            ))}
-          </NativeSelect>
-        </div>
-      ) : (
-        <p className="text-xs text-muted-foreground">
-          This loan starts from an opening balance; there is no original transaction to link.
-        </p>
-      )}
       <div className="space-y-1.5">
-        <FieldLabel htmlFor="payback-date" required>
-          {t("date")}
-        </FieldLabel>
+        <Label htmlFor="payback-date">Date</Label>
         <Input
           id="payback-date"
           type="date"
@@ -88,15 +52,19 @@ function PaybackForm({ payable, onClose }: { payable: Account; onClose: () => vo
         />
       </div>
       <div className="space-y-1.5">
-        <FieldLabel htmlFor="payback-amount" required>
-          {t("amount")}
-        </FieldLabel>
-        <MoneyInput id="payback-amount" min="0.01" value={amount} onValueChange={setAmount} />
+        <Label htmlFor="payback-amount">Amount</Label>
+        <Input
+          id="payback-amount"
+          className="num"
+          type="number"
+          min="0.01"
+          step="0.01"
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+        />
       </div>
       <div className="space-y-1.5">
-        <FieldLabel htmlFor="payback-from" required>
-          Paid from account
-        </FieldLabel>
+        <Label htmlFor="payback-from">Paid from account</Label>
         <NativeSelect id="payback-from" value={from} onChange={(e) => setFrom(e.target.value)}>
           <option value="">Choose account</option>
           {sources.map((a) => (
@@ -106,19 +74,10 @@ function PaybackForm({ payable, onClose }: { payable: Account; onClose: () => vo
           ))}
         </NativeSelect>
       </div>
-      <div className="space-y-1.5">
-        <Label htmlFor="payback-comment">{t("comments")}</Label>
-        <Input
-          id="payback-comment"
-          value={comment}
-          onChange={(e) => setComment(e.target.value)}
-          placeholder="Optional note"
-        />
-      </div>
       {error && <p className="text-sm text-loss">{error}</p>}
       <div className="flex justify-end gap-2">
         <Button variant="outline" onClick={onClose}>
-          {t("cancel")}
+          Cancel
         </Button>
         <Button
           disabled={!!error}
@@ -135,12 +94,10 @@ function PaybackForm({ payable, onClose }: { payable: Account; onClose: () => vo
                   date,
                   description: `Payback — ${payable.lender || payable.name}`,
                   kind: "transfer",
-                  amount: Math.round(Number(amount) * 100) / 100,
+                  amount: Number(amount),
                   splits: [],
                   tags: [],
                   includeInTotal: true,
-                  ...(originalId ? { originalTransactionId: originalId } : {}),
-                  ...(comment.trim() ? { comment: comment.trim() } : {}),
                 },
               ],
             }));
@@ -148,7 +105,7 @@ function PaybackForm({ payable, onClose }: { payable: Account; onClose: () => vo
             onClose();
           }}
         >
-          {t("recordPayback")}
+          Record Payback
         </Button>
       </div>
     </div>

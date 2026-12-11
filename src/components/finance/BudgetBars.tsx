@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { CategoryIcon } from "@/lib/account-icons";
 import { budgetProgress, money } from "@/lib/finance";
 import { useFinance } from "@/lib/finance-store";
 
@@ -16,13 +15,7 @@ export function BudgetBars({ month, action }: { month: string; action?: (b: Row)
         return (
           <li key={b.categoryId}>
             <div className="mb-1 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 text-sm">
-              <span className="flex min-w-0 items-center gap-2 font-medium">
-                <CategoryIcon
-                  icon={data.categories.find((c) => c.id === b.categoryId)?.icon}
-                  className="size-4 shrink-0 text-primary"
-                />
-                <span className="truncate">{b.name}</span>
-              </span>
+              <span className="truncate font-medium">{b.name}</span>
               <span className="flex items-center gap-1">
                 <span className="num">
                   {money(b.spent)} / {money(b.budget)}
