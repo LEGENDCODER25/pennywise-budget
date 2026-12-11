@@ -5,9 +5,10 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "./NativeSelect";
 import { MoneyInput } from "./MoneyInput";
+import { PersonAccountSelect } from "./PersonAccountSelect";
 import { FieldLabel } from "./RequiredLabel";
 import { today, useFinance } from "@/lib/finance-store";
-import { isLongTermDebt, uid, type Account } from "@/lib/finance";
+import { isLongTermDebt, personAccountOptions, uid, type Account } from "@/lib/finance";
 import { useT } from "@/lib/i18n";
 
 export function BorrowDialog({
@@ -35,19 +36,21 @@ function BorrowForm({ onDone }: { onDone: () => void }) {
   const { t } = useT();
   const payables = data.accounts.filter((a) => a.type === "payable");
   const liquidAccounts = data.accounts.filter((a) => !isLongTermDebt(a));
-  const [payableId, setPayableId] = useState(payables[0]?.id ?? "__new__");
-  const [lender, setLender] = useState("");
+  const options = personAccountOptions(data);
+  const firstOpt = options[0];
+  const [personKey, setPersonKey] = useState(firstOpt?.key ?? "");
+  const [personId, setPersonId] = useState(firstOpt?.personId ?? "");
+  const [lenderName, setLenderName] = useState(firstOpt?.name ?? "");
   const [toAccountId, setToAccountId] = useState(liquidAccounts[0]?.id ?? "");
   const [date, setDate] = useState(today());
   const [amount, setAmount] = useState("0.00");
   const [comment, setComment] = useState("");
 
-  const creatingNew = payableId === "__new__" || payables.length === 0;
   const numAmount = Number(amount);
   const error = !date
     ? "Choose a date."
-    : creatingNew && !lender.trim()
-      ? "Enter who lent the money."
+    : !lenderName.trim()
+      ? "Choose or create a person account."
       : !toAccountId
         ? "Choose the receiving account."
         : !Number.isFinite(numAmount) || numAmount <= 0
@@ -56,26 +59,32 @@ function BorrowForm({ onDone }: { onDone: () => void }) {
 
   const save = () => {
     if (error) return;
-    const targetPayableId = creatingNew ? uid() : payableId;
-    const lenderName = creatingNew
-      ? lender.trim()
-      : (payables.find((p) => p.id === payableId)?.lender ??
-        payables.find((p) => p.id === payableId)?.name ??
-        "Loan");
-    const newPayable: Account | null = creatingNew
-      ? {
+    const cleanName = lenderName.trim();
+    const existingPayable = payables.find(
+      (p) =>
+        (personId && p.personId === personId) ||
+        (p.lender || p.name).trim().toLowerCase() === cleanName.toLowerCase(),
+    );
+    const targetPayableId = existingPayable?.id ?? uid();
+    const newPayable: Account | null = existingPayable
+      ? null
+      : {
           id: targetPayableId,
-          name: `${lenderName} Loan`,
+          name: `${cleanName} Loan`,
           type: "payable",
           openingBalance: 0,
-          lender: lenderName,
+          lender: cleanName,
+          ...(personId ? { personId } : {}),
           includeInTotal: true,
-        }
-      : null;
+        };
 
     update((d) => ({
       ...d,
-      accounts: newPayable ? [...d.accounts, newPayable] : d.accounts,
+      accounts: newPayable
+        ? [...d.accounts, newPayable]
+        : personId && existingPayable && !existingPayable.personId
+          ? d.accounts.map((a) => (a.id === existingPayable.id ? { ...a, personId } : a))
+          : d.accounts,
       transactions: [
         ...d.transactions,
         {
@@ -83,7 +92,7 @@ function BorrowForm({ onDone }: { onDone: () => void }) {
           accountId: targetPayableId,
           toAccountId,
           date,
-          description: `Borrowed — ${lenderName}`,
+          description: `Borrowed — ${cleanName}`,
           kind: "transfer",
           amount: Math.round(numAmount * 100) / 100,
           splits: [],
@@ -99,38 +108,21 @@ function BorrowForm({ onDone }: { onDone: () => void }) {
 
   return (
     <div className="space-y-4">
-      {payables.length > 0 && (
-        <div className="space-y-1.5">
-          <FieldLabel htmlFor="borrow-payable" required>
-            {t("borrowedFrom")}
-          </FieldLabel>
-          <NativeSelect
-            id="borrow-payable"
-            value={payableId}
-            onChange={(e) => setPayableId(e.target.value)}
-          >
-            {payables.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.lender || p.name}
-              </option>
-            ))}
-            <option value="__new__">+ New lender…</option>
-          </NativeSelect>
-        </div>
-      )}
-      {creatingNew && (
-        <div className="space-y-1.5">
-          <FieldLabel htmlFor="borrow-lender" required>
-            {t("borrowedFrom")}
-          </FieldLabel>
-          <Input
-            id="borrow-lender"
-            value={lender}
-            onChange={(e) => setLender(e.target.value)}
-            placeholder="e.g. Mom, Alex"
-          />
-        </div>
-      )}
+      <div className="space-y-1.5">
+        <FieldLabel htmlFor="borrow-person" required>
+          Person account
+        </FieldLabel>
+        <PersonAccountSelect
+          id="borrow-person"
+          value={personKey}
+          onChange={(sel) => {
+            setPersonKey(sel.key);
+            setPersonId(sel.personId ?? "");
+            setLenderName(sel.name);
+          }}
+          placeholder="Choose person…"
+        />
+      </div>
       <div className="space-y-1.5">
         <FieldLabel htmlFor="borrow-to" required>
           {t("depositIntoAccount")}
