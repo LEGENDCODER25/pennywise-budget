@@ -1,40 +1,50 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { ArrowLeft, Calendar, Lock, Pencil, Trash2 } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowLeftRight,
+  Plus,
+  Pencil,
+  Trash2,
+  CalendarPlus,
+  ShieldCheck,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Amount, PageTitle, Panel } from "@/components/finance/AppShell";
-import { CollectionDialog } from "@/components/finance/CollectionDialog";
 import { useConfirm } from "@/components/finance/ConfirmDialog";
-import { PinDialog } from "@/components/finance/PinDialog";
+import { CollectionDialog, type CollectTarget } from "@/components/finance/CollectionDialog";
+import { InlineRename } from "@/components/finance/InlineRename";
+import { MoneyInput, formatMoneyInput } from "@/components/finance/MoneyInput";
+import { QuickReturnDialog, type QuickReturn } from "@/components/finance/QuickReturnDialog";
+import { FieldLabel } from "@/components/finance/RequiredLabel";
+import { TransactionDetailDialog } from "@/components/finance/TransactionDetailDialog";
 import { TransactionDialog } from "@/components/finance/TransactionForm";
+import { AccountIcon } from "@/lib/account-icons";
 import {
+  icsReminder,
   accountBalance,
   accountEffect,
   accountTypeLabel,
   categoryLabel,
+  cents,
   daysBetween,
-  isTransactionForAccount,
+  hashPin,
+  isPin,
   KIND_LABEL,
-  lentRemaining,
   money,
+  moveToTrash,
   nextDueDate,
-  txLentAmount,
-  updateAccountOpeningBalance,
+  runningBalances,
   type Transaction,
+  type TxKind,
 } from "@/lib/finance";
+import { downloadFile } from "@/lib/sounds";
 import { today, useFinance } from "@/lib/finance-store";
+import { useT } from "@/lib/i18n";
 
 export const Route = createFileRoute("/accounts_/$accountId")({
   head: () => ({
@@ -50,30 +60,35 @@ export const Route = createFileRoute("/accounts_/$accountId")({
   component: AccountLedger,
 });
 
-function formatUpcomingDay(day: number, now: string): string {
-  const date = nextDueDate(day, now);
-  const diff = daysBetween(now, date);
-  const when = diff === 0 ? "today" : diff === 1 ? "tomorrow" : `in ${diff} days`;
-  return `Day ${day} · next ${date} (${when})`;
+function formatUpcomingRelative(days: number) {
+  if (days === 0) return "Today";
+  if (days === 1) return "Tomorrow";
+  return `in ${days} days`;
 }
 
 function AccountLedger() {
   const { accountId } = Route.useParams();
   const { data, update } = useFinance();
+  const { t, accountType, kindLabel } = useT();
   const ask = useConfirm();
-  const [pinOpen, setPinOpen] = useState(false);
-  const [editOpen, setEditOpen] = useState(false);
-  const [openingInput, setOpeningInput] = useState("");
-  const [expandedTxId, setExpandedTxId] = useState<string | null>(null);
-  const [editingTx, setEditingTx] = useState<Transaction | undefined>();
-  const [txDialogOpen, setTxDialogOpen] = useState(false);
-  const [collectTx, setCollectTx] = useState<Transaction | null>(null);
-  const [collectAllOpen, setCollectAllOpen] = useState(false);
+  const [txOpen, setTxOpen] = useState(false);
+  const [defaultKind, setDefaultKind] = useState<TxKind | undefined>();
+  const [editing, setEditing] = useState<Transaction | undefined>();
+  const [detailTx, setDetailTx] = useState<Transaction | null>(null);
+  const [quick, setQuick] = useState<QuickReturn | null>(null);
+  const [collect, setCollect] = useState<CollectTarget | null>(null);
+
+  const [openingOpen, setOpeningOpen] = useState(false);
+  const [openingUnlocked, setOpeningUnlocked] = useState(false);
+  const [pin, setPin] = useState("");
+  const [confirmPin, setConfirmPin] = useState("");
+  const [pinErr, setPinErr] = useState("");
+  const [openingDraft, setOpeningDraft] = useState("0.00");
 
   const acc = data.accounts.find((a) => a.id === accountId);
   const back = (
     <Link to="/accounts" className="mb-4 inline-flex items-center gap-1 text-sm text-primary">
-      <ArrowLeft className="size-4" /> Accounts
+      <ArrowLeft className="size-4" /> {t("accountsTitle")}
     </Link>
   );
   if (!acc)
@@ -84,332 +99,467 @@ function AccountLedger() {
       </>
     );
 
-  const now = today();
-  const currentBalance = accountBalance(data, acc.id);
   const txs = data.transactions
-    .filter((t) => isTransactionForAccount(t, acc.id))
-    .sort((a, b) => b.date.localeCompare(a.date));
+    .map((tx, idx) => ({ tx, idx }))
+    .filter(({ tx }) => tx.accountId === acc.id || tx.toAccountId === acc.id)
+    .sort((a, b) => b.tx.date.localeCompare(a.tx.date) || b.idx - a.idx)
+    .map(({ tx }) => tx);
+  const balances = runningBalances(data, acc.id);
   const name = (id?: string) => data.accounts.find((a) => a.id === id)?.name ?? "Deleted account";
+  const now = today();
+  const upcomingStatement = acc.statementDay ? nextDueDate(acc.statementDay, now) : null;
+  const upcomingDue = acc.dueDay ? nextDueDate(acc.dueDay, now) : null;
 
-  const parsedOpening = Number(openingInput);
-  const openingValid = openingInput.trim() !== "" && Number.isFinite(parsedOpening);
-  const previewBalance = openingValid
-    ? accountBalance(updateAccountOpeningBalance(data, acc.id, parsedOpening), acc.id)
-    : currentBalance;
+  const hasPin = !!data.settings.pinHash;
 
-  const saveOpeningBalance = () => {
-    if (!openingValid) return;
-    update((d) => updateAccountOpeningBalance(d, acc.id, parsedOpening));
-    toast.success("Opening balance updated and current balance recalculated.");
-    setEditOpen(false);
+  const openOpeningModal = () => {
+    setOpeningUnlocked(false);
+    setPin("");
+    setConfirmPin("");
+    setPinErr("");
+    setOpeningDraft(formatMoneyInput(acc.openingBalance));
+    setOpeningOpen(true);
   };
 
-  const personStatus =
-    acc.type === "person"
-      ? currentBalance > 0
-        ? `Net lent to ${acc.name}`
-        : currentBalance < 0
-          ? `Net borrowed from ${acc.name}`
-          : "Settled"
-      : null;
+  const closeOpeningModal = () => {
+    setOpeningOpen(false);
+    setOpeningUnlocked(false);
+    setPin("");
+    setConfirmPin("");
+    setPinErr("");
+  };
+
+  const setupOpeningPin = async () => {
+    if (!isPin(pin)) {
+      setPinErr("Enter a 4-digit PIN (0000–9999).");
+      return;
+    }
+    if (pin !== confirmPin) {
+      setPinErr("PINs do not match.");
+      return;
+    }
+    const hashed = await hashPin(pin);
+    update((d) => ({ ...d, settings: { ...d.settings, pinHash: hashed } }));
+    setPinErr("");
+    setPin("");
+    setConfirmPin("");
+    setOpeningUnlocked(true);
+    toast.success("PIN set");
+  };
+
+  const verifyOpeningPin = async () => {
+    if (!isPin(pin)) {
+      setPinErr("Enter your 4-digit PIN.");
+      return;
+    }
+    const hashed = await hashPin(pin);
+    if (hashed !== data.settings.pinHash) {
+      setPinErr("Incorrect PIN.");
+      return;
+    }
+    setPinErr("");
+    setPin("");
+    setOpeningUnlocked(true);
+  };
+
+  const currentTotalBalance = accountBalance(data, acc.id);
+  const txFlowCents = cents(currentTotalBalance) - cents(acc.openingBalance);
+  const parsedDraft = Number(openingDraft);
+  const previewCurrentBalance = Number.isFinite(parsedDraft)
+    ? (cents(parsedDraft) + txFlowCents) / 100
+    : currentTotalBalance;
+
+  const saveOpeningBalance = () => {
+    const rawOpening = Number(openingDraft);
+    if (!Number.isFinite(rawOpening)) return;
+    const nextOpening = Math.round(rawOpening * 100) / 100;
+    update((d) => ({
+      ...d,
+      accounts: d.accounts.map((x) =>
+        x.id === acc.id ? { ...x, openingBalance: nextOpening } : x,
+      ),
+    }));
+    toast.success("Opening balance updated");
+    closeOpeningModal();
+  };
 
   return (
     <>
       {back}
       <PageTitle
         title={acc.name}
-        sub={`${accountTypeLabel(acc.type)}${personStatus ? ` · ${personStatus}` : ""} · ${txs.length} transaction${txs.length === 1 ? "" : "s"}`}
+        sub={`${accountType(acc.type, accountTypeLabel(acc.type))} · ${txs.length} transaction${txs.length === 1 ? "" : "s"}`}
         action={
-          <div className="flex flex-wrap items-center gap-3">
-            {acc.type === "person" && (
+          <>
+            <Button size="sm" variant="outline" asChild>
+              <Link to="/accounts" search={{ edit: acc.id }}>
+                <Pencil className="size-4" /> {t("edit")}
+              </Link>
+            </Button>
+            <Button
+              size="sm"
+              variant="destructive"
+              onClick={async () => {
+                if (txs.length) {
+                  toast.error("This account has transactions. Delete or move them first.");
+                  return;
+                }
+                if (
+                  !(await ask({
+                    title: `Delete account "${acc.name}"?`,
+                    description: "It will stay in the Trashbin for 15 days.",
+                  }))
+                )
+                  return;
+                update((d) => moveToTrash(d, "account", acc.id));
+              }}
+            >
+              <Trash2 className="size-4" /> {t("delete")}
+            </Button>
+            {acc.dueDay && (
               <Button
-                type="button"
                 size="sm"
-                disabled={currentBalance <= 0}
-                onClick={() => setCollectAllOpen(true)}
+                variant="outline"
+                onClick={() =>
+                  downloadFile(
+                    `${acc.name}-reminder.ics`,
+                    icsReminder(acc, today()),
+                    "text/calendar",
+                  )
+                }
               >
-                Collect All
+                <CalendarPlus className="size-4" /> Calendar reminder
               </Button>
             )}
-            <Amount value={currentBalance} className="text-2xl font-medium" />
-          </div>
+            <Button
+              size="sm"
+              onClick={() => {
+                setEditing(undefined);
+                setDefaultKind(acc.defaultMode ?? "expense");
+                setTxOpen(true);
+              }}
+            >
+              <Plus className="size-4" /> {t("addTransaction")}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={data.accounts.length < 2}
+              onClick={() => {
+                setEditing(undefined);
+                setDefaultKind("transfer");
+                setTxOpen(true);
+              }}
+            >
+              <ArrowLeftRight className="size-4" /> {t("transfer")}
+            </Button>
+          </>
         }
       />
-      <div className="mb-6 grid gap-4 md:grid-cols-2">
-        <Panel className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-xs uppercase tracking-wider text-muted-foreground">
-              Opening balance
-            </p>
-            <p className="mt-1 text-lg font-medium">
-              <Amount value={acc.openingBalance} />
-            </p>
-          </div>
-          <Button type="button" variant="outline" size="sm" onClick={() => setPinOpen(true)}>
-            <Lock className="size-3.5" /> Edit opening balance
-          </Button>
-        </Panel>
-        {acc.type === "credit" && (
-          <Panel>
-            <div className="mb-2 flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted-foreground">
-              <Calendar className="size-3.5" /> Credit card cycle dates
+
+      <Panel className="mb-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <span className="flex size-11 items-center justify-center rounded-full bg-primary text-primary-foreground">
+              <AccountIcon icon={acc.icon} type={acc.type} className="size-5" />
+            </span>
+            <div>
+              <InlineRename
+                value={acc.name}
+                className="font-semibold text-base"
+                onRename={(next) =>
+                  update((d) => ({
+                    ...d,
+                    accounts: d.accounts.map((x) => (x.id === acc.id ? { ...x, name: next } : x)),
+                  }))
+                }
+              />
+              <p className="text-xs uppercase tracking-widest text-muted-foreground">
+                {t("originalOpeningBalance")}
+              </p>
+              <div className="flex items-center gap-1.5">
+                <Amount value={acc.openingBalance} className="text-lg font-medium" />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="size-6 text-muted-foreground hover:text-foreground"
+                  aria-label="Edit opening balance"
+                  onClick={openOpeningModal}
+                >
+                  <Pencil className="size-3.5" />
+                </Button>
+              </div>
             </div>
-            <dl className="space-y-1 text-sm">
-              <div className="flex flex-wrap justify-between gap-2">
-                <dt className="text-muted-foreground">Statement date</dt>
-                <dd className="num font-medium">
-                  {acc.statementDay ? formatUpcomingDay(acc.statementDay, now) : "Not set"}
-                </dd>
+          </div>
+          <div className="text-right">
+            <p className="text-xs uppercase tracking-widest text-muted-foreground">
+              {t("currentBalance")}
+            </p>
+            <Amount value={currentTotalBalance} className="text-2xl font-semibold" />
+          </div>
+        </div>
+        {acc.type === "credit" && (upcomingStatement || upcomingDue) && (
+          <div className="mt-4 flex flex-wrap gap-x-8 gap-y-2 border-t border-border pt-3 text-sm">
+            {upcomingStatement && (
+              <div>
+                <p className="text-xs uppercase tracking-widest text-muted-foreground">
+                  Upcoming statement date
+                </p>
+                <p className="mt-0.5">
+                  <span className="num font-medium">{upcomingStatement}</span>{" "}
+                  <span className="text-xs text-muted-foreground">
+                    ({formatUpcomingRelative(daysBetween(now, upcomingStatement))})
+                  </span>
+                </p>
               </div>
-              <div className="flex flex-wrap justify-between gap-2">
-                <dt className="text-muted-foreground">Due date</dt>
-                <dd className="num font-medium">
-                  {acc.dueDay ? formatUpcomingDay(acc.dueDay, now) : "Not set"}
-                </dd>
+            )}
+            {upcomingDue && (
+              <div>
+                <p className="text-xs uppercase tracking-widest text-muted-foreground">
+                  Upcoming due date
+                </p>
+                <p className="mt-0.5">
+                  <span className="num font-medium">{upcomingDue}</span>{" "}
+                  <span className="text-xs text-muted-foreground">
+                    ({formatUpcomingRelative(daysBetween(now, upcomingDue))})
+                  </span>
+                </p>
               </div>
-            </dl>
-          </Panel>
+            )}
+          </div>
         )}
-      </div>
+      </Panel>
+
       <Panel>
         {txs.length === 0 ? (
           <p className="text-sm text-muted-foreground">No transactions in this account yet.</p>
         ) : (
           <ul className="divide-y divide-border">
-            {txs.map((t) => {
-              const isOpen = expandedTxId === t.id;
-              const categoryText =
-                t.splits.length > 0
-                  ? t.splits.map((s) => categoryLabel(data, s)).join(", ")
-                  : KIND_LABEL[t.kind];
-              const rowAccount =
-                t.kind === "transfer"
-                  ? t.toAccountId === acc.id
-                    ? `${name(t.accountId)} → ${acc.name}`
-                    : `${acc.name} → ${name(t.toAccountId)}`
-                  : acc.type === "person" && t.accountId !== acc.id
-                    ? name(t.accountId)
-                    : acc.name;
-              const commentText = t.comment?.trim() || t.description;
-              const lentBase = acc.type === "person" ? txLentAmount(t, acc.id) : 0;
-              const lentLeft = lentBase > 0 ? lentRemaining(data, t.id, acc.id) : 0;
-              const linkedOriginal = t.lentId
-                ? data.transactions.find((x) => x.id === t.lentId)
-                : undefined;
+            {txs.map((tx) => {
+              const afterBal = balances.get(tx.id);
               return (
-                <li key={t.id} className="py-3">
-                  <div
-                    className="grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-4"
-                    role="button"
-                    tabIndex={0}
-                    aria-expanded={isOpen}
-                    onClick={() => setExpandedTxId(isOpen ? null : t.id)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        setExpandedTxId(isOpen ? null : t.id);
-                      }
-                    }}
+                <li key={tx.id}>
+                  <button
+                    type="button"
+                    onClick={() => setDetailTx(tx)}
+                    className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-start gap-3 py-3 text-left transition-colors hover:bg-muted/30"
                   >
                     <div className="min-w-0">
-                      <div className="flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
-                        <span className="num shrink-0">{t.date}</span>
-                        <span>·</span>
-                        <span className="truncate">{rowAccount}</span>
-                        <span>·</span>
-                        <span className="truncate">{categoryText}</span>
-                        {lentBase > 0 && (
-                          <>
-                            <span>·</span>
-                            <span className={`num ${lentLeft > 0 ? "" : "text-gain"}`}>
-                              {lentLeft > 0 ? `${money(lentLeft)} to collect` : "Collected"}
-                            </span>
-                          </>
+                      <div className="flex items-baseline gap-2">
+                        <span className="num shrink-0 text-xs text-muted-foreground">
+                          {tx.date}
+                        </span>
+                        <span className="truncate font-medium">{tx.description}</span>
+                      </div>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {tx.kind === "transfer"
+                          ? tx.toAccountId === acc.id
+                            ? `Transfer from ${name(tx.accountId)}`
+                            : `Transfer to ${name(tx.toAccountId)}`
+                          : tx.kind === "lent"
+                            ? `Lent to ${tx.borrower ?? "—"}`
+                            : tx.kind === "collection"
+                              ? `Collected from ${tx.borrower ?? "—"}`
+                              : tx.splits.map((s) => categoryLabel(data, s)).join(", ")}
+                      </p>
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        <Badge variant="secondary">{kindLabel(tx.kind, KIND_LABEL[tx.kind])}</Badge>
+                        {tx.purpose && <Badge variant="outline">{tx.purpose}</Badge>}
+                        {tx.includeInTotal === false && (
+                          <Badge variant="outline">{t("excluded")}</Badge>
                         )}
                       </div>
-                      <p className="mt-0.5 truncate font-medium">{commentText}</p>
-                    </div>
-                    <div className="flex items-center justify-end gap-2">
-                      {lentBase > 0 && lentLeft > 0 && (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setCollectTx(t);
-                          }}
-                        >
-                          Collect
-                        </Button>
+                      {afterBal !== undefined && (
+                        <p className="num mt-1 text-xs text-muted-foreground">
+                          {t("balanceAfter")}: {money(afterBal)}
+                        </p>
                       )}
-                      <Amount value={accountEffect(t, acc.id)} className="text-right font-medium" />
                     </div>
-                  </div>
-                  {isOpen && (
-                    <div className="mt-3 space-y-2 rounded-md bg-muted p-3 text-sm">
-                      <dl className="grid gap-2 text-xs sm:grid-cols-2">
-                        <div>
-                          <dt className="text-muted-foreground">Description</dt>
-                          <dd className="font-medium text-foreground">{t.description}</dd>
-                        </div>
-                        <div>
-                          <dt className="text-muted-foreground">Type</dt>
-                          <dd className="font-medium text-foreground">{KIND_LABEL[t.kind]}</dd>
-                        </div>
-                        {t.comment && (
-                          <div className="sm:col-span-2">
-                            <dt className="text-muted-foreground">Comment</dt>
-                            <dd className="font-medium text-foreground">{t.comment}</dd>
-                          </div>
-                        )}
-                        {t.purpose && (
-                          <div>
-                            <dt className="text-muted-foreground">Purpose</dt>
-                            <dd className="font-medium text-foreground">{t.purpose}</dd>
-                          </div>
-                        )}
-                        {t.borrower && (
-                          <div>
-                            <dt className="text-muted-foreground">Person</dt>
-                            <dd className="font-medium text-foreground">{t.borrower}</dd>
-                          </div>
-                        )}
-                        {t.lentId && (
-                          <div className="sm:col-span-2">
-                            <dt className="text-muted-foreground">Linked original transaction</dt>
-                            <dd className="font-medium text-foreground">
-                              {linkedOriginal
-                                ? `${linkedOriginal.date} · ${linkedOriginal.description} (${money(linkedOriginal.amount)})`
-                                : "Deleted transaction"}
-                            </dd>
-                          </div>
-                        )}
-                      </dl>
-                      {(t.tags.length > 0 || t.includeInTotal === false) && (
-                        <div className="flex flex-wrap gap-1">
-                          {t.includeInTotal === false && <Badge variant="outline">Excluded</Badge>}
-                          {t.tags.map((g) => (
-                            <Badge key={g} variant="outline">
-                              #{g}
-                            </Badge>
-                          ))}
-                        </div>
-                      )}
-                      <div className="flex flex-wrap gap-2 border-t border-border/60 pt-2">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() => {
-                            setEditingTx(t);
-                            setTxDialogOpen(true);
-                          }}
-                        >
-                          <Pencil className="size-3.5" /> Edit
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          className="text-destructive"
-                          onClick={async () => {
-                            if (!(await ask({ title: `Delete "${t.description}"?` }))) return;
-                            update((d) => ({
-                              ...d,
-                              transactions: d.transactions.filter((x) => x.id !== t.id),
-                            }));
-                            setExpandedTxId(null);
-                            toast("Transaction deleted");
-                          }}
-                        >
-                          <Trash2 className="size-3.5" /> Delete
-                        </Button>
-                      </div>
-                    </div>
-                  )}
+                    <Amount value={accountEffect(tx, acc.id)} className="pt-0.5" />
+                  </button>
                 </li>
               );
             })}
           </ul>
         )}
       </Panel>
-      <CollectionDialog
-        loan={collectTx}
-        personAccount={acc.type === "person" ? acc : null}
-        collectAll={collectAllOpen ? acc : null}
-        onClose={() => {
-          setCollectTx(null);
-          setCollectAllOpen(false);
-        }}
-      />
-      <TransactionDialog open={txDialogOpen} onOpenChange={setTxDialogOpen} initial={editingTx} />
-      <PinDialog
-        open={pinOpen}
-        onOpenChange={setPinOpen}
-        title="Unlock opening balance"
-        description="Enter your 4-digit Trash Bin PIN to adjust this account's opening balance."
-        onVerified={() => {
-          setOpeningInput(String(acc.openingBalance));
-          setEditOpen(true);
-        }}
-      />
-      <Dialog open={editOpen} onOpenChange={setEditOpen}>
-        <DialogContent className="sm:max-w-sm">
+
+      <Dialog open={openingOpen} onOpenChange={(open) => !open && closeOpeningModal()}>
+        <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle className="font-display text-xl">Adjust opening balance</DialogTitle>
-            <DialogDescription>
-              Update the original opening balance for {acc.name}. Your current balance updates
-              automatically.
-            </DialogDescription>
+            <DialogTitle>
+              {openingUnlocked
+                ? "Edit opening balance"
+                : hasPin
+                  ? "Enter PIN to edit opening balance"
+                  : "Set a 4-digit PIN"}
+            </DialogTitle>
           </DialogHeader>
-          <form
-            className="space-y-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              saveOpeningBalance();
-            }}
-          >
-            <div className="space-y-1.5">
-              <Label htmlFor="edit-opening-balance">
-                {acc.type === "payable" ? "Original amount borrowed" : "Opening balance"}
-              </Label>
-              <Input
-                id="edit-opening-balance"
-                type="number"
-                step="0.01"
-                className="num"
-                autoFocus
-                value={openingInput}
-                onChange={(e) => setOpeningInput(e.target.value)}
-              />
-              {acc.type === "credit" || acc.type === "loan" ? (
-                <p className="text-xs text-muted-foreground">
-                  Enter money owed as a negative number (e.g. -500).
+          {!openingUnlocked ? (
+            !hasPin ? (
+              <form
+                className="space-y-3"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void setupOpeningPin();
+                }}
+              >
+                <div className="flex items-start gap-2 text-sm text-muted-foreground">
+                  <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" />
+                  <span>Set a 4-digit PIN to protect opening balance edits and your Trashbin.</span>
+                </div>
+                <div className="space-y-1.5">
+                  <FieldLabel htmlFor="open-new-pin" required>
+                    4-digit PIN
+                  </FieldLabel>
+                  <Input
+                    id="open-new-pin"
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={4}
+                    pattern="\d{4}"
+                    className="num"
+                    value={pin}
+                    onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                    placeholder="••••"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <FieldLabel htmlFor="open-confirm-pin" required>
+                    Confirm 4-digit PIN
+                  </FieldLabel>
+                  <Input
+                    id="open-confirm-pin"
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={4}
+                    pattern="\d{4}"
+                    className="num"
+                    value={confirmPin}
+                    onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                    placeholder="••••"
+                  />
+                </div>
+                {pinErr && <p className="text-sm text-loss">{pinErr}</p>}
+                <div className="flex justify-end gap-2">
+                  <Button type="button" variant="outline" onClick={closeOpeningModal}>
+                    {t("cancel")}
+                  </Button>
+                  <Button type="submit" disabled={!isPin(pin) || !isPin(confirmPin)}>
+                    Set PIN &amp; Continue
+                  </Button>
+                </div>
+              </form>
+            ) : (
+              <form
+                className="space-y-3"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void verifyOpeningPin();
+                }}
+              >
+                <p className="text-sm text-muted-foreground">
+                  Enter your 4-digit Trashbin PIN to adjust the original opening balance for{" "}
+                  <span className="font-medium text-foreground">{acc.name}</span>.
                 </p>
-              ) : null}
-            </div>
-            <div className="rounded-md bg-muted px-3 py-2 text-sm">
-              <div className="flex justify-between gap-2">
-                <span className="text-muted-foreground">Current balance</span>
-                <span className="num font-medium">{money(currentBalance)}</span>
+                <div className="space-y-1.5">
+                  <FieldLabel htmlFor="open-pin" required>
+                    4-digit PIN
+                  </FieldLabel>
+                  <Input
+                    id="open-pin"
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={4}
+                    pattern="\d{4}"
+                    className="num"
+                    value={pin}
+                    onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                    placeholder="••••"
+                  />
+                </div>
+                {pinErr && <p className="text-sm text-loss">{pinErr}</p>}
+                <div className="flex justify-end gap-2">
+                  <Button type="button" variant="outline" onClick={closeOpeningModal}>
+                    {t("cancel")}
+                  </Button>
+                  <Button type="submit" disabled={!isPin(pin)}>
+                    Continue
+                  </Button>
+                </div>
+              </form>
+            )
+          ) : (
+            <form
+              className="space-y-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                saveOpeningBalance();
+              }}
+            >
+              <div className="space-y-1.5">
+                <FieldLabel htmlFor="edit-opening-balance" required>
+                  {t("originalOpeningBalance")}
+                </FieldLabel>
+                <MoneyInput
+                  id="edit-opening-balance"
+                  value={openingDraft}
+                  onValueChange={setOpeningDraft}
+                />
               </div>
-              <div className="mt-1 flex justify-between gap-2">
-                <span className="text-muted-foreground">New balance</span>
-                <span className="num font-semibold">{money(previewBalance)}</span>
+              <div className="rounded-md bg-muted/50 px-3 py-2 text-sm">
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">Recalculated current balance</span>
+                  <Amount value={previewCurrentBalance} className="font-semibold" />
+                </div>
               </div>
-            </div>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setEditOpen(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={!openingValid}>
-                Save balance
-              </Button>
-            </DialogFooter>
-          </form>
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="outline" onClick={closeOpeningModal}>
+                  {t("cancel")}
+                </Button>
+                <Button type="submit" disabled={!Number.isFinite(parsedDraft)}>
+                  {t("save")}
+                </Button>
+              </div>
+            </form>
+          )}
         </DialogContent>
       </Dialog>
+
+      <TransactionDialog
+        open={txOpen}
+        onOpenChange={(o) => {
+          setTxOpen(o);
+          if (!o) setEditing(undefined);
+        }}
+        initial={editing}
+        defaultAccountId={acc.id}
+        defaultKind={defaultKind}
+      />
+      <TransactionDetailDialog
+        tx={detailTx}
+        onClose={() => setDetailTx(null)}
+        onEdit={(tx) => {
+          setEditing(tx);
+          setTxOpen(true);
+        }}
+        onDelete={async (tx) => {
+          if (
+            !(await ask({
+              title: `Delete "${tx.description}"?`,
+              description: "It will stay in the Trashbin for 15 days.",
+            }))
+          )
+            return;
+          update((d) => moveToTrash(d, "transaction", tx.id));
+          toast("Moved to Trashbin");
+        }}
+        onQuickReturn={(expense, kind) => setQuick({ expense, kind })}
+        onCollect={(target) => setCollect(target)}
+      />
+      <QuickReturnDialog value={quick} onClose={() => setQuick(null)} />
+      <CollectionDialog loan={collect} onClose={() => setCollect(null)} />
     </>
   );
 }

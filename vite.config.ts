@@ -16,13 +16,9 @@ export default defineConfig({
       port: 3000,
       allowedHosts: true,
     },
-    optimizeDeps: {
-      rolldownOptions: {
-        output: {
-          comments: false,
-        },
-      },
-    },
+  },
+  nitro: {
+    preset: "node-server",
   },
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).

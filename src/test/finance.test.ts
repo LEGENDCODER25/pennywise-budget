@@ -1,24 +1,54 @@
 import { describe, expect, it } from "vitest";
 import {
   accountBalance,
+  buildBackupPayload,
+  canReturn,
   debtRemaining,
-  spendingBreakdown,
-  tagBreakdown,
+  deleteForever,
+  emptyData,
+  filterTransactionsByDateRange,
+  hashPin,
+  importCsv,
+  importGenericJson,
   incomeTotal,
+  isAutoBackupDue,
+  isPin,
+  lentEntries,
+  lentRemaining,
+  monthlyReport,
+  moveAllToTrash,
+  moveItem,
+  moveToTrash,
+  netWorth,
+  nextDueDate,
+  payableOwed,
+  personAccountOptions,
+  personAccountSummaries,
+  purgeTrash,
+  reportSummary,
+  restoreFromTrash,
+  returnedAmount,
+  returnedOnSplit,
+  returnOneSplit,
+  returnSplits,
+  runningBalances,
+  searchAll,
   signed,
+  spendingBreakdown,
+  splitLentId,
+  subcategoryTransactions,
+  tagBreakdown,
+  toCSV,
+  totalBalance,
+  trashDaysLeft,
+  TRASH_DAYS,
+  validateCollection,
+  validateReturn,
+  validateSplits,
   validateTransfer,
   adjustStockQuantity,
-  toCSV,
-  emptyData,
-  netWorth,
-  validateSplits,
-  lentRemaining,
-  validateCollection,
-  returnSplits,
-  returnedAmount,
-  validateReturn,
-  type Transaction,
   type FinanceData,
+  type Transaction,
 } from "@/lib/finance";
 
 function data(): FinanceData {
@@ -281,5 +311,725 @@ describe("purposes and split tags", () => {
   it("gives older saved data the default purpose list but keeps a saved one", () => {
     expect(_norm({ accounts: [] }).purposes.length).toBeGreaterThan(0);
     expect(_norm({ purposes: ["Travel"] }).purposes).toEqual(["Travel"]);
+  });
+});
+
+describe("lending, borrowing, and loan exclusion from totalBalance", () => {
+  it("excludes loans and payables from totalBalance, decreases on lent/payback, increases on collect/borrow", () => {
+    const d: FinanceData = {
+      ...emptyData(),
+      accounts: [
+        { id: "chk", name: "Checking", type: "checking", openingBalance: 1000 },
+        { id: "car", name: "Car Loan", type: "loan", openingBalance: -15000 },
+        {
+          id: "pay",
+          name: "Borrowed from Alex",
+          type: "payable",
+          openingBalance: 0,
+          lender: "Alex",
+        },
+      ],
+    };
+    expect(totalBalance(d)).toBe(1000);
+    expect(netWorth(d).liabilities).toBe(15000);
+
+    // Borrow $300 into checking
+    d.transactions.push({
+      id: "borrow1",
+      accountId: "pay",
+      toAccountId: "chk",
+      date: "2026-12-01",
+      description: "Borrowed — Alex",
+      kind: "transfer",
+      amount: 300,
+      splits: [],
+      tags: [],
+    });
+    expect(totalBalance(d)).toBe(1300);
+    expect(payableOwed(d, "pay")).toBe(300);
+
+    // Payback $100 from checking to payable
+    d.transactions.push({
+      id: "payback1",
+      accountId: "chk",
+      toAccountId: "pay",
+      date: "2026-12-02",
+      description: "Payback — Alex",
+      kind: "transfer",
+      amount: 100,
+      splits: [],
+      tags: [],
+      comment: "First installment",
+    });
+    expect(totalBalance(d)).toBe(1200);
+    expect(payableOwed(d, "pay")).toBe(200);
+
+    // Lend $250 from checking
+    d.transactions.push({
+      id: "lent1",
+      accountId: "chk",
+      date: "2026-12-03",
+      description: "Lent to Pat",
+      kind: "lent",
+      amount: 250,
+      splits: [],
+      tags: [],
+      borrower: "Pat",
+    });
+    expect(totalBalance(d)).toBe(950);
+
+    // Collect $50 back with comment
+    d.transactions.push({
+      id: "col1",
+      accountId: "chk",
+      date: "2026-12-04",
+      description: "Collection — Pat",
+      kind: "collection",
+      amount: 50,
+      splits: [],
+      tags: [],
+      lentId: "lent1",
+      borrower: "Pat",
+      comment: "Cash back",
+    });
+    expect(totalBalance(d)).toBe(1000);
+  });
+});
+
+describe("split returns and credit return validation", () => {
+  it("applies return to selected split category and blocks over-returns on that split", () => {
+    const d = data();
+    const exp: Transaction = {
+      id: "split-exp",
+      accountId: "chk",
+      date: "2026-12-01",
+      description: "Store run",
+      kind: "expense",
+      amount: 100,
+      splits: [
+        { categoryId: "food", subcategoryId: "groceries", amount: 70 },
+        { categoryId: "home", subcategoryId: "supplies", amount: 30 },
+      ],
+      tags: [],
+    };
+    d.transactions = [exp];
+
+    expect(canReturn(exp)).toBe(true);
+    expect(validateReturn(d, exp, 31, 1)).toMatch(/Only \$30\.00/);
+    expect(validateReturn(d, exp, 20, 1)).toBeNull();
+
+    const retSplits = returnOneSplit(exp, 1, 20);
+    expect(retSplits).toEqual([{ categoryId: "home", subcategoryId: "supplies", amount: 20 }]);
+
+    d.transactions.push({
+      id: "ret1",
+      accountId: "chk",
+      date: "2026-12-02",
+      description: "Refund",
+      kind: "refund",
+      amount: 20,
+      splits: retSplits,
+      tags: [],
+      originalExpenseId: "split-exp",
+    });
+
+    expect(returnedOnSplit(d, exp, 0)).toBe(0);
+    expect(returnedOnSplit(d, exp, 1)).toBe(20);
+    expect(validateReturn(d, exp, 11, 1)).toMatch(/Only \$10\.00/);
+    expect(validateReturn(d, exp, 10, 1)).toBeNull();
+  });
+
+  it("blocks refunds and reimbursements on credit transactions", () => {
+    const d = data();
+    const creditExp: Transaction = {
+      id: "cred-exp",
+      accountId: "chk",
+      date: "2026-12-01",
+      description: "Credit adjustment",
+      kind: "expense",
+      direction: "credit",
+      amount: 50,
+      splits: [{ categoryId: "c", amount: 50 }],
+      tags: [],
+    };
+    expect(canReturn(creditExp)).toBe(false);
+    expect(validateReturn(d, creditExp, 10)).toMatch(/Credit/);
+  });
+});
+
+describe("running balances, ordering, trash, search, reports, and imports", () => {
+  it("computes chronological running balance after each transaction", () => {
+    const d = data();
+    const map = runningBalances(d, "chk");
+    expect(map.get("1")).toBe(1500);
+    expect(map.get("2")).toBe(1200);
+  });
+
+  it("reorders accounts and categories cleanly with moveItem", () => {
+    expect(moveItem(["a", "b", "c"], 1, -1)).toEqual(["b", "a", "c"]);
+    expect(moveItem(["a", "b", "c"], 0, -1)).toEqual(["a", "b", "c"]);
+    expect(moveItem(["a", "b", "c"], 1, 1)).toEqual(["a", "c", "b"]);
+  });
+
+  it("moves items to trash, restores, hashes PIN, and auto-purges after 15 days", async () => {
+    const d = data();
+    const now = new Date("2026-12-10T00:00:00Z");
+    const trashed = moveToTrash(d, "transaction", "1", now);
+    expect(trashed.transactions).toHaveLength(1);
+    expect(trashed.trash).toHaveLength(1);
+    expect(trashDaysLeft(trashed.trash[0]!, now)).toBe(TRASH_DAYS);
+
+    const restored = restoreFromTrash(trashed, trashed.trash[0]!.id);
+    expect(restored.transactions).toHaveLength(2);
+    expect(restored.trash).toHaveLength(0);
+
+    const stillKept = purgeTrash(trashed, new Date("2026-12-24T00:00:00Z"));
+    expect(stillKept.trash).toHaveLength(1);
+
+    const expired = purgeTrash(trashed, new Date("2026-12-26T00:00:00Z"));
+    expect(expired.trash).toHaveLength(0);
+
+    const deleted = deleteForever(trashed, trashed.trash[0]!.id);
+    expect(deleted.trash).toHaveLength(0);
+
+    expect(isPin("1234")).toBe(true);
+    expect(isPin("12a4")).toBe(false);
+    const h1 = await hashPin("1234");
+    const h2 = await hashPin("1234");
+    const h3 = await hashPin("4321");
+    expect(h1).toBe(h2);
+    expect(h1).not.toBe(h3);
+  });
+
+  it("searches across transactions, comments, categories, and accounts", () => {
+    const d = data();
+    d.categories = [{ id: "c", name: "Groceries", subcategories: [{ id: "s1", name: "Organic" }] }];
+    d.transactions[0]!.comment = "Bonus check memo";
+    expect(searchAll(d, "bonus").transactions.map((t) => t.id)).toEqual(["1"]);
+    expect(searchAll(d, "organic").categories.map((c) => c.id)).toEqual(["c"]);
+    expect(searchAll(d, "checking").accounts.map((a) => a.id)).toEqual(["chk"]);
+  });
+
+  it("summarizes monthly reports and imports CSV and generic JSON", () => {
+    const d = data();
+    const rep = monthlyReport(d, "2026-01");
+    expect(rep.income).toBe(500);
+    expect(rep.spent).toBe(300);
+    expect(rep.net).toBe(200);
+
+    const csv =
+      "Date,Description,Amount,Category,Notes\n2026-12-01,Coffee,-4.50,Dining,Morning latte\n2026-12-02,Salary,1000,Work,Pay";
+    const csvRes = importCsv(d, csv, "chk");
+    expect(csvRes.added).toBe(2);
+    expect(csvRes.skipped).toBe(0);
+    expect(csvRes.data.transactions.some((t) => t.comment === "Morning latte")).toBe(true);
+
+    const jsonRes = importGenericJson(
+      d,
+      [{ date: "2026-12-05", description: "Bookstore", amount: -19.99, category: "Books" }],
+      "chk",
+    );
+    expect(jsonRes.added).toBe(1);
+    expect(jsonRes.data.categories.some((c) => c.name === "Books")).toBe(true);
+  });
+});
+
+describe("split expenses linked to Lent and subcategory transaction drilldown", () => {
+  it("tracks split-lent receivables separately from spending while deducting the full expense from the account", () => {
+    const d: FinanceData = {
+      ...emptyData(),
+      accounts: [{ id: "chk", name: "Checking", type: "checking", openingBalance: 500 }],
+      categories: [
+        { id: "food", name: "Food", subcategories: [{ id: "dinner", name: "Dining Out" }] },
+      ],
+      transactions: [],
+    };
+
+    expect(
+      validateSplits(100, [
+        { categoryId: "food", subcategoryId: "dinner", amount: 30 },
+        { categoryId: "", amount: 70, isLent: true, borrower: "" },
+      ]),
+    ).toMatch(/borrower/i);
+
+    const splitExp: Transaction = {
+      id: "tx-dinner",
+      accountId: "chk",
+      date: "2026-12-06",
+      description: "Group dinner",
+      kind: "expense",
+      amount: 100,
+      splits: [
+        { categoryId: "food", subcategoryId: "dinner", amount: 30 },
+        { categoryId: "", amount: 70, isLent: true, borrower: "Sam", lentId: "lent-sam-1" },
+      ],
+      tags: [],
+    };
+    d.transactions.push(splitExp);
+
+    expect(accountBalance(d, "chk")).toBe(400);
+    expect(totalBalance(d)).toBe(400);
+    expect(spendingBreakdown(d)).toEqual([
+      {
+        categoryId: "food",
+        name: "Food",
+        total: 30,
+        subs: [{ id: "dinner", name: "Dining Out", total: 30 }],
+      },
+    ]);
+
+    const entries = lentEntries(d);
+    expect(entries).toHaveLength(1);
+    expect(entries[0]?.id).toBe("lent-sam-1");
+    expect(entries[0]?.fromSplit).toBe(true);
+    expect(entries[0]?.borrower).toBe("Sam");
+    expect(lentRemaining(d, splitLentId("tx-dinner", 1, splitExp.splits[1]!))).toBe(70);
+    // Net worth: $400 cash + $70 receivable = $470
+    expect(netWorth(d).net).toBe(470);
+    // Return splits only apportion non-lent lines
+    expect(returnSplits(splitExp, 15)).toEqual([
+      { categoryId: "food", subcategoryId: "dinner", amount: 15 },
+    ]);
+
+    // Collect $50 of the $70 lent split
+    expect(validateCollection(d, "lent-sam-1", "chk", 80)).toMatch(/exceeds/);
+    expect(validateCollection(d, "lent-sam-1", "chk", 50)).toBeNull();
+    d.transactions.push({
+      id: "col-sam",
+      accountId: "chk",
+      date: "2026-12-07",
+      description: "Collection — Sam",
+      kind: "collection",
+      amount: 50,
+      splits: [],
+      tags: [],
+      lentId: "lent-sam-1",
+      borrower: "Sam",
+    });
+
+    expect(accountBalance(d, "chk")).toBe(450);
+    expect(lentRemaining(d, "lent-sam-1")).toBe(20);
+    expect(netWorth(d).net).toBe(470);
+
+    const rep = reportSummary(d, d.transactions);
+    expect(rep.spent).toBe(30);
+    expect(rep.lent).toBe(70);
+    expect(rep.collected).toBe(50);
+  });
+
+  it("lists individual underlying transactions per subcategory including refunds and excluding isLent splits", () => {
+    const d: FinanceData = {
+      ...emptyData(),
+      accounts: [{ id: "chk", name: "Checking", type: "checking", openingBalance: 1000 }],
+      categories: [
+        {
+          id: "food",
+          name: "Food",
+          subcategories: [
+            { id: "groc", name: "Groceries" },
+            { id: "dine", name: "Dining Out" },
+          ],
+        },
+      ],
+      transactions: [
+        {
+          id: "t1",
+          accountId: "chk",
+          date: "2026-12-01",
+          description: "Market haul",
+          kind: "expense",
+          amount: 80,
+          splits: [
+            { categoryId: "food", subcategoryId: "groc", amount: 55 },
+            { categoryId: "food", subcategoryId: "dine", amount: 25 },
+          ],
+          tags: [],
+        },
+        {
+          id: "t2",
+          accountId: "chk",
+          date: "2026-12-03",
+          description: "Spoiled milk refund",
+          kind: "refund",
+          amount: 10,
+          splits: [{ categoryId: "food", subcategoryId: "groc", amount: 10 }],
+          tags: [],
+          originalExpenseId: "t1",
+        },
+        {
+          id: "t3",
+          accountId: "chk",
+          date: "2026-12-04",
+          description: "Shared lunch",
+          kind: "expense",
+          amount: 40,
+          splits: [
+            { categoryId: "food", subcategoryId: "dine", amount: 20 },
+            { categoryId: "", amount: 20, isLent: true, borrower: "Pat" },
+          ],
+          tags: [],
+        },
+      ],
+    };
+
+    const grocTxs = subcategoryTransactions(d, "food", "groc");
+    expect(grocTxs.map((r) => [r.tx.id, r.spentAmount])).toEqual([
+      ["t2", -10],
+      ["t1", 55],
+    ]);
+
+    const dineTxs = subcategoryTransactions(d, "food", "dine");
+    expect(dineTxs.map((r) => [r.tx.id, r.spentAmount])).toEqual([
+      ["t3", 20],
+      ["t1", 25],
+    ]);
+  });
+});
+
+describe("custom date range reports and universal Trashbin", () => {
+  it("filters transactions and computes reportSummary over a custom date range", () => {
+    const d: FinanceData = {
+      ...emptyData(),
+      accounts: [{ id: "chk", name: "Checking", type: "checking", openingBalance: 1000 }],
+      categories: [{ id: "food", name: "Food", subcategories: [] }],
+      transactions: [
+        {
+          id: "a",
+          accountId: "chk",
+          date: "2026-11-28",
+          description: "Before range",
+          kind: "expense",
+          amount: 50,
+          splits: [{ categoryId: "food", amount: 50 }],
+          tags: [],
+        },
+        {
+          id: "b",
+          accountId: "chk",
+          date: "2026-12-02",
+          description: "In range income",
+          kind: "income",
+          amount: 400,
+          splits: [{ categoryId: "food", amount: 400 }],
+          tags: [],
+        },
+        {
+          id: "c",
+          accountId: "chk",
+          date: "2026-12-10",
+          description: "In range expense",
+          kind: "expense",
+          amount: 120,
+          splits: [{ categoryId: "food", amount: 120 }],
+          tags: [],
+        },
+        {
+          id: "d",
+          accountId: "chk",
+          date: "2026-12-20",
+          description: "After range",
+          kind: "expense",
+          amount: 75,
+          splits: [{ categoryId: "food", amount: 75 }],
+          tags: [],
+        },
+      ],
+    };
+
+    const ranged = filterTransactionsByDateRange(d.transactions, "2026-12-01", "2026-12-15");
+    expect(ranged.map((t) => t.id)).toEqual(["b", "c"]);
+    const summary = reportSummary(d, ranged);
+    expect(summary.income).toBe(400);
+    expect(summary.spent).toBe(120);
+    expect(summary.net).toBe(280);
+  });
+
+  it("moves debts, budgets, stock, recurring rules, purposes, subcategories, and bulk clear into Trashbin and restores them", () => {
+    const d: FinanceData = {
+      ...data(),
+      categories: [
+        { id: "food", name: "Food", subcategories: [{ id: "groc", name: "Groceries" }] },
+      ],
+      budgets: [{ categoryId: "food", amount: 300 }],
+      stock: [{ id: "s1", name: "Coffee beans", unit: "kg", quantity: 2 }],
+      recurring: [
+        {
+          id: "r1",
+          frequency: "monthly",
+          nextDate: "2027-01-01",
+          template: {
+            accountId: "chk",
+            description: "Rent",
+            kind: "expense",
+            amount: 1000,
+            splits: [{ categoryId: "food", amount: 1000 }],
+            tags: [],
+          },
+        },
+      ],
+      settings: { language: "en", pinHash: "abc123" },
+    };
+
+    let state = moveToTrash(d, "debt", "loan");
+    state = moveToTrash(state, "budget", "food");
+    state = moveToTrash(state, "stock", "s1");
+    state = moveToTrash(state, "recurring", "r1");
+    state = moveToTrash(state, "purpose", "Personal");
+    state = moveToTrash(state, "subcategory", "groc");
+
+    expect(state.debts).toHaveLength(0);
+    expect(state.budgets).toHaveLength(0);
+    expect(state.stock).toHaveLength(0);
+    expect(state.recurring).toHaveLength(0);
+    expect(state.purposes).not.toContain("Personal");
+    expect(state.categories[0]?.subcategories).toHaveLength(0);
+    expect(state.trash).toHaveLength(6);
+
+    for (const entry of [...state.trash]) {
+      state = restoreFromTrash(state, entry.id);
+    }
+    expect(state.debts).toHaveLength(1);
+    expect(state.budgets).toHaveLength(1);
+    expect(state.stock).toHaveLength(1);
+    expect(state.recurring).toHaveLength(1);
+    expect(state.purposes).toContain("Personal");
+    expect(state.categories[0]?.subcategories).toHaveLength(1);
+    expect(state.trash).toHaveLength(0);
+
+    const cleared = moveAllToTrash(state);
+    expect(cleared.accounts).toHaveLength(0);
+    expect(cleared.categories).toHaveLength(0);
+    expect(cleared.transactions).toHaveLength(0);
+    expect(cleared.debts).toHaveLength(0);
+    expect(cleared.stock).toHaveLength(0);
+    expect(cleared.budgets).toHaveLength(0);
+    expect(cleared.recurring).toHaveLength(0);
+    expect(cleared.settings.pinHash).toBe("abc123");
+    expect(cleared.trash.length).toBeGreaterThanOrEqual(8);
+  });
+});
+
+describe("credit card dates, opening balance recalculation, and auto-backup", () => {
+  it("computes upcoming statement and due dates for credit cards and preserves them in normalizeData", () => {
+    expect(nextDueDate(5, "2026-12-10")).toBe("2027-01-05");
+    expect(nextDueDate(25, "2026-12-10")).toBe("2026-12-25");
+    expect(nextDueDate(31, "2026-02-10")).toBe("2026-02-28");
+
+    const normalized = _norm({
+      accounts: [
+        {
+          id: "cc1",
+          name: "Visa",
+          type: "credit",
+          openingBalance: -150,
+          statementDay: 5,
+          dueDay: 25,
+        },
+      ],
+    });
+    expect(normalized.accounts[0]?.statementDay).toBe(5);
+    expect(normalized.accounts[0]?.dueDay).toBe(25);
+  });
+
+  it("recalculates current and running balances when openingBalance is adjusted", () => {
+    const d = data();
+    expect(accountBalance(d, "chk")).toBe(1200);
+    expect(runningBalances(d, "chk").get("1")).toBe(1500);
+    expect(runningBalances(d, "chk").get("2")).toBe(1200);
+
+    const adjusted: FinanceData = {
+      ...d,
+      accounts: d.accounts.map((a) => (a.id === "chk" ? { ...a, openingBalance: 1500 } : a)),
+    };
+    expect(accountBalance(adjusted, "chk")).toBe(1700);
+    expect(runningBalances(adjusted, "chk").get("1")).toBe(2000);
+    expect(runningBalances(adjusted, "chk").get("2")).toBe(1700);
+  });
+
+  it("evaluates auto-backup schedule rules and builds valid backup payloads", () => {
+    const now = new Date("2026-12-10T12:00:00.000Z");
+    expect(isAutoBackupDue(undefined, now)).toBe(false);
+    expect(isAutoBackupDue({ enabled: false, frequency: "daily" }, now)).toBe(false);
+    expect(isAutoBackupDue({ enabled: true, frequency: "daily" }, now)).toBe(true);
+    expect(isAutoBackupDue({ enabled: true, frequency: "on_change" }, now)).toBe(true);
+
+    expect(
+      isAutoBackupDue(
+        { enabled: true, frequency: "daily", lastBackupAt: "2026-12-10T01:00:00.000Z" },
+        now,
+      ),
+    ).toBe(false);
+    expect(
+      isAutoBackupDue(
+        { enabled: true, frequency: "daily", lastBackupAt: "2026-12-09T11:59:59.000Z" },
+        now,
+      ),
+    ).toBe(true);
+
+    expect(
+      isAutoBackupDue(
+        { enabled: true, frequency: "weekly", lastBackupAt: "2026-12-05T12:00:00.000Z" },
+        now,
+      ),
+    ).toBe(false);
+    expect(
+      isAutoBackupDue(
+        { enabled: true, frequency: "weekly", lastBackupAt: "2026-12-03T11:59:59.000Z" },
+        now,
+      ),
+    ).toBe(true);
+
+    const d = data();
+    d.settings.autoBackup = { enabled: true, frequency: "weekly", folderName: "Backups" };
+    const normalized = _norm(JSON.parse(buildBackupPayload(d, now)));
+    expect(normalized.settings.autoBackup).toEqual({
+      enabled: true,
+      frequency: "weekly",
+      folderName: "Backups",
+    });
+  });
+});
+
+import { originalTransaction, relatedTransactions } from "@/lib/transaction-links";
+describe("person account consolidation and dual collection", () => {
+  it("consolidates multiple lent, split-lent, and borrowed transactions under one person account", () => {
+    const d: FinanceData = {
+      ...emptyData(),
+      personAccounts: [
+        { id: "p-abc", name: "abc" },
+        { id: "p-bcd", name: "bcd" },
+      ],
+      accounts: [
+        { id: "chk", name: "Checking", type: "checking", openingBalance: 500 },
+        { id: "sav", name: "Savings", type: "savings", openingBalance: 100 },
+        {
+          id: "pay-abc",
+          name: "abc Loan",
+          type: "payable",
+          openingBalance: 0,
+          lender: "abc",
+          personId: "p-abc",
+        },
+      ],
+      categories: [{ id: "food", name: "Food", subcategories: [] }],
+      transactions: [
+        {
+          id: "l1",
+          accountId: "chk",
+          date: "2026-12-01",
+          description: "Coffee for abc",
+          kind: "lent",
+          amount: 10,
+          splits: [],
+          tags: [],
+          borrower: "abc",
+          personId: "p-abc",
+        },
+        {
+          id: "l2",
+          accountId: "chk",
+          date: "2026-12-02",
+          description: "Lunch split",
+          kind: "expense",
+          amount: 20,
+          splits: [
+            { categoryId: "food", amount: 15 },
+            {
+              categoryId: "",
+              amount: 5,
+              isLent: true,
+              borrower: "abc",
+              personId: "p-abc",
+              lentId: "split-abc-1",
+            },
+          ],
+          tags: [],
+        },
+        {
+          id: "l3-legacy",
+          accountId: "chk",
+          date: "2026-12-03",
+          description: "Single-line lent expense",
+          kind: "expense",
+          amount: 12,
+          splits: [
+            { categoryId: "", amount: 12, isLent: true, borrower: "bcd", lentId: "split-bcd-1" },
+          ],
+          tags: [],
+        },
+      ],
+    };
+
+    expect(
+      validateSplits(12, [
+        { categoryId: "", amount: 12, isLent: true, borrower: "bcd", personId: "p-bcd" },
+      ]),
+    ).toBeNull();
+
+    const summaries = personAccountSummaries(d);
+    expect(summaries).toHaveLength(2);
+    const abc = summaries.find((p) => p.personId === "p-abc");
+    const bcd = summaries.find((p) => p.personId === "p-bcd");
+    expect(abc?.lentTotal).toBe(15);
+    expect(abc?.lentRemaining).toBe(15);
+    expect(abc?.netBalance).toBe(15);
+    expect(abc?.transactionCount).toBe(2);
+    expect(bcd?.lentRemaining).toBe(12);
+    expect(personAccountOptions(d).map((o) => o.name)).toEqual(["abc", "bcd"]);
+
+    // Borrow $4 from abc -> combined net balance becomes $15 - $4 = $11
+    d.transactions.push({
+      id: "bor-1",
+      accountId: "pay-abc",
+      toAccountId: "chk",
+      date: "2026-12-04",
+      description: "Borrowed — abc",
+      kind: "transfer",
+      amount: 4,
+      splits: [],
+      tags: [],
+    });
+    const abcAfterBorrow = personAccountSummaries(d).find((p) => p.personId === "p-abc");
+    expect(abcAfterBorrow?.borrowedRemaining).toBe(4);
+    expect(abcAfterBorrow?.netBalance).toBe(11);
+    expect(abcAfterBorrow?.transactionCount).toBe(3);
+
+    // Settle all lent entries for abc into Savings with comments, linking back to original transactions
+    for (const entry of abcAfterBorrow!.lentEntries) {
+      const rem = lentRemaining(d, entry.id);
+      if (rem > 0) {
+        d.transactions.push({
+          id: `col-${entry.id}`,
+          accountId: "sav",
+          date: "2026-12-05",
+          description: `Collection — ${abcAfterBorrow!.name}`,
+          kind: "collection",
+          amount: rem,
+          splits: [],
+          tags: [],
+          lentId: entry.id,
+          borrower: abcAfterBorrow!.name,
+          personId: "p-abc",
+          comment: "Settled all via bank transfer",
+          includeInTotal: entry.includeInTotal,
+        });
+      }
+    }
+
+    expect(accountBalance(d, "sav")).toBe(115);
+    const abcSettled = personAccountSummaries(d).find((p) => p.personId === "p-abc");
+    expect(abcSettled?.lentRemaining).toBe(0);
+    expect(abcSettled?.netBalance).toBe(-4);
+
+    const colL1 = d.transactions.find((tx) => tx.id === "col-l1")!;
+    const colL2 = d.transactions.find((tx) => tx.id === "col-split-abc-1")!;
+    expect(originalTransaction(d, colL1)?.id).toBe("l1");
+    expect(originalTransaction(d, colL2)?.id).toBe("l2");
+    expect(
+      relatedTransactions(
+        d,
+        d.transactions.find((tx) => tx.id === "l2")!,
+      ).map((tx) => tx.id),
+    ).toEqual(["col-split-abc-1"]);
   });
 });

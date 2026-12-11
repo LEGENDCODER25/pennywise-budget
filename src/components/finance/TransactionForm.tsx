@@ -7,26 +7,34 @@ import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
-  accountBalance,
-  LENT_CATEGORY_ID,
+  advance,
+  canReturn,
+  categoryLabel,
+  isUncategorized,
+  KIND_LABEL,
+  legacyPersonKey,
   money,
+  personAccountOptions,
+  splitLentId,
   splitRemaining,
+  TX_TYPES,
   uid,
+  validateReturn,
   validateSplits,
   validateTransfer,
-  advance,
-  type Account,
   type Frequency,
   type Recurring,
-  TX_TYPES,
-  KIND_LABEL,
-  isUncategorized,
   type Split,
   type Transaction,
   type TxKind,
 } from "@/lib/finance";
+import { borrowingTransactions } from "@/lib/transaction-links";
 import { useFinance } from "@/lib/finance-store";
+import { useT } from "@/lib/i18n";
+import { MoneyInput, formatMoneyInput } from "./MoneyInput";
 import { NativeSelect } from "./NativeSelect";
+import { PersonAccountSelect } from "./PersonAccountSelect";
+import { FieldLabel, RequiredMark } from "./RequiredLabel";
 
 const parseTags = (s: string) => [
   ...new Set(
@@ -41,104 +49,183 @@ interface Row {
   key: string;
   categoryId: string;
   subcategoryId: string;
-  personAccountId: string;
   amount: string;
   tags: string;
+  isLent: boolean;
+  borrower: string;
+  personId: string;
+  personKey: string;
+  lentId: string;
 }
 
 export function TransactionDialog({
   open,
   onOpenChange,
   initial,
+  defaultAccountId,
+  defaultKind,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   initial?: Transaction | undefined;
+  defaultAccountId?: string | undefined;
+  defaultKind?: TxKind | undefined;
 }) {
+  const { t } = useT();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle className="font-display text-2xl">
-            {initial ? "Edit transaction" : "New transaction"}
+            {initial ? t("editTransaction") : t("newTransaction")}
           </DialogTitle>
         </DialogHeader>
-        <TxForm initial={initial} onDone={() => onOpenChange(false)} />
+        {open && (
+          <TxForm
+            key={`${initial?.id ?? "new"}-${defaultAccountId ?? ""}-${defaultKind ?? ""}`}
+            initial={initial}
+            defaultAccountId={defaultAccountId}
+            defaultKind={defaultKind}
+            onDone={() => onOpenChange(false)}
+          />
+        )}
       </DialogContent>
     </Dialog>
   );
 }
 
-function TxForm({ initial, onDone }: { initial?: Transaction | undefined; onDone: () => void }) {
+function TxForm({
+  initial,
+  defaultAccountId,
+  defaultKind,
+  onDone,
+}: {
+  initial?: Transaction | undefined;
+  defaultAccountId?: string | undefined;
+  defaultKind?: TxKind | undefined;
+  onDone: () => void;
+}) {
   const { data, update } = useFinance();
-  const [accountId, setAccountId] = useState(initial?.accountId ?? data.accounts[0]?.id ?? "");
+  const { t, kindLabel } = useT();
+  const initialAccId = initial?.accountId ?? defaultAccountId ?? data.accounts[0]?.id ?? "";
+  const initialAcc = data.accounts.find((a) => a.id === initialAccId);
+  const [accountId, setAccountId] = useState(initialAccId);
   const [date, setDate] = useState(initial?.date ?? new Date().toISOString().slice(0, 10));
   const [description, setDescription] = useState(initial?.description ?? "");
   const [kind, setKind] = useState<TxKind>(
-    initial?.kind ?? data.accounts[0]?.defaultMode ?? "expense",
+    initial?.kind ?? defaultKind ?? initialAcc?.defaultMode ?? "expense",
   );
-  const [amount, setAmount] = useState(initial ? String(initial.amount) : "");
+  const [amount, setAmount] = useState(initial ? formatMoneyInput(initial.amount) : "0.00");
   const [tags, setTags] = useState(initial?.tags.join(", ") ?? "");
+  const [comment, setComment] = useState(initial?.comment ?? "");
   const [debtId, setDebtId] = useState(initial?.debtId ?? "");
   const [toAccountId, setToAccount] = useState(initial?.toAccountId ?? "");
+  const [originalBorrowId, setOriginalBorrow] = useState(initial?.originalTransactionId ?? "");
   const [originalExpenseId, setOriginalExpense] = useState(initial?.originalExpenseId ?? "");
   const [direction, setDirection] = useState<"" | "credit" | "debit">(initial?.direction ?? "");
   const [includeInTotal, setInclude] = useState(initial?.includeInTotal !== false);
-  const [borrower, setBorrower] = useState(initial?.borrower ?? "");
-  const [personAccountId, setPersonAccountId] = useState(initial?.personAccountId ?? "");
-  const [addingPerson, setAddingPerson] = useState(false);
-  const [newPersonName, setNewPersonName] = useState("");
+  const personOpts = personAccountOptions(data);
+  const resolvePerson = (pid?: string, name?: string) => {
+    if (pid) {
+      const byId = personOpts.find((o) => o.personId === pid);
+      if (byId) return { key: byId.key, personId: byId.personId ?? "", name: byId.name };
+    }
+    const trimmed = name?.trim() ?? "";
+    if (!trimmed) return { key: "", personId: "", name: "" };
+    const byName = personOpts.find((o) => o.name.trim().toLowerCase() === trimmed.toLowerCase());
+    if (byName) return { key: byName.key, personId: byName.personId ?? "", name: byName.name };
+    return { key: legacyPersonKey(trimmed), personId: "", name: trimmed };
+  };
+
+  const initPerson = resolvePerson(initial?.personId, initial?.borrower);
+  const [borrower, setBorrower] = useState(initPerson.name);
+  const [personId, setPersonId] = useState(initPerson.personId);
+  const [personKey, setPersonKey] = useState(initPerson.key);
   const [purpose, setPurpose] = useState(initial?.purpose ?? "");
-  const [comment, setComment] = useState(initial?.comment ?? "");
   const [repeat, setRepeat] = useState<"" | Frequency>("");
   const isTransfer = kind === "transfer";
-  const isPersonTx = kind === "lent" || kind === "borrow";
   const noCats = isUncategorized(kind);
   const isReturn = kind === "refund" || kind === "reimbursement";
-  const personAccounts = data.accounts.filter((a) => a.type === "person" || a.type === "payable");
-  const selectedPerson = personAccounts.find((a) => a.id === personAccountId);
-  const selectedPersonNet = selectedPerson ? accountBalance(data, selectedPerson.id) : 0;
-  const mainAccounts = isPersonTx
-    ? data.accounts.filter((a) => a.type !== "person" || a.id === accountId)
-    : data.accounts;
-  const [addingRowPersonKey, setAddingRowPersonKey] = useState<string | null>(null);
-  const [newRowPersonName, setNewRowPersonName] = useState("");
+  const canLentSplit = kind === "expense" && direction !== "credit";
   const [split, setSplit] = useState((initial?.splits.length ?? 0) > 1);
-  const toRow = (s?: Split): Row => ({
-    key: uid(),
-    categoryId: s?.categoryId ?? "",
-    subcategoryId: s?.subcategoryId ?? "",
-    personAccountId: s?.personAccountId ?? "",
-    amount: s ? String(s.amount) : "",
-    tags: s?.tags?.join(", ") ?? "",
-  });
+  const toRow = (s?: Split, existingLentId?: string): Row => {
+    const p = resolvePerson(s?.personId, s?.borrower);
+    return {
+      key: uid(),
+      categoryId: s?.categoryId ?? "",
+      subcategoryId: s?.subcategoryId ?? "",
+      amount: s ? formatMoneyInput(s.amount) : "0.00",
+      tags: s?.tags?.join(", ") ?? "",
+      isLent: !!s?.isLent,
+      borrower: p.name,
+      personId: p.personId,
+      personKey: p.key,
+      lentId: s?.lentId ?? existingLentId ?? "",
+    };
+  };
   const [rows, setRows] = useState<Row[]>(
-    initial?.splits.length ? initial.splits.map(toRow) : [toRow()],
+    initial?.splits.length
+      ? initial.splits.map((s, idx) =>
+          toRow(s, s.isLent ? splitLentId(initial.id, idx, s) : undefined),
+        )
+      : [toRow()],
   );
 
   const total = Number(amount) || 0;
   const effectiveRows = split ? rows : rows.slice(0, 1);
-  const splits: Split[] = effectiveRows.map((r) => ({
-    categoryId: r.categoryId,
-    ...(r.categoryId !== LENT_CATEGORY_ID && r.subcategoryId
-      ? { subcategoryId: r.subcategoryId }
-      : {}),
-    ...(r.categoryId === LENT_CATEGORY_ID && r.personAccountId
-      ? { personAccountId: r.personAccountId }
-      : {}),
-    amount: split ? Number(r.amount) || 0 : total,
-    ...(parseTags(r.tags).length ? { tags: parseTags(r.tags) } : {}),
-  }));
-  const personLabel = selectedPerson?.name ?? borrower.trim();
+  const buildSplits = (assignNewLentIds: boolean): Split[] =>
+    effectiveRows.map((r) => {
+      const splitTags = parseTags(r.tags);
+      if (kind === "expense" && r.isLent) {
+        return {
+          categoryId: "",
+          amount: split ? Number(r.amount) || 0 : total,
+          isLent: true,
+          borrower: r.borrower.trim(),
+          ...(r.personId ? { personId: r.personId } : {}),
+          ...(r.lentId || assignNewLentIds ? { lentId: r.lentId || uid() } : {}),
+          ...(splitTags.length ? { tags: splitTags } : {}),
+        };
+      }
+      return {
+        categoryId: r.categoryId,
+        ...(r.subcategoryId ? { subcategoryId: r.subcategoryId } : {}),
+        amount: split ? Number(r.amount) || 0 : total,
+        ...(splitTags.length ? { tags: splitTags } : {}),
+      };
+    });
+  const splits = buildSplits(false);
+  const hasInvalidCreditLent =
+    kind === "expense" && direction === "credit" && effectiveRows.some((r) => r.isLent);
+  const linkedExpense =
+    isReturn && originalExpenseId
+      ? data.transactions.find((x) => x.id === originalExpenseId)
+      : undefined;
+  const isRepayment =
+    isTransfer && data.accounts.some((a) => a.id === toAccountId && a.type === "payable");
+  const borrows = isRepayment ? borrowingTransactions(data, toAccountId) : [];
+  const repaymentOriginal = borrows.some((tx) => tx.id === originalBorrowId)
+    ? originalBorrowId
+    : borrows.length === 1
+      ? (borrows[0]?.id ?? "")
+      : "";
+  const returnErr =
+    isReturn && !originalExpenseId && !initial
+      ? "Choose the original expense."
+      : linkedExpense && !initial
+        ? validateReturn(data, linkedExpense, total)
+        : null;
   const splitError = isTransfer
     ? validateTransfer(data, accountId, toAccountId, total)
-    : isPersonTx && !personLabel
-      ? "Choose or add a person."
+    : kind === "lent" && !borrower.trim()
+      ? "Enter the borrower's name."
       : noCats
         ? total > 0
           ? null
           : "Enter a total amount greater than zero."
-        : validateSplits(total, splits);
+        : hasInvalidCreditLent
+          ? "Credit (+) transactions cannot include a Lent split."
+          : validateSplits(total, splits);
   const error = !accountId
     ? "Add an account first."
     : !date
@@ -149,7 +236,9 @@ function TxForm({ initial, onDone }: { initial?: Transaction | undefined; onDone
           ? "Add a description."
           : !noCats && split && rows.length < 2
             ? "A split needs at least two lines."
-            : splitError;
+            : isRepayment && borrows.length > 0 && !repaymentOriginal
+              ? "Choose the original borrowing."
+              : (returnErr ?? splitError);
   const remaining = splitRemaining(total, splits);
 
   const setRow = (key: string, patch: Partial<Row>) =>
@@ -159,87 +248,38 @@ function TxForm({ initial, onDone }: { initial?: Transaction | undefined; onDone
     setSplit(on);
     if (on) {
       setRows((rs) => {
-        const first = { ...(rs[0] ?? toRow()), amount: rs[0]?.amount || amount };
+        const firstAmt = rs[0]?.amount && Number(rs[0].amount) > 0 ? rs[0].amount : amount;
+        const first = { ...(rs[0] ?? toRow()), amount: firstAmt };
         return rs.length >= 2 ? rs : [first, toRow()];
       });
     }
   };
 
-  const createPersonAccount = () => {
-    const trimmed = newPersonName.trim();
-    if (!trimmed) return;
-    const existing = personAccounts.find((a) => a.name.toLowerCase() === trimmed.toLowerCase());
-    if (existing) {
-      setPersonAccountId(existing.id);
-      setBorrower(existing.name);
-      setNewPersonName("");
-      setAddingPerson(false);
-      toast(`Selected ${existing.name}`);
-      return;
-    }
-    const created: Account = {
-      id: uid(),
-      name: trimmed,
-      type: "person",
-      openingBalance: 0,
-      includeInTotal: true,
-    };
-    update((d) => ({ ...d, accounts: [...d.accounts, created] }));
-    setPersonAccountId(created.id);
-    setBorrower(created.name);
-    setNewPersonName("");
-    setAddingPerson(false);
-    toast.success(`Added person account "${created.name}"`);
-  };
-
-  const createRowPersonAccount = (rowKey: string) => {
-    const trimmed = newRowPersonName.trim();
-    if (!trimmed) return;
-    const existing = personAccounts.find((a) => a.name.toLowerCase() === trimmed.toLowerCase());
-    if (existing) {
-      setRow(rowKey, { personAccountId: existing.id });
-      setNewRowPersonName("");
-      setAddingRowPersonKey(null);
-      toast(`Selected ${existing.name}`);
-      return;
-    }
-    const created: Account = {
-      id: uid(),
-      name: trimmed,
-      type: "person",
-      openingBalance: 0,
-      includeInTotal: true,
-    };
-    update((d) => ({ ...d, accounts: [...d.accounts, created] }));
-    setRow(rowKey, { personAccountId: created.id });
-    setNewRowPersonName("");
-    setAddingRowPersonKey(null);
-    toast.success(`Added person account "${created.name}"`);
-  };
-
   const save = () => {
     if (error) return;
+    const savedSplits = noCats ? [] : buildSplits(true);
     const tx: Transaction = {
       id: initial?.id ?? uid(),
       accountId,
       date,
       description: description.trim(),
       kind,
-      amount: total,
-      splits: noCats ? [] : splits,
+      amount: Math.round(total * 100) / 100,
+      splits: savedSplits,
       includeInTotal,
       ...(isTransfer ? { toAccountId } : !noCats && direction ? { direction } : {}),
-      ...(isPersonTx && selectedPerson ? { personAccountId: selectedPerson.id } : {}),
-      ...(noCats && !isTransfer && personLabel ? { borrower: personLabel } : {}),
-      ...(kind === "collection" && initial?.personAccountId
-        ? { personAccountId: initial.personAccountId }
-        : {}),
+      ...(noCats && kind !== "transfer" && borrower.trim() ? { borrower: borrower.trim() } : {}),
+      ...(noCats && kind !== "transfer" && personId ? { personId } : {}),
       ...(kind === "collection" && initial?.lentId ? { lentId: initial.lentId } : {}),
       ...(isReturn && originalExpenseId ? { originalExpenseId } : {}),
+      ...(isRepayment && repaymentOriginal ? { originalTransactionId: repaymentOriginal } : {}),
       ...(purpose ? { purpose } : {}),
       ...(comment.trim() ? { comment: comment.trim() } : {}),
       tags: [
-        ...new Set([...parseTags(tags), ...(noCats ? [] : splits.flatMap((s) => s.tags ?? []))]),
+        ...new Set([
+          ...parseTags(tags),
+          ...(noCats ? [] : savedSplits.flatMap((s) => s.tags ?? [])),
+        ]),
       ],
       ...(kind === "expense" && debtId ? { debtId } : {}),
     };
@@ -265,14 +305,16 @@ function TxForm({ initial, onDone }: { initial?: Transaction | undefined; onDone
   return (
     <div className="space-y-4">
       <div className="space-y-1.5">
-        <Label htmlFor="tx-type">Transaction type</Label>
+        <FieldLabel htmlFor="tx-type" required>
+          {t("transactionType")}
+        </FieldLabel>
         <NativeSelect id="tx-type" value={kind} onChange={(e) => setKind(e.target.value as TxKind)}>
           {(initial && !TX_TYPES.includes(initial.kind)
             ? [...TX_TYPES, initial.kind]
             : TX_TYPES
           ).map((k) => (
             <option key={k} value={k}>
-              {KIND_LABEL[k]}
+              {kindLabel(k, KIND_LABEL[k])}
             </option>
           ))}
         </NativeSelect>
@@ -297,14 +339,14 @@ function TxForm({ initial, onDone }: { initial?: Transaction | undefined; onDone
         </div>
       )}
       <div className="flex items-center justify-between">
-        <Label htmlFor="tx-include">Include in Total</Label>
+        <Label htmlFor="tx-include">{t("includeInTotal")}</Label>
         <Switch id="tx-include" checked={includeInTotal} onCheckedChange={setInclude} />
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1.5">
-          <Label htmlFor="tx-account">
-            {isTransfer ? "From Account" : kind === "borrow" ? "Receiving Account" : "Account"}
-          </Label>
+          <FieldLabel htmlFor="tx-account" required>
+            {isTransfer ? t("fromAccount") : t("account")}
+          </FieldLabel>
           <NativeSelect
             id="tx-account"
             value={accountId}
@@ -316,7 +358,7 @@ function TxForm({ initial, onDone }: { initial?: Transaction | undefined; onDone
                 );
             }}
           >
-            {mainAccounts.map((a) => (
+            {data.accounts.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name}
               </option>
@@ -325,7 +367,9 @@ function TxForm({ initial, onDone }: { initial?: Transaction | undefined; onDone
         </div>
         {isTransfer && (
           <div className="space-y-1.5">
-            <Label htmlFor="tx-to">To Account</Label>
+            <FieldLabel htmlFor="tx-to" required>
+              {t("toAccount")}
+            </FieldLabel>
             <NativeSelect
               id="tx-to"
               value={toAccountId}
@@ -342,114 +386,113 @@ function TxForm({ initial, onDone }: { initial?: Transaction | undefined; onDone
             </NativeSelect>
           </div>
         )}
-        {isPersonTx && (
+        {isRepayment && borrows.length > 0 && (
           <div className="space-y-1.5">
-            <Label htmlFor="tx-person">
-              {kind === "lent" ? "Lent to person" : "Borrowed from person"}
-            </Label>
-            <div className="flex gap-1.5">
-              <NativeSelect
-                id="tx-person"
-                value={personAccountId}
-                onChange={(e) => {
-                  const id = e.target.value;
-                  setPersonAccountId(id);
-                  const found = personAccounts.find((a) => a.id === id);
-                  if (found) setBorrower(found.name);
-                }}
-              >
-                <option value="">Choose person…</option>
-                {personAccounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </NativeSelect>
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                aria-label="Add new person account"
-                title="Create new person account"
-                onClick={() => setAddingPerson((v) => !v)}
-              >
-                <Plus className="size-4" />
-              </Button>
-            </div>
-            {addingPerson && (
-              <div className="flex gap-1.5 pt-1">
-                <Input
-                  aria-label="New person name"
-                  value={newPersonName}
-                  onChange={(e) => setNewPersonName(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      createPersonAccount();
-                    }
-                  }}
-                  placeholder="Person's name, e.g. Sam"
-                  className="h-8"
-                  autoFocus
-                />
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={!newPersonName.trim()}
-                  onClick={createPersonAccount}
-                >
-                  Create
-                </Button>
-              </div>
-            )}
-            {selectedPerson ? (
-              <p className="text-xs text-muted-foreground" data-testid="person-net-summary">
-                {selectedPersonNet > 0
-                  ? `Net lent to ${selectedPerson.name}: ${money(selectedPersonNet)}`
-                  : selectedPersonNet < 0
-                    ? `Net borrowed from ${selectedPerson.name}: ${money(-selectedPersonNet)}`
-                    : `Net balance with ${selectedPerson.name}: ${money(0)}`}
-              </p>
-            ) : (
-              initial?.borrower && (
-                <p className="text-xs text-muted-foreground">Legacy person: {initial.borrower}</p>
-              )
-            )}
+            <FieldLabel htmlFor="tx-borrow-original" required>
+              Original borrowing
+            </FieldLabel>
+            <NativeSelect
+              id="tx-borrow-original"
+              value={repaymentOriginal}
+              onChange={(event) => setOriginalBorrow(event.target.value)}
+            >
+              <option value="">Choose borrowing</option>
+              {borrows.map((tx) => (
+                <option key={tx.id} value={tx.id}>
+                  {tx.date} · {tx.description} · {money(tx.amount)}
+                </option>
+              ))}
+            </NativeSelect>
+          </div>
+        )}
+        {kind === "lent" && (
+          <div className="space-y-1.5">
+            <FieldLabel htmlFor="tx-borrower" required>
+              Person account
+            </FieldLabel>
+            <PersonAccountSelect
+              id="tx-borrower"
+              value={personKey}
+              onChange={(sel) => {
+                setPersonKey(sel.key);
+                setPersonId(sel.personId ?? "");
+                setBorrower(sel.name);
+              }}
+              placeholder="Choose person…"
+            />
           </div>
         )}
         {isReturn && (
           <div className="space-y-1.5">
-            <Label htmlFor="tx-original">Original expense (optional)</Label>
+            <FieldLabel htmlFor="tx-original" required>
+              Original expense
+            </FieldLabel>
             <NativeSelect
               id="tx-original"
               value={originalExpenseId}
               onChange={(e) => {
                 setOriginalExpense(e.target.value);
-                const expense = data.transactions.find((t) => t.id === e.target.value);
+                const expense = data.transactions.find((x) => x.id === e.target.value);
                 if (expense) {
-                  setSplit(expense.splits.length > 1);
-                  setRows(expense.splits.map((s) => toRow({ ...s, amount: 0 })));
+                  setSplit(false);
+                  const firstNonLent = expense.splits.find((s) => !s.isLent);
+                  if (firstNonLent) {
+                    setRows([toRow({ ...firstNonLent, amount: Number(amount) || 0 })]);
+                  }
                   setTags(expense.tags.join(", "));
                 }
               }}
             >
-              <option value="">No linked expense</option>
+              <option value="">Choose original expense</option>
               {data.transactions
-                .filter((t) => t.kind === "expense" && t.id !== initial?.id)
-                .map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.date} · {t.description} · {money(t.amount)}
+                .filter((x) => canReturn(x) && x.id !== initial?.id)
+                .map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.date} · {x.description} · {money(x.amount)}
                   </option>
                 ))}
             </NativeSelect>
+            {linkedExpense && linkedExpense.splits.filter((s) => !s.isLent).length > 1 && (
+              <div className="mt-2 rounded-md border border-border bg-muted/40 p-2">
+                <p className="mb-1.5 text-xs font-medium">{t("selectSplitReturn")}</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {linkedExpense.splits
+                    .filter((s) => !s.isLent)
+                    .map((s, idx) => (
+                      <Button
+                        key={`${s.categoryId}-${s.subcategoryId ?? ""}-${idx}`}
+                        type="button"
+                        size="sm"
+                        variant={
+                          !split &&
+                          rows[0]?.categoryId === s.categoryId &&
+                          (rows[0]?.subcategoryId ?? "") === (s.subcategoryId ?? "")
+                            ? "default"
+                            : "outline"
+                        }
+                        onClick={() => {
+                          setSplit(false);
+                          setRows([toRow({ ...s, amount: Number(amount) || 0 })]);
+                        }}
+                      >
+                        {categoryLabel(data, s)} ({money(s.amount)})
+                      </Button>
+                    ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
         <div className="space-y-1.5">
-          <Label htmlFor="tx-date">Date</Label>
+          <FieldLabel htmlFor="tx-date" required>
+            {t("date")}
+          </FieldLabel>
           <Input id="tx-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="tx-desc">Description</Label>
+          <FieldLabel htmlFor="tx-desc" required>
+            {t("description")}
+          </FieldLabel>
           <Input
             id="tx-desc"
             value={description}
@@ -458,20 +501,13 @@ function TxForm({ initial, onDone }: { initial?: Transaction | undefined; onDone
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="tx-amount">Total amount</Label>
-          <Input
-            id="tx-amount"
-            className="num"
-            type="number"
-            min="0"
-            step="0.01"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            placeholder="0.00"
-          />
+          <FieldLabel htmlFor="tx-amount" required>
+            {t("totalAmount")}
+          </FieldLabel>
+          <MoneyInput id="tx-amount" min="0" value={amount} onValueChange={setAmount} />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="tx-purpose">Purpose</Label>
+          <Label htmlFor="tx-purpose">{t("purpose")}</Label>
           <NativeSelect
             id="tx-purpose"
             value={purpose}
@@ -485,7 +521,7 @@ function TxForm({ initial, onDone }: { initial?: Transaction | undefined; onDone
             ))}
           </NativeSelect>
         </div>
-        {!initial && !isPersonTx && (
+        {!initial && kind !== "lent" && (
           <div className="space-y-1.5">
             <Label htmlFor="tx-repeat">Repeat</Label>
             <NativeSelect
@@ -500,21 +536,12 @@ function TxForm({ initial, onDone }: { initial?: Transaction | undefined; onDone
           </div>
         )}
         <div className="space-y-1.5">
-          <Label htmlFor="tx-tags">Tags</Label>
+          <Label htmlFor="tx-tags">{t("tags")}</Label>
           <Input
             id="tx-tags"
             value={tags}
             onChange={(e) => setTags(e.target.value)}
             placeholder="comma separated"
-          />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="tx-comment">Comment</Label>
-          <Input
-            id="tx-comment"
-            value={comment}
-            onChange={(e) => setComment(e.target.value)}
-            placeholder="optional note"
           />
         </div>
         {kind === "expense" && (
@@ -530,12 +557,24 @@ function TxForm({ initial, onDone }: { initial?: Transaction | undefined; onDone
             </NativeSelect>
           </div>
         )}
+        <div className="space-y-1.5 sm:col-span-2">
+          <Label htmlFor="tx-comment">{t("comments")}</Label>
+          <Input
+            id="tx-comment"
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+            placeholder="Optional note or memo"
+          />
+        </div>
       </div>
 
       {!noCats && (
         <div className="border-t border-border pt-3">
           <div className="mb-3 flex items-center justify-between gap-2">
-            <span className="text-sm font-medium">Category</span>
+            <span className="text-sm font-medium">
+              {t("category")}
+              <RequiredMark />
+            </span>
             <div className="grid grid-cols-2 gap-1 rounded-md bg-muted p-0.5 text-xs">
               <Button
                 type="button"
@@ -557,65 +596,76 @@ function TxForm({ initial, onDone }: { initial?: Transaction | undefined; onDone
           </div>
           <div className="space-y-2">
             {effectiveRows.map((r, i) => {
-              const isLentCat = r.categoryId === LENT_CATEGORY_ID;
-              const cat = isLentCat
-                ? undefined
-                : data.categories.find((c) => c.id === r.categoryId);
+              const cat = data.categories.find((c) => c.id === r.categoryId);
+              const showLentControls = canLentSplit && split;
+              const isLentLine = canLentSplit && r.isLent;
               return (
                 <div
                   key={r.key}
-                  className={`grid gap-2 rounded-md ${split ? "grid-cols-[1fr_1fr] border border-border p-2 sm:grid-cols-[1fr_1fr_6rem_auto]" : "grid-cols-2"}`}
+                  className={`grid gap-2 rounded-md ${split ? "grid-cols-[1fr_1fr] border border-border p-2 sm:grid-cols-[1fr_1fr_6.5rem_auto]" : "grid-cols-2"}`}
                 >
+                  {showLentControls && (
+                    <div className="col-span-full flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-muted-foreground">
+                        Line {i + 1}
+                      </span>
+                      <div className="grid grid-cols-2 gap-1 rounded-md bg-muted p-0.5 text-xs">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={!isLentLine ? "secondary" : "ghost"}
+                          className="h-6 px-2 text-xs"
+                          onClick={() => setRow(r.key, { isLent: false })}
+                        >
+                          {t("category")}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={isLentLine ? "secondary" : "ghost"}
+                          className="h-6 px-2 text-xs"
+                          onClick={() =>
+                            setRow(r.key, { isLent: true, categoryId: "", subcategoryId: "" })
+                          }
+                        >
+                          {t("markSplitAsLent")}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
                   <NativeSelect
                     aria-label={`Category ${i + 1}`}
-                    value={r.categoryId}
-                    onChange={(e) =>
-                      setRow(r.key, {
-                        categoryId: e.target.value,
-                        subcategoryId: "",
-                        personAccountId:
-                          e.target.value === LENT_CATEGORY_ID ? r.personAccountId : "",
-                      })
-                    }
+                    value={isLentLine ? "__lent__" : r.categoryId}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === "__lent__") {
+                        setRow(r.key, { isLent: true, categoryId: "", subcategoryId: "" });
+                      } else {
+                        setRow(r.key, { isLent: false, categoryId: val, subcategoryId: "" });
+                      }
+                    }}
                   >
                     <option value="">Category…</option>
+                    {canLentSplit && <option value="__lent__">{t("markSplitAsLent")}</option>}
                     {data.categories.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name}
                       </option>
                     ))}
-                    <option value={LENT_CATEGORY_ID}>Lent</option>
                   </NativeSelect>
-                  {isLentCat ? (
-                    <div className="flex gap-1">
-                      <NativeSelect
-                        aria-label={`Lent to person ${i + 1}`}
-                        value={r.personAccountId}
-                        onChange={(e) => setRow(r.key, { personAccountId: e.target.value })}
-                      >
-                        <option value="">Choose person…</option>
-                        {personAccounts
-                          .filter((a) => a.id !== accountId)
-                          .map((a) => (
-                            <option key={a.id} value={a.id}>
-                              {a.name}
-                            </option>
-                          ))}
-                      </NativeSelect>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="icon"
-                        aria-label={`Add person for line ${i + 1}`}
-                        title="Create new person account"
-                        onClick={() => {
-                          setAddingRowPersonKey((prev) => (prev === r.key ? null : r.key));
-                          setNewRowPersonName("");
-                        }}
-                      >
-                        <Plus className="size-4" />
-                      </Button>
-                    </div>
+                  {isLentLine ? (
+                    <PersonAccountSelect
+                      ariaLabel={`Person account for line ${i + 1}`}
+                      value={r.personKey}
+                      onChange={(sel) =>
+                        setRow(r.key, {
+                          personKey: sel.key,
+                          personId: sel.personId ?? "",
+                          borrower: sel.name,
+                        })
+                      }
+                      placeholder="Choose person…"
+                    />
                   ) : (
                     <NativeSelect
                       aria-label={`Subcategory ${i + 1}`}
@@ -633,15 +683,11 @@ function TxForm({ initial, onDone }: { initial?: Transaction | undefined; onDone
                   )}
                   {split && (
                     <>
-                      <Input
+                      <MoneyInput
                         aria-label={`Split amount ${i + 1}`}
-                        className="num"
-                        type="number"
                         min="0"
-                        step="0.01"
                         value={r.amount}
-                        onChange={(e) => setRow(r.key, { amount: e.target.value })}
-                        placeholder="0.00"
+                        onValueChange={(val) => setRow(r.key, { amount: val })}
                       />
                       <Button
                         type="button"
@@ -662,32 +708,6 @@ function TxForm({ initial, onDone }: { initial?: Transaction | undefined; onDone
                       />
                     </>
                   )}
-                  {isLentCat && addingRowPersonKey === r.key && (
-                    <div className="col-span-full flex gap-1.5 pt-1">
-                      <Input
-                        aria-label={`New person name ${i + 1}`}
-                        value={newRowPersonName}
-                        onChange={(e) => setNewRowPersonName(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            createRowPersonAccount(r.key);
-                          }
-                        }}
-                        placeholder="Person's name, e.g. Sam"
-                        className="h-8"
-                        autoFocus
-                      />
-                      <Button
-                        type="button"
-                        size="sm"
-                        disabled={!newRowPersonName.trim()}
-                        onClick={() => createRowPersonAccount(r.key)}
-                      >
-                        Create
-                      </Button>
-                    </div>
-                  )}
                 </div>
               );
             })}
@@ -701,7 +721,7 @@ function TxForm({ initial, onDone }: { initial?: Transaction | undefined; onDone
                 onClick={() =>
                   setRows((rs) => [
                     ...rs,
-                    { ...toRow(), amount: remaining > 0 ? remaining.toFixed(2) : "" },
+                    { ...toRow(), amount: remaining > 0 ? remaining.toFixed(2) : "0.00" },
                   ])
                 }
               >
@@ -718,10 +738,10 @@ function TxForm({ initial, onDone }: { initial?: Transaction | undefined; onDone
       {error && <p className="text-sm text-loss">{error}</p>}
       <div className="flex justify-end gap-2">
         <Button variant="outline" onClick={onDone}>
-          Cancel
+          {t("cancel")}
         </Button>
         <Button onClick={save} disabled={!!error}>
-          Save transaction
+          {t("save")}
         </Button>
       </div>
     </div>

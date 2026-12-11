@@ -1,13 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { Minus, Pencil, Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { PageTitle, Panel } from "@/components/finance/AppShell";
-import { adjustStockQuantity, uid } from "@/lib/finance";
-import { useFinance } from "@/lib/finance-store";
 import { useConfirm } from "@/components/finance/ConfirmDialog";
+import { InlineRename } from "@/components/finance/InlineRename";
+import { FieldLabel } from "@/components/finance/RequiredLabel";
+import { adjustStockQuantity, moveToTrash, uid } from "@/lib/finance";
+import { useFinance } from "@/lib/finance-store";
+import { useT } from "@/lib/i18n";
 
 export const Route = createFileRoute("/stock")({
   head: () => ({
@@ -22,8 +25,10 @@ export const Route = createFileRoute("/stock")({
   }),
   component: Stock,
 });
+
 function Stock() {
   const { data, update } = useFinance();
+  const { t } = useT();
   const ask = useConfirm();
   const [edit, setEdit] = useState<string | null>(null);
   const [name, setName] = useState("");
@@ -43,7 +48,7 @@ function Stock() {
     Number(quantity) >= 0;
   return (
     <>
-      <PageTitle title="Stock" sub={`${data.stock.length} items`} />
+      <PageTitle title={t("stockTitle")} sub={`${data.stock.length} items`} />
       <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
         <Panel>
           {!data.stock.length ? (
@@ -56,9 +61,33 @@ function Stock() {
                   className="flex flex-wrap items-center justify-between gap-3 py-3"
                 >
                   <div className="min-w-0">
-                    <p className="break-words font-medium">{item.name}</p>
-                    <p className="text-sm text-muted-foreground">
-                      <span className="num">{item.quantity}</span> {item.unit}
+                    <div className="break-words font-medium">
+                      <InlineRename
+                        value={item.name}
+                        onRename={(next) =>
+                          update((d) => ({
+                            ...d,
+                            stock: d.stock.map((s) =>
+                              s.id === item.id ? { ...s, name: next } : s,
+                            ),
+                          }))
+                        }
+                      />
+                    </div>
+                    <p className="flex items-center gap-1 text-sm text-muted-foreground">
+                      <span className="num">{item.quantity}</span>
+                      <InlineRename
+                        value={item.unit}
+                        ariaLabel={`Rename unit ${item.unit}`}
+                        onRename={(next) =>
+                          update((d) => ({
+                            ...d,
+                            stock: d.stock.map((s) =>
+                              s.id === item.id ? { ...s, unit: next } : s,
+                            ),
+                          }))
+                        }
+                      />
                     </p>
                   </div>
                   <div className="flex items-center gap-1">
@@ -101,8 +130,15 @@ function Stock() {
                       variant="ghost"
                       aria-label={`Delete ${item.name}`}
                       onClick={async () => {
-                        if (!(await ask({ title: `Delete ${item.name}?` }))) return;
-                        update((d) => ({ ...d, stock: d.stock.filter((s) => s.id !== item.id) }));
+                        if (
+                          !(await ask({
+                            title: `Delete ${item.name}?`,
+                            description: "It will stay in the Trashbin for 15 days.",
+                          }))
+                        )
+                          return;
+                        update((d) => moveToTrash(d, "stock", item.id));
+                        toast("Item moved to Trashbin");
                         if (edit === item.id) clear();
                       }}
                     >
@@ -134,11 +170,15 @@ function Stock() {
             }}
           >
             <div className="space-y-1.5">
-              <Label htmlFor="stock-name">Item name</Label>
+              <FieldLabel htmlFor="stock-name" required>
+                Item name
+              </FieldLabel>
               <Input id="stock-name" value={name} onChange={(e) => setName(e.target.value)} />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="stock-unit">Unit</Label>
+              <FieldLabel htmlFor="stock-unit" required>
+                Unit
+              </FieldLabel>
               <Input
                 id="stock-unit"
                 value={unit}
@@ -147,7 +187,9 @@ function Stock() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="stock-quantity">Quantity</Label>
+              <FieldLabel htmlFor="stock-quantity" required>
+                Quantity
+              </FieldLabel>
               <Input
                 id="stock-quantity"
                 type="number"
@@ -163,7 +205,7 @@ function Stock() {
               </Button>
               {edit && (
                 <Button type="button" variant="outline" onClick={clear}>
-                  Cancel
+                  {t("cancel")}
                 </Button>
               )}
             </div>
