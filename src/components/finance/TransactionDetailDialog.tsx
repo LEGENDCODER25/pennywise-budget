@@ -12,6 +12,7 @@ import {
   lentRemaining,
   money,
   returnedAmount,
+  runningBalances,
   signed,
   splitLentId,
   type Transaction,
@@ -57,6 +58,8 @@ export function TransactionDetailDialog({
   const returned = tx.kind === "expense" ? returnedAmount(data, tx.id) : 0;
   const lentLeft = tx.kind === "lent" ? lentRemaining(data, tx.id) : 0;
   const splitLentEntries = lentEntries(data).filter((e) => e.fromSplit && e.txId === tx.id);
+  const afterBal = runningBalances(data, tx.accountId).get(tx.id);
+  const toAfterBal = tx.toAccountId ? runningBalances(data, tx.toAccountId).get(tx.id) : undefined;
 
   return (
     <Dialog open={!!initialTx} onOpenChange={(o) => !o && close()}>
@@ -142,6 +145,22 @@ export function TransactionDetailDialog({
                 <dd className={`num font-medium ${lentLeft === 0 ? "text-gain" : ""}`}>
                   {lentLeft > 0 ? money(lentLeft) : "Settled"}
                 </dd>
+              </div>
+            )}
+            {afterBal !== undefined && (
+              <div>
+                <dt className="text-xs text-muted-foreground">
+                  {acc} {t("balanceAfter").toLowerCase()}
+                </dt>
+                <dd className="num font-medium">{money(afterBal)}</dd>
+              </div>
+            )}
+            {toAfterBal !== undefined && toAcc && (
+              <div>
+                <dt className="text-xs text-muted-foreground">
+                  {toAcc} {t("balanceAfter").toLowerCase()}
+                </dt>
+                <dd className="num font-medium">{money(toAfterBal)}</dd>
               </div>
             )}
             {tx.comment && (

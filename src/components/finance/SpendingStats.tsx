@@ -94,6 +94,18 @@ export function SpendingStats({
                     {!cat && (
                       <CategoryIcon
                         icon={data.categories.find((c) => c.id === r.id)?.icon}
+                        name={r.name}
+                        className="size-4 shrink-0 text-primary"
+                      />
+                    )}
+                    {isSubRow && cat && (
+                      <CategoryIcon
+                        icon={
+                          data.categories
+                            .find((c) => c.id === cat.categoryId)
+                            ?.subcategories.find((s) => s.id === r.id)?.icon
+                        }
+                        name={r.name}
                         className="size-4 shrink-0 text-primary"
                       />
                     )}

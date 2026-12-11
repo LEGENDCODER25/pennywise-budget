@@ -12,7 +12,7 @@ import { PageTitle, Panel } from "@/components/finance/AppShell";
 import { useConfirm } from "@/components/finance/ConfirmDialog";
 import { InlineRename } from "@/components/finance/InlineRename";
 import { FieldLabel } from "@/components/finance/RequiredLabel";
-import { CategoryIcon, IconPicker } from "@/lib/account-icons";
+import { CategoryIcon, IconPicker, suggestCategoryIcon } from "@/lib/account-icons";
 import { moveToTrash, uid, type Category } from "@/lib/finance";
 import { useFinance } from "@/lib/finance-store";
 import { useT } from "@/lib/i18n";
@@ -47,6 +47,7 @@ function Categories() {
   const view = viewOverride ?? data.settings.defaultView ?? "grid";
   const [name, setName] = useState("");
   const [icon, setIcon] = useState("tag");
+  const [iconTouched, setIconTouched] = useState(false);
   const used = (pred: (s: { categoryId: string; subcategoryId?: string }) => boolean) =>
     data.transactions.some((tx) => tx.splits.some(pred));
   const setCat = (id: string, fn: (c: Category) => Category) =>
@@ -70,6 +71,7 @@ function Categories() {
             }));
             setName("");
             setIcon("tag");
+            setIconTouched(false);
           }}
         >
           <div className="grid gap-3 md:grid-cols-[1fr_20rem]">
@@ -82,7 +84,11 @@ function Categories() {
                   id="new-category-name"
                   aria-label="New category name"
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  onChange={(e) => {
+                    const nextName = e.target.value;
+                    setName(nextName);
+                    if (!iconTouched) setIcon(suggestCategoryIcon(nextName));
+                  }}
                   placeholder={t("newCategoryPlaceholder")}
                 />
                 <Button type="submit" disabled={!name.trim()}>
@@ -92,7 +98,15 @@ function Categories() {
             </div>
             <div className="space-y-1.5">
               <Label>{t("accountIcon")}</Label>
-              <IconPicker value={icon} onChange={setIcon} defaultTab="category" compact />
+              <IconPicker
+                value={icon}
+                onChange={(ic) => {
+                  setIcon(ic);
+                  setIconTouched(true);
+                }}
+                defaultTab="category"
+                compact
+              />
             </div>
           </div>
         </form>
@@ -118,7 +132,7 @@ function Categories() {
         >
           {(c) => (
             <div>
-              <CategoryIcon icon={c.icon} className="mb-2 size-6 text-primary" />
+              <CategoryIcon icon={c.icon} name={c.name} className="mb-2 size-6 text-primary" />
               <p className="break-words font-medium">{c.name}</p>
             </div>
           )}
@@ -140,7 +154,11 @@ function Categories() {
                 }
                 onClick={() => setSelected(c.id)}
               >
-                <CategoryIcon icon={c.icon} className="size-6 shrink-0 text-primary" />
+                <CategoryIcon
+                  icon={c.icon}
+                  name={c.name}
+                  className="size-6 shrink-0 text-primary"
+                />
                 <span className="break-words">{c.name}</span>
               </Button>
             </li>
@@ -169,10 +187,21 @@ function Categories() {
                     ),
                   }))
                 }
-                onAddSub={(n) =>
+                onSetSubIcon={(sid, ic) =>
                   setCat(c.id, (x) => ({
                     ...x,
-                    subcategories: [...x.subcategories, { id: uid(), name: n }],
+                    subcategories: x.subcategories.map((s) =>
+                      s.id === sid ? { ...s, icon: ic } : s,
+                    ),
+                  }))
+                }
+                onAddSub={(n, ic) =>
+                  setCat(c.id, (x) => ({
+                    ...x,
+                    subcategories: [
+                      ...x.subcategories,
+                      { id: uid(), name: n, ...(ic ? { icon: ic } : {}) },
+                    ],
                   }))
                 }
                 onRemoveSub={async (sid) => {
@@ -220,6 +249,7 @@ function CategoryCard({
   onRename,
   onSetIcon,
   onRenameSub,
+  onSetSubIcon,
   onAddSub,
   onRemoveSub,
   onDelete,
@@ -229,14 +259,21 @@ function CategoryCard({
   onRename: (n: string) => void;
   onSetIcon: (ic: string) => void;
   onRenameSub: (id: string, n: string) => void;
-  onAddSub: (n: string) => void;
+  onSetSubIcon: (id: string, ic: string) => void;
+  onAddSub: (n: string, icon?: string) => void;
   onRemoveSub: (id: string) => void;
   onDelete: () => void;
 }) {
   const { t } = useT();
   const [reordering, setReordering] = useState(false);
   const [sub, setSub] = useState("");
+  const [subIcon, setSubIcon] = useState("tag");
+  const [subIconTouched, setSubIconTouched] = useState(false);
+  const [pickingNewSubIcon, setPickingNewSubIcon] = useState(false);
   const [pickingIcon, setPickingIcon] = useState(false);
+  const [pickingSubId, setPickingSubId] = useState<string | null>(null);
+
+  const editingSub = cat.subcategories.find((s) => s.id === pickingSubId);
 
   return (
     <div>
@@ -250,7 +287,7 @@ function CategoryCard({
           aria-label={`Change icon for ${cat.name}`}
           className="flex size-8 items-center justify-center rounded-full bg-secondary text-primary hover:bg-secondary/80"
         >
-          <CategoryIcon icon={cat.icon} className="size-4" />
+          <CategoryIcon icon={cat.icon} name={cat.name} className="size-5" />
         </Button>
         <div className="min-w-0 font-display text-xl font-semibold">
           <InlineRename value={cat.name} ariaLabel="Category name" onRename={onRename} />
@@ -264,7 +301,7 @@ function CategoryCard({
       {pickingIcon && (
         <div className="mb-3">
           <IconPicker
-            value={cat.icon ?? "tag"}
+            value={cat.icon ?? suggestCategoryIcon(cat.name)}
             onChange={(ic) => {
               onSetIcon(ic);
               setPickingIcon(false);
@@ -281,15 +318,31 @@ function CategoryCard({
       </div>
       {reordering ? (
         <ReorderItems items={cat.subcategories} className="mb-3 space-y-2" onChange={onReorderSub}>
-          {(s) => <span>{s.name}</span>}
+          {(s) => (
+            <span className="flex items-center gap-2">
+              <CategoryIcon icon={s.icon} name={s.name} className="size-4 shrink-0" />
+              <span>{s.name}</span>
+            </span>
+          )}
         </ReorderItems>
       ) : (
         <ul className="mb-3 flex flex-wrap gap-1.5">
           {cat.subcategories.map((s) => (
             <li
               key={s.id}
-              className="flex items-center gap-0.5 rounded-full bg-secondary py-0.5 pl-2 pr-1 text-sm"
+              className="flex items-center gap-0.5 rounded-full bg-secondary py-0.5 pl-1.5 pr-1 text-sm"
             >
+              <Button
+                variant="ghost"
+                size="icon"
+                type="button"
+                aria-label={`Change icon for ${s.name}`}
+                title="Change subcategory icon"
+                onClick={() => setPickingSubId((cur) => (cur === s.id ? null : s.id))}
+                className="size-6 rounded-full hover:bg-muted"
+              >
+                <CategoryIcon icon={s.icon} name={s.name} className="size-3.5" />
+              </Button>
               <InlineRename
                 value={s.name}
                 ariaLabel={`Subcategory ${s.name}`}
@@ -302,7 +355,7 @@ function CategoryCard({
                 type="button"
                 aria-label={`Remove ${s.name}`}
                 onClick={() => onRemoveSub(s.id)}
-                className="rounded-full p-0.5 hover:bg-muted"
+                className="size-6 rounded-full p-0.5 hover:bg-muted"
               >
                 <X className="size-3.5" />
               </Button>
@@ -313,26 +366,81 @@ function CategoryCard({
           )}
         </ul>
       )}
+      {editingSub && (
+        <div className="mb-3 space-y-1.5 rounded-md border border-border bg-muted/30 p-2">
+          <div className="flex items-center justify-between text-xs font-medium">
+            <span>Icon for {editingSub.name}</span>
+            <button
+              type="button"
+              className="text-muted-foreground hover:text-foreground"
+              onClick={() => setPickingSubId(null)}
+            >
+              Close
+            </button>
+          </div>
+          <IconPicker
+            value={editingSub.icon ?? suggestCategoryIcon(editingSub.name)}
+            onChange={(ic) => {
+              onSetSubIcon(editingSub.id, ic);
+              setPickingSubId(null);
+            }}
+            defaultTab="category"
+            compact
+          />
+        </div>
+      )}
       <form
-        className="flex gap-2"
+        className="space-y-2"
         onSubmit={(e) => {
           e.preventDefault();
           if (sub.trim()) {
-            onAddSub(sub.trim());
+            onAddSub(sub.trim(), subIcon);
             setSub("");
+            setSubIcon("tag");
+            setSubIconTouched(false);
+            setPickingNewSubIcon(false);
           }
         }}
       >
-        <Input
-          aria-label={`New subcategory for ${cat.name}`}
-          value={sub}
-          onChange={(e) => setSub(e.target.value)}
-          placeholder="Add subcategory"
-          className="h-8"
-        />
-        <Button type="submit" size="sm" variant="outline" disabled={!sub.trim()}>
-          {t("add")}
-        </Button>
+        <div className="flex gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            className="size-8 shrink-0"
+            aria-label="Choose new subcategory icon"
+            title="Choose subcategory icon"
+            onClick={() => setPickingNewSubIcon((v) => !v)}
+          >
+            <CategoryIcon icon={subIcon} name={sub} className="size-4" />
+          </Button>
+          <Input
+            aria-label={`New subcategory for ${cat.name}`}
+            value={sub}
+            onChange={(e) => {
+              const nextSub = e.target.value;
+              setSub(nextSub);
+              if (!subIconTouched) setSubIcon(suggestCategoryIcon(nextSub));
+            }}
+            placeholder="Add subcategory"
+            className="h-8"
+          />
+          <Button type="submit" size="sm" variant="outline" disabled={!sub.trim()}>
+            {t("add")}
+          </Button>
+        </div>
+        {pickingNewSubIcon && (
+          <IconPicker
+            value={subIcon}
+            onChange={(ic) => {
+              setSubIcon(ic);
+              setSubIconTouched(true);
+              setPickingNewSubIcon(false);
+            }}
+            defaultTab="category"
+            compact
+          />
+        )}
       </form>
     </div>
   );

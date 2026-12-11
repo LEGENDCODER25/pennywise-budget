@@ -56,6 +56,8 @@ export interface Recurring {
 export interface Subcategory {
   id: string;
   name: string;
+  /** Icon key or emoji shown next to the subcategory. */
+  icon?: string;
 }
 export interface Category {
   id: string;
@@ -190,6 +192,7 @@ export type TrashType =
 export interface TrashedSubcategory {
   id: string;
   name: string;
+  icon?: string;
   categoryId: string;
   categoryName: string;
 }
@@ -685,15 +688,40 @@ export function emptyData(): FinanceData {
 }
 
 export function sampleData(): FinanceData {
-  const sub = (name: string) => ({ id: uid(), name });
-  const food = { id: uid(), name: "Food", subcategories: [sub("Groceries"), sub("Dining Out")] };
-  const home = { id: uid(), name: "Housing", subcategories: [sub("Rent"), sub("Utilities")] };
-  const trans = { id: uid(), name: "Transport", subcategories: [sub("Fuel"), sub("Transit")] };
-  const income = { id: uid(), name: "Income", subcategories: [sub("Salary"), sub("Side work")] };
+  const sub = (name: string, icon?: string): Subcategory => ({
+    id: uid(),
+    name,
+    ...(icon ? { icon } : {}),
+  });
+  const food = {
+    id: uid(),
+    name: "Food",
+    icon: "fork-knife",
+    subcategories: [sub("Groceries", "grocery-cart"), sub("Dining Out", "fork-knife")],
+  };
+  const home = {
+    id: uid(),
+    name: "Housing",
+    icon: "house",
+    subcategories: [sub("Rent", "house"), sub("Utilities", "lightning-bolt")],
+  };
+  const trans = {
+    id: uid(),
+    name: "Transport",
+    icon: "car",
+    subcategories: [sub("Fuel", "fuel-pump"), sub("Transit", "bus")],
+  };
+  const income = {
+    id: uid(),
+    name: "Income",
+    icon: "coins",
+    subcategories: [sub("Salary", "briefcase"), sub("Side work", "coins")],
+  };
   const debtCat = {
     id: uid(),
     name: "Debt Payments",
-    subcategories: [sub("Loan"), sub("Credit card")],
+    icon: "shield",
+    subcategories: [sub("Loan", "shield"), sub("Credit card", "credit-card")],
   };
   const checking: Account = {
     id: uid(),
@@ -1046,7 +1074,13 @@ export function moveToTrash(
     const categories = data.categories.map((c) => {
       const sub = c.subcategories.find((s) => s.id === id);
       if (!sub) return c;
-      found = { id: sub.id, name: sub.name, categoryId: c.id, categoryName: c.name };
+      found = {
+        id: sub.id,
+        name: sub.name,
+        ...(sub.icon ? { icon: sub.icon } : {}),
+        categoryId: c.id,
+        categoryName: c.name,
+      };
       return { ...c, subcategories: c.subcategories.filter((s) => s.id !== id) };
     });
     if (!found) return data;
@@ -1108,10 +1142,15 @@ export function restoreFromTrash(data: FinanceData, trashId: string): FinanceDat
   if (t.type === "subcategory") {
     const sub = t.item as TrashedSubcategory;
     const hasParent = data.categories.some((c) => c.id === sub.categoryId);
+    const restoredSub: Subcategory = {
+      id: sub.id,
+      name: sub.name,
+      ...(sub.icon ? { icon: sub.icon } : {}),
+    };
     const categories = hasParent
       ? data.categories.map((c) =>
           c.id === sub.categoryId && !c.subcategories.some((s) => s.id === sub.id)
-            ? { ...c, subcategories: [...c.subcategories, { id: sub.id, name: sub.name }] }
+            ? { ...c, subcategories: [...c.subcategories, restoredSub] }
             : c,
         )
       : [
@@ -1119,7 +1158,7 @@ export function restoreFromTrash(data: FinanceData, trashId: string): FinanceDat
           {
             id: sub.categoryId,
             name: sub.categoryName || "Restored Category",
-            subcategories: [{ id: sub.id, name: sub.name }],
+            subcategories: [restoredSub],
           },
         ];
     return { ...data, categories, trash: restTrash };
@@ -1638,4 +1677,14 @@ export function isAutoBackupDue(
   const lastMs = Date.parse(autoBackup.lastBackupAt);
   if (Number.isNaN(lastMs)) return true;
   return now.getTime() - lastMs >= AUTO_BACKUP_INTERVAL_MS[autoBackup.frequency];
+}
+
+// ---------- ATM Cents-First Money Input ----------
+/** Always place the decimal before the last 2 digits (e.g. "151" -> "1.51"). */
+export function applyAtmMoneyInput(raw: string, allowNegative = false): string {
+  const isNeg = allowNegative && raw.includes("-");
+  const digits = raw.replace(/\D/g, "").slice(0, 13);
+  const centsInt = digits ? Number(digits) : 0;
+  const formatted = (centsInt / 100).toFixed(2);
+  return isNeg ? `-${formatted}` : formatted;
 }

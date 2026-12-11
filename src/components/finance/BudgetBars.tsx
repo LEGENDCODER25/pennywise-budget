@@ -19,6 +19,7 @@ export function BudgetBars({ month, action }: { month: string; action?: (b: Row)
               <span className="flex min-w-0 items-center gap-2 font-medium">
                 <CategoryIcon
                   icon={data.categories.find((c) => c.id === b.categoryId)?.icon}
+                  name={b.name}
                   className="size-4 shrink-0 text-primary"
                 />
                 <span className="truncate">{b.name}</span>

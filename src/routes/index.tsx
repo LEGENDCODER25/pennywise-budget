@@ -3,6 +3,8 @@ import { useState } from "react";
 import { Download } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Amount, PageTitle, Panel } from "@/components/finance/AppShell";
 import { useConfirm } from "@/components/finance/ConfirmDialog";
 import { BudgetBars } from "@/components/finance/BudgetBars";
@@ -15,7 +17,10 @@ import {
   ACCOUNT_TYPES,
   accountBalance,
   cents,
+  filterTransactionsByDateRange,
   incomeTotal,
+  lentEntries,
+  lentRemaining,
   money,
   moveAllToTrash,
   netWorth,
@@ -23,7 +28,7 @@ import {
   toCSV,
   totalBalance,
 } from "@/lib/finance";
-import { useFinance } from "@/lib/finance-store";
+import { today, useFinance } from "@/lib/finance-store";
 import { useT } from "@/lib/i18n";
 
 export const Route = createFileRoute("/")({
@@ -58,18 +63,32 @@ function Dashboard() {
   const { data, reset, update } = useFinance();
   const { t, accountType } = useT();
   const ask = useConfirm();
-  const [period, setPeriod] = useState<"month" | "all">("month");
+  const [period, setPeriod] = useState<"month" | "range" | "all">("month");
+  const [startDate, setStartDate] = useState(() => `${today().slice(0, 7)}-01`);
+  const [endDate, setEndDate] = useState(() => today());
+  const [showAllAccounts, setShowAllAccounts] = useState(false);
   const cash = totalBalance(data);
   const nw = netWorth(data);
-  const monthKey = new Date().toISOString().slice(0, 7);
+  const pendingLent =
+    lentEntries(data)
+      .filter((e) => e.includeInTotal)
+      .reduce((s, e) => s + cents(lentRemaining(data, e.id)), 0) / 100;
+  const monthKey = today().slice(0, 7);
   const txs =
     period === "month"
       ? data.transactions.filter((tx) => tx.date.startsWith(monthKey))
-      : data.transactions;
+      : period === "range"
+        ? filterTransactionsByDateRange(
+            data.transactions,
+            startDate || undefined,
+            endDate || undefined,
+          )
+        : data.transactions;
   const breakdown = spendingBreakdown(data, txs);
   const spent = breakdown.reduce((s, b) => s + cents(b.total), 0) / 100;
   const income = incomeTotal(data, txs);
-  const stamp = new Date().toISOString().slice(0, 10);
+  const stamp = today();
+  const visibleAccounts = showAllAccounts ? data.accounts : data.accounts.slice(0, 4);
 
   return (
     <>
@@ -105,7 +124,7 @@ function Dashboard() {
       />
 
       <DueReminders />
-      <section className="mb-6 grid gap-4 rounded-lg bg-primary p-6 text-primary-foreground sm:grid-cols-2 lg:grid-cols-4">
+      <section className="mb-6 grid gap-4 rounded-lg bg-primary p-6 text-primary-foreground sm:grid-cols-2 lg:grid-cols-5">
         <div>
           <p className="text-xs uppercase tracking-widest opacity-75">{t("availableCash")}</p>
           <p className="num mt-1 text-3xl font-medium" data-testid="available-cash">
@@ -118,8 +137,16 @@ function Dashboard() {
           <p className="num mt-1 text-2xl">{money(nw.assets)}</p>
         </div>
         <div>
-          <p className="text-xs uppercase tracking-widest opacity-75">{t("totalDebtLoans")}</p>
-          <p className="num mt-1 text-2xl">{money(nw.liabilities)}</p>
+          <p className="text-xs uppercase tracking-widest opacity-75">Debt / Borrowed</p>
+          <p className="num mt-1 text-2xl" data-testid="total-debt">
+            {money(nw.liabilities)}
+          </p>
+        </div>
+        <div>
+          <p className="text-xs uppercase tracking-widest opacity-75">Lent</p>
+          <p className="num mt-1 text-2xl" data-testid="total-lent">
+            {money(pendingLent)}
+          </p>
         </div>
         <div>
           <p className="text-xs uppercase tracking-widest opacity-75">{t("netWorth")}</p>
@@ -140,62 +167,84 @@ function Dashboard() {
               .
             </p>
           ) : (
-            <ul className="divide-y divide-border">
-              {data.accounts.map((a) => (
-                <li key={a.id}>
-                  <Link
-                    to="/accounts/$accountId"
-                    params={{ accountId: a.id }}
-                    className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 py-2.5 transition-colors hover:bg-muted/40"
-                  >
-                    <span className="flex size-8 items-center justify-center rounded-full bg-secondary text-primary">
-                      <AccountIcon icon={a.icon} type={a.type} className="size-4" />
-                    </span>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 font-medium">
-                        <InlineRename
-                          value={a.name}
-                          stopPropagation
-                          onRename={(next) =>
-                            update((d) => ({
-                              ...d,
-                              accounts: d.accounts.map((x) =>
-                                x.id === a.id ? { ...x, name: next } : x,
-                              ),
-                            }))
-                          }
-                        />
-                        {a.includeInTotal === false && (
-                          <span className="shrink-0 text-xs text-muted-foreground">
-                            {t("excluded")}
-                          </span>
-                        )}
+            <>
+              <ul className="divide-y divide-border">
+                {visibleAccounts.map((a) => (
+                  <li key={a.id}>
+                    <Link
+                      to="/accounts/$accountId"
+                      params={{ accountId: a.id }}
+                      className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 py-2.5 transition-colors hover:bg-muted/40"
+                    >
+                      <span className="flex size-8 items-center justify-center rounded-full bg-secondary text-primary">
+                        <AccountIcon icon={a.icon} type={a.type} className="size-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 font-medium">
+                          <InlineRename
+                            value={a.name}
+                            stopPropagation
+                            onRename={(next) =>
+                              update((d) => ({
+                                ...d,
+                                accounts: d.accounts.map((x) =>
+                                  x.id === a.id ? { ...x, name: next } : x,
+                                ),
+                              }))
+                            }
+                          />
+                          {a.includeInTotal === false && (
+                            <span className="shrink-0 text-xs text-muted-foreground">
+                              {t("excluded")}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          {accountType(
+                            a.type,
+                            ACCOUNT_TYPES.find((x) => x.value === a.type)?.label ?? a.type,
+                          )}
+                        </p>
                       </div>
-                      <p className="text-xs text-muted-foreground">
-                        {accountType(
-                          a.type,
-                          ACCOUNT_TYPES.find((x) => x.value === a.type)?.label ?? a.type,
-                        )}
-                      </p>
-                    </div>
-                    <Amount value={accountBalance(data, a.id)} />
-                  </Link>
-                </li>
-              ))}
-            </ul>
+                      <Amount value={accountBalance(data, a.id)} />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              {data.accounts.length > 4 && (
+                <div className="mt-3 border-t border-border pt-3">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="w-full text-primary"
+                    onClick={() => setShowAllAccounts((v) => !v)}
+                  >
+                    {showAllAccounts ? "Show less" : `Expand / Show All (${data.accounts.length})`}
+                  </Button>
+                </div>
+              )}
+            </>
           )}
         </Panel>
 
         <Panel>
-          <div className="mb-4 flex items-center justify-between gap-2">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-lg font-semibold">{t("spendingBreakdown")}</h2>
-            <div className="grid grid-cols-2 gap-1 rounded-md bg-muted p-0.5 text-xs">
+            <div className="grid grid-cols-3 gap-1 rounded-md bg-muted p-0.5 text-xs">
               <Button
                 size="sm"
                 variant={period === "month" ? "secondary" : "ghost"}
                 onClick={() => setPeriod("month")}
               >
                 {t("thisMonth")}
+              </Button>
+              <Button
+                size="sm"
+                variant={period === "range" ? "secondary" : "ghost"}
+                onClick={() => setPeriod("range")}
+              >
+                {t("betweenDates")}
               </Button>
               <Button
                 size="sm"
@@ -206,6 +255,36 @@ function Dashboard() {
               </Button>
             </div>
           </div>
+          {period === "range" && (
+            <div className="mb-4 flex flex-wrap items-end gap-2">
+              <div className="space-y-1">
+                <Label htmlFor="dash-start" className="text-xs text-muted-foreground">
+                  {t("startDate")}
+                </Label>
+                <Input
+                  id="dash-start"
+                  type="date"
+                  value={startDate}
+                  max={endDate || undefined}
+                  onChange={(e) => setStartDate(e.target.value)}
+                  className="h-8 w-36 text-xs"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="dash-end" className="text-xs text-muted-foreground">
+                  {t("endDate")}
+                </Label>
+                <Input
+                  id="dash-end"
+                  type="date"
+                  value={endDate}
+                  min={startDate || undefined}
+                  onChange={(e) => setEndDate(e.target.value)}
+                  className="h-8 w-36 text-xs"
+                />
+              </div>
+            </div>
+          )}
           <div className="mb-4 flex gap-6 text-sm">
             <span>
               {t("spent")} <span className="num font-medium text-loss">{money(spent)}</span>
@@ -223,7 +302,13 @@ function Dashboard() {
           <IncomeExpenseChart />
         </Panel>
         <Panel
-          title={`${t("categorySpending")} · ${period === "month" ? t("thisMonth") : t("allTime")}`}
+          title={`${t("categorySpending")} · ${
+            period === "month"
+              ? t("thisMonth")
+              : period === "range"
+                ? `${startDate || "…"} → ${endDate || "…"}`
+                : t("allTime")
+          }`}
         >
           <CategoryPie txs={txs} />
         </Panel>

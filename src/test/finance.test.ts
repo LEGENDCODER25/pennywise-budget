@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   accountBalance,
+  applyAtmMoneyInput,
   buildBackupPayload,
   canReturn,
   debtRemaining,
@@ -1031,5 +1032,93 @@ describe("person account consolidation and dual collection", () => {
         d.transactions.find((tx) => tx.id === "l2")!,
       ).map((tx) => tx.id),
     ).toEqual(["col-split-abc-1"]);
+  });
+});
+
+import { ALL_ICONS, encodeMonogram, parseMonogram, suggestCategoryIcon } from "@/lib/account-icons";
+describe("ATM cents-first money input, badges, and category/subcategory icons", () => {
+  it("always formats ATM cents-first input with 2 decimal places", () => {
+    expect(applyAtmMoneyInput("1")).toBe("0.01");
+    expect(applyAtmMoneyInput("15")).toBe("0.15");
+    expect(applyAtmMoneyInput("151")).toBe("1.51");
+    expect(applyAtmMoneyInput("0.001")).toBe("0.01");
+    expect(applyAtmMoneyInput("0.015")).toBe("0.15");
+    expect(applyAtmMoneyInput("0.151")).toBe("1.51");
+    expect(applyAtmMoneyInput("12.34")).toBe("12.34");
+    expect(applyAtmMoneyInput("")).toBe("0.00");
+    expect(applyAtmMoneyInput("-151", false)).toBe("1.51");
+    expect(applyAtmMoneyInput("-151", true)).toBe("-1.51");
+  });
+
+  it("includes all copyright-safe bank/card SVG badges and category/subcategory icons", () => {
+    const keys = new Set(ALL_ICONS.map((i) => i.key));
+    for (const svgKey of [
+      "svg-blue-octagon",
+      "svg-red-blue-stripes",
+      "svg-red-gold-vault",
+      "svg-blue-arch-card",
+      "svg-dual-circles",
+      "svg-teal-cash",
+      "svg-titanium-card",
+      "svg-gold-shield",
+      "svg-green-note",
+    ]) {
+      expect(keys.has(svgKey)).toBe(true);
+    }
+
+    for (const catKey of [
+      "house",
+      "fork-knife",
+      "grocery-cart",
+      "fuel-pump",
+      "car",
+      "lightning-bolt",
+      "water-drop",
+      "shopping-bag",
+      "medical-cross",
+      "movie-clapper",
+      "graduation-cap",
+      "airplane",
+      "scissors-spa",
+      "baby-stroller",
+      "shield-cat",
+      "paw-print",
+      "gift-box",
+      "briefcase",
+      "coins-cat",
+    ]) {
+      expect(keys.has(catKey)).toBe(true);
+    }
+
+    expect(suggestCategoryIcon("Groceries")).toBe("grocery-cart");
+    expect(suggestCategoryIcon("Water bill")).toBe("water-drop");
+    expect(suggestCategoryIcon("Hair salon & spa")).toBe("scissors-spa");
+    expect(suggestCategoryIcon("Baby daycare")).toBe("baby-stroller");
+
+    const encoded = encodeMonogram("#1d4ed8", "td");
+    expect(encoded).toBe("monogram:#1d4ed8:TD");
+    expect(parseMonogram(encoded)).toEqual({ color: "#1d4ed8", text: "TD" });
+  });
+
+  it("preserves subcategory icon when moved to Trashbin and restored", () => {
+    const d: FinanceData = {
+      ...emptyData(),
+      categories: [
+        {
+          id: "food",
+          name: "Food",
+          icon: "fork-knife",
+          subcategories: [{ id: "groc", name: "Groceries", icon: "grocery-cart" }],
+        },
+      ],
+    };
+    const trashed = moveToTrash(d, "subcategory", "groc");
+    expect(trashed.categories[0]?.subcategories).toHaveLength(0);
+    const restored = restoreFromTrash(trashed, trashed.trash[0]!.id);
+    expect(restored.categories[0]?.subcategories[0]).toEqual({
+      id: "groc",
+      name: "Groceries",
+      icon: "grocery-cart",
+    });
   });
 });

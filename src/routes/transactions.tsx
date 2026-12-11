@@ -1,8 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { HandCoins, Pencil, Plus, Trash2, Undo2 } from "lucide-react";
+import { Plus } from "lucide-react";
 import { toast } from "sonner";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Amount, PageTitle, Panel } from "@/components/finance/AppShell";
@@ -12,16 +11,13 @@ import { CollectionDialog, type CollectTarget } from "@/components/finance/Colle
 import { QuickReturnDialog, type QuickReturn } from "@/components/finance/QuickReturnDialog";
 import { TransactionDetailDialog } from "@/components/finance/TransactionDetailDialog";
 import { TransactionDialog } from "@/components/finance/TransactionForm";
+import { CategoryIcon } from "@/lib/account-icons";
 import {
   allTags,
-  canReturn,
   categoryLabel,
   filterTransactions,
   KIND_LABEL,
-  money,
   moveToTrash,
-  returnedAmount,
-  runningBalances,
   searchAll,
   signed,
   type Transaction,
@@ -75,14 +71,6 @@ function Ledger() {
     [data, q],
   );
   const txs = matchedIds ? baseTxs.filter((tx) => matchedIds.has(tx.id)) : baseTxs;
-
-  const balancesByAccount = useMemo(() => {
-    const map = new Map<string, Map<string, number>>();
-    for (const a of data.accounts) {
-      map.set(a.id, runningBalances(data, a.id));
-    }
-    return map;
-  }, [data]);
 
   const setF = (patch: Partial<typeof f>) =>
     navigate({ to: ".", search: (prev) => ({ ...prev, ...patch }) });
@@ -169,152 +157,65 @@ function Ledger() {
         ) : (
           <ul className="divide-y divide-border">
             {txs.map((tx) => {
-              const debt = data.debts.find((d) => d.id === tx.debtId);
               const accName =
                 data.accounts.find((a) => a.id === tx.accountId)?.name ?? "Deleted account";
-              const afterBal = balancesByAccount.get(tx.accountId)?.get(tx.id);
-              const toAfterBal = tx.toAccountId
-                ? balancesByAccount.get(tx.toAccountId)?.get(tx.id)
+              const toAccName = tx.toAccountId
+                ? (data.accounts.find((a) => a.id === tx.toAccountId)?.name ?? "Deleted account")
+                : null;
+              const firstSplit = tx.splits.find((s) => !s.isLent);
+              const splitCat = firstSplit
+                ? data.categories.find((c) => c.id === firstSplit.categoryId)
                 : undefined;
-              const returned = tx.kind === "expense" ? returnedAmount(data, tx.id) : 0;
+              const splitSub =
+                splitCat && firstSplit?.subcategoryId
+                  ? splitCat.subcategories.find((s) => s.id === firstSplit.subcategoryId)
+                  : undefined;
+
+              const categoryText =
+                tx.kind === "transfer"
+                  ? `Transfer → ${toAccName ?? "Deleted account"}`
+                  : tx.kind === "lent"
+                    ? `Lent → ${tx.borrower ?? "—"}`
+                    : tx.kind === "collection"
+                      ? `Collection ← ${tx.borrower ?? "—"}`
+                      : tx.splits.length > 1
+                        ? `Split: ${tx.splits.map((s) => categoryLabel(data, s)).join(", ")}`
+                        : tx.splits[0]
+                          ? categoryLabel(data, tx.splits[0])
+                          : kindLabel(tx.kind, KIND_LABEL[tx.kind]);
 
               return (
-                <li key={tx.id} className="py-3">
-                  <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3">
-                    <div
-                      className="min-w-0 cursor-pointer"
-                      role="button"
-                      tabIndex={0}
-                      aria-label={`Details for ${tx.description}`}
-                      onClick={() => setDetailTx(tx)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault();
-                          setDetailTx(tx);
-                        }
-                      }}
-                    >
-                      <div className="flex flex-wrap items-baseline gap-x-2">
-                        <span className="num text-xs text-muted-foreground">{tx.date}</span>
-                        <span className="truncate font-medium">{tx.description}</span>
+                <li key={tx.id}>
+                  <button
+                    type="button"
+                    aria-label={`Details for ${tx.description}`}
+                    onClick={() => setDetailTx(tx)}
+                    className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3 text-left transition-colors hover:bg-muted/40"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="num shrink-0 text-xs text-muted-foreground">
+                          {tx.date}
+                        </span>
+                        {splitCat && (
+                          <CategoryIcon
+                            icon={splitSub?.icon ?? splitCat.icon}
+                            name={splitSub?.name ?? splitCat.name}
+                            className="size-4 shrink-0"
+                          />
+                        )}
+                        <span className="truncate font-medium">{categoryText}</span>
                       </div>
-                      <p className="text-xs text-muted-foreground">
+                      <p className="mt-0.5 truncate text-xs text-muted-foreground">
                         {accName}
-                        {" · "}
-                        {tx.kind === "transfer"
-                          ? `Transfer → ${data.accounts.find((a) => a.id === tx.toAccountId)?.name ?? "Deleted account"}`
-                          : tx.kind === "lent"
-                            ? `Lent to ${tx.borrower ?? "—"}`
-                            : tx.kind === "collection"
-                              ? `Collected from ${tx.borrower ?? "—"}`
-                              : tx.splits.length > 1
-                                ? `Split: ${tx.splits.map((s) => categoryLabel(data, s)).join(", ")}`
-                                : tx.splits[0]
-                                  ? categoryLabel(data, tx.splits[0])
-                                  : ""}
+                        {tx.comment ? ` · ${tx.comment}` : ""}
                       </p>
-                      {tx.comment && (
-                        <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                          {tx.comment}
-                        </p>
-                      )}
-                      <div className="mt-1 flex flex-wrap gap-1">
-                        <Badge variant="secondary">{kindLabel(tx.kind, KIND_LABEL[tx.kind])}</Badge>
-                        {tx.direction && (
-                          <Badge variant="outline">
-                            {tx.direction === "credit" ? "Credit (+)" : "Debit (-)"}
-                          </Badge>
-                        )}
-                        {tx.purpose && <Badge variant="outline">{tx.purpose}</Badge>}
-                        {tx.includeInTotal === false && (
-                          <Badge variant="outline">{t("excluded")}</Badge>
-                        )}
-                        {tx.originalExpenseId && (
-                          <Badge variant="outline">
-                            Linked:{" "}
-                            {data.transactions.find((x) => x.id === tx.originalExpenseId)
-                              ?.description ?? "Deleted expense"}
-                          </Badge>
-                        )}
-                        {returned > 0 && (
-                          <Badge variant="outline">Returned: {money(returned)}</Badge>
-                        )}
-                      </div>
-                      {(tx.tags.length > 0 || debt) && (
-                        <div className="mt-1 flex flex-wrap gap-1">
-                          {debt && <Badge variant="secondary">Pays {debt.name}</Badge>}
-                          {tx.tags.map((g) => (
-                            <Button
-                              key={g}
-                              variant="ghost"
-                              size="sm"
-                              className="h-auto p-0"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setF({ tag: g });
-                              }}
-                            >
-                              <Badge variant="outline">#{g}</Badge>
-                            </Button>
-                          ))}
-                        </div>
-                      )}
-                      {afterBal !== undefined && (
-                        <p className="num mt-1 text-xs text-muted-foreground">
-                          {accName} {t("balanceAfter").toLowerCase()}: {money(afterBal)}
-                          {toAfterBal !== undefined &&
-                            ` · ${data.accounts.find((a) => a.id === tx.toAccountId)?.name ?? "To"}: ${money(toAfterBal)}`}
-                        </p>
-                      )}
                     </div>
-                    <div className="flex items-start gap-1">
-                      <Amount
-                        value={signed(tx)}
-                        className={`mr-2 pt-1.5 ${tx.kind === "income" ? "text-gain" : ""}`}
-                      />
-                      {canReturn(tx) && (!tx.splits.length || tx.splits.some((s) => !s.isLent)) && (
-                        <>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            aria-label={t("markAsRefund")}
-                            title={t("markAsRefund")}
-                            onClick={() => setQuick({ expense: tx, kind: "refund" })}
-                          >
-                            <Undo2 className="size-4" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            aria-label={t("recordReimbursement")}
-                            title={t("recordReimbursement")}
-                            onClick={() => setQuick({ expense: tx, kind: "reimbursement" })}
-                          >
-                            <HandCoins className="size-4" />
-                          </Button>
-                        </>
-                      )}
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label="Edit"
-                        onClick={() => {
-                          setEditing(tx);
-                          setOpen(true);
-                        }}
-                      >
-                        <Pencil className="size-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label="Delete"
-                        onClick={() => void removeTx(tx)}
-                      >
-                        <Trash2 className="size-4" />
-                      </Button>
-                    </div>
-                  </div>
+                    <Amount
+                      value={signed(tx)}
+                      className={`shrink-0 text-right font-medium ${tx.kind === "income" ? "text-gain" : ""}`}
+                    />
+                  </button>
                 </li>
               );
             })}
@@ -334,7 +235,14 @@ function Ledger() {
       />
       <QuickReturnDialog value={quick} onClose={() => setQuick(null)} />
       <CollectionDialog loan={collect} onClose={() => setCollect(null)} />
-      <TransactionDialog open={open} onOpenChange={setOpen} initial={editing} />
+      <TransactionDialog
+        open={open}
+        onOpenChange={(o) => {
+          setOpen(o);
+          if (!o) setEditing(undefined);
+        }}
+        initial={editing}
+      />
     </>
   );
 }
