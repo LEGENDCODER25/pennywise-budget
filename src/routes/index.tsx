@@ -10,11 +10,8 @@ import { useConfirm } from "@/components/finance/ConfirmDialog";
 import { BudgetBars } from "@/components/finance/BudgetBars";
 import { CategoryPie, IncomeExpenseChart } from "@/components/finance/DashboardCharts";
 import { DueReminders } from "@/components/finance/DueReminders";
-import { InlineRename } from "@/components/finance/InlineRename";
 import { SpendingStats } from "@/components/finance/SpendingStats";
-import { AccountIcon } from "@/lib/account-icons";
 import {
-  ACCOUNT_TYPES,
   accountBalance,
   cents,
   filterTransactionsByDateRange,
@@ -61,7 +58,7 @@ function download(name: string, body: string, type: string) {
 
 function Dashboard() {
   const { data, reset, update } = useFinance();
-  const { t, accountType } = useT();
+  const { t } = useT();
   const ask = useConfirm();
   const [period, setPeriod] = useState<"month" | "range" | "all">("month");
   const [startDate, setStartDate] = useState(() => `${today().slice(0, 7)}-01`);
@@ -88,7 +85,7 @@ function Dashboard() {
   const spent = breakdown.reduce((s, b) => s + cents(b.total), 0) / 100;
   const income = incomeTotal(data, txs);
   const stamp = today();
-  const visibleAccounts = showAllAccounts ? data.accounts : data.accounts.slice(0, 4);
+  const visibleAccounts = showAllAccounts ? data.accounts : data.accounts.slice(0, 3);
 
   return (
     <>
@@ -124,35 +121,61 @@ function Dashboard() {
       />
 
       <DueReminders />
-      <section className="mb-6 grid gap-4 rounded-lg bg-primary p-6 text-primary-foreground sm:grid-cols-2 lg:grid-cols-5">
-        <div>
-          <p className="text-xs uppercase tracking-widest opacity-75">{t("availableCash")}</p>
-          <p className="num mt-1 text-3xl font-medium" data-testid="available-cash">
-            {money(cash)}
-          </p>
-          <p className="mt-1 text-xs opacity-75">{t("cashExcludesLoans")}</p>
+      <section className="relative mb-5 overflow-hidden rounded-xl border border-blue-400/40 bg-gradient-to-br from-slate-800 via-blue-900 to-sky-900 px-4 py-3 text-white shadow-md sm:px-5 sm:py-3.5">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/15 via-sky-200/5 to-transparent"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent via-white/45 to-transparent"
+        />
+        <div className="relative flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-widest text-sky-100/80">
+              {t("availableCash")}
+            </p>
+            <p
+              className="num mt-0.5 text-2xl font-bold tracking-tight text-white sm:text-3xl"
+              data-testid="available-cash"
+            >
+              {money(cash)}
+            </p>
+          </div>
+          <p className="text-[11px] text-sky-100/75">{t("cashExcludesLoans")}</p>
         </div>
-        <div>
-          <p className="text-xs uppercase tracking-widest opacity-75">{t("assets")}</p>
-          <p className="num mt-1 text-2xl">{money(nw.assets)}</p>
-        </div>
-        <div>
-          <p className="text-xs uppercase tracking-widest opacity-75">Debt / Borrowed</p>
-          <p className="num mt-1 text-2xl" data-testid="total-debt">
-            {money(nw.liabilities)}
-          </p>
-        </div>
-        <div>
-          <p className="text-xs uppercase tracking-widest opacity-75">Lent</p>
-          <p className="num mt-1 text-2xl" data-testid="total-lent">
-            {money(pendingLent)}
-          </p>
-        </div>
-        <div>
-          <p className="text-xs uppercase tracking-widest opacity-75">{t("netWorth")}</p>
-          <p className="num mt-1 text-2xl font-medium" data-testid="net-worth">
-            {money(nw.net)}
-          </p>
+        <div className="relative mt-2.5 grid grid-cols-2 gap-x-6 gap-y-1.5 border-t border-white/15 pt-2.5">
+          <div className="text-left">
+            <p className="text-[11px] uppercase tracking-wider text-sky-100/80">{t("assets")}</p>
+            <p className="num text-sm font-semibold text-white sm:text-base">{money(nw.assets)}</p>
+          </div>
+          <div className="text-right">
+            <p className="text-[11px] uppercase tracking-wider text-sky-100/80">Debt / Borrowed</p>
+            <p
+              className="num text-sm font-semibold text-white sm:text-base"
+              data-testid="total-debt"
+            >
+              {money(nw.liabilities)}
+            </p>
+          </div>
+          <div className="text-left">
+            <p className="text-[11px] uppercase tracking-wider text-sky-100/80">Lent</p>
+            <p
+              className="num text-sm font-semibold text-white sm:text-base"
+              data-testid="total-lent"
+            >
+              {money(pendingLent)}
+            </p>
+          </div>
+          <div className="text-right">
+            <p className="text-[11px] uppercase tracking-wider text-sky-100/80">{t("netWorth")}</p>
+            <p
+              className="num text-sm font-semibold text-white sm:text-base"
+              data-testid="net-worth"
+            >
+              {money(nw.net)}
+            </p>
+          </div>
         </div>
       </section>
 
@@ -168,50 +191,24 @@ function Dashboard() {
             </p>
           ) : (
             <>
-              <ul className="divide-y divide-border">
+              <ul className="grid grid-cols-3 gap-2.5">
                 {visibleAccounts.map((a) => (
-                  <li key={a.id}>
+                  <li key={a.id} className="min-w-0">
                     <Link
                       to="/accounts/$accountId"
                       params={{ accountId: a.id }}
-                      className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 py-2.5 transition-colors hover:bg-muted/40"
+                      className="flex h-full flex-col justify-between gap-2 rounded-md border border-border bg-paper p-2.5 transition-colors hover:bg-muted/40 sm:p-3"
                     >
-                      <span className="flex size-8 items-center justify-center rounded-full bg-secondary text-primary">
-                        <AccountIcon icon={a.icon} type={a.type} className="size-4" />
-                      </span>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 font-medium">
-                          <InlineRename
-                            value={a.name}
-                            stopPropagation
-                            onRename={(next) =>
-                              update((d) => ({
-                                ...d,
-                                accounts: d.accounts.map((x) =>
-                                  x.id === a.id ? { ...x, name: next } : x,
-                                ),
-                              }))
-                            }
-                          />
-                          {a.includeInTotal === false && (
-                            <span className="shrink-0 text-xs text-muted-foreground">
-                              {t("excluded")}
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-xs text-muted-foreground">
-                          {accountType(
-                            a.type,
-                            ACCOUNT_TYPES.find((x) => x.value === a.type)?.label ?? a.type,
-                          )}
-                        </p>
-                      </div>
-                      <Amount value={accountBalance(data, a.id)} />
+                      <span className="truncate text-sm font-medium leading-tight">{a.name}</span>
+                      <Amount
+                        value={accountBalance(data, a.id)}
+                        className="text-sm font-semibold"
+                      />
                     </Link>
                   </li>
                 ))}
               </ul>
-              {data.accounts.length > 4 && (
+              {data.accounts.length > 3 && (
                 <div className="mt-3 border-t border-border pt-3">
                   <Button
                     type="button"

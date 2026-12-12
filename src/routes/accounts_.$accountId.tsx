@@ -23,7 +23,7 @@ import { QuickReturnDialog, type QuickReturn } from "@/components/finance/QuickR
 import { FieldLabel } from "@/components/finance/RequiredLabel";
 import { TransactionDetailDialog } from "@/components/finance/TransactionDetailDialog";
 import { TransactionDialog } from "@/components/finance/TransactionForm";
-import { AccountIcon } from "@/lib/account-icons";
+import { AccountIcon, CategoryIcon } from "@/lib/account-icons";
 import {
   icsReminder,
   accountBalance,
@@ -338,6 +338,14 @@ function AccountLedger() {
           <ul className="divide-y divide-border">
             {txs.map((tx) => {
               const afterBal = balances.get(tx.id);
+              const firstSplit = tx.splits.find((s) => !s.isLent);
+              const splitCat = firstSplit
+                ? data.categories.find((c) => c.id === firstSplit.categoryId)
+                : undefined;
+              const splitSub =
+                splitCat && firstSplit?.subcategoryId
+                  ? splitCat.subcategories.find((s) => s.id === firstSplit.subcategoryId)
+                  : undefined;
               return (
                 <li key={tx.id}>
                   <button
@@ -352,16 +360,25 @@ function AccountLedger() {
                         </span>
                         <span className="truncate font-medium">{tx.description}</span>
                       </div>
-                      <p className="truncate text-xs text-muted-foreground">
-                        {tx.kind === "transfer"
-                          ? tx.toAccountId === acc.id
-                            ? `Transfer from ${name(tx.accountId)}`
-                            : `Transfer to ${name(tx.toAccountId)}`
-                          : tx.kind === "lent"
-                            ? `Lent to ${tx.borrower ?? "—"}`
-                            : tx.kind === "collection"
-                              ? `Collected from ${tx.borrower ?? "—"}`
-                              : tx.splits.map((s) => categoryLabel(data, s)).join(", ")}
+                      <p className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
+                        {splitCat && (
+                          <CategoryIcon
+                            icon={splitSub?.icon ?? splitCat.icon}
+                            name={splitSub?.name ?? splitCat.name}
+                            className="size-3.5 shrink-0"
+                          />
+                        )}
+                        <span className="truncate">
+                          {tx.kind === "transfer"
+                            ? tx.toAccountId === acc.id
+                              ? `Transfer from ${name(tx.accountId)}`
+                              : `Transfer to ${name(tx.toAccountId)}`
+                            : tx.kind === "lent"
+                              ? `Lent to ${tx.borrower ?? "—"}`
+                              : tx.kind === "collection"
+                                ? `Collected from ${tx.borrower ?? "—"}`
+                                : tx.splits.map((s) => categoryLabel(data, s)).join(", ")}
+                        </span>
                       </p>
                       <div className="mt-1 flex flex-wrap gap-1">
                         <Badge variant="secondary">{kindLabel(tx.kind, KIND_LABEL[tx.kind])}</Badge>

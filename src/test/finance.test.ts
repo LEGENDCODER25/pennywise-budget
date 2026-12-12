@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   accountBalance,
   applyAtmMoneyInput,
+  applyDefaultSetup,
   buildBackupPayload,
   canReturn,
   debtRemaining,
+  DEFAULT_ACCOUNTS,
+  DEFAULT_CATEGORIES,
   deleteForever,
   emptyData,
   filterTransactionsByDateRange,
@@ -1120,5 +1123,64 @@ describe("ATM cents-first money input, badges, and category/subcategory icons", 
       name: "Groceries",
       icon: "grocery-cart",
     });
+  });
+});
+
+describe("Default vs Custom setup mode", () => {
+  it("populates all default accounts ($0.00), income & expense categories and subcategories without duplicating existing items", () => {
+    const start = {
+      ...emptyData(),
+      accounts: [{ id: "acc-1", name: "Bank 1", type: "checking" as const, openingBalance: 500 }],
+      categories: [
+        {
+          id: "cat-housing",
+          name: "Housing",
+          subcategories: [{ id: "sub-rent", name: "Rent" }],
+        },
+      ],
+    };
+
+    const populated = applyDefaultSetup(start);
+    expect(populated.settings.setupMode).toBe("default");
+
+    // 8 exact default accounts; existing Bank 1 keeps its $500 openingBalance
+    expect(populated.accounts.map((a) => a.name)).toEqual([
+      "Bank 1",
+      "Bank 2",
+      "Bank 3",
+      "Cash 1",
+      "Cash 2",
+      "Credit Card 1",
+      "Credit Card 2",
+      "Credit Card 3",
+    ]);
+    expect(populated.accounts[0]?.openingBalance).toBe(500);
+    for (const acc of populated.accounts.slice(1)) {
+      expect(acc.openingBalance).toBe(0);
+    }
+
+    // All 4 income + 15 expense categories present and subcategories merged cleanly
+    expect(DEFAULT_ACCOUNTS).toHaveLength(8);
+    expect(DEFAULT_CATEGORIES.filter((c) => c.kind === "income")).toHaveLength(4);
+    expect(DEFAULT_CATEGORIES.filter((c) => c.kind === "expense")).toHaveLength(15);
+    expect(populated.categories).toHaveLength(19);
+
+    const housing = populated.categories.find((c) => c.name === "Housing");
+    expect(housing?.subcategories.map((s) => s.name)).toEqual([
+      "Rent",
+      "Mortgage",
+      "Property Tax",
+      "Maintenance",
+      "Home Insurance",
+    ]);
+
+    // Running applyDefaultSetup again is idempotent
+    const secondPass = applyDefaultSetup(populated);
+    expect(secondPass.accounts).toHaveLength(populated.accounts.length);
+    expect(secondPass.categories).toHaveLength(populated.categories.length);
+
+    // Default accounts, categories, and subcategories remain editable and deletable
+    const afterTrash = moveToTrash(populated, "account", populated.accounts[1]!.id);
+    expect(afterTrash.accounts).toHaveLength(7);
   });
 });

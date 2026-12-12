@@ -12,7 +12,7 @@ import { useConfirm } from "@/components/finance/ConfirmDialog";
 import { MoneyInput, formatMoneyInput } from "@/components/finance/MoneyInput";
 import { NativeSelect } from "@/components/finance/NativeSelect";
 import { FieldLabel } from "@/components/finance/RequiredLabel";
-import { AccountIcon, defaultIconForType, IconPicker } from "@/lib/account-icons";
+import { defaultIconForType, IconPicker } from "@/lib/account-icons";
 import {
   ACCOUNT_TYPES,
   accountBalance,
@@ -390,23 +390,18 @@ function Accounts() {
           {reordering ? (
             <ReorderItems
               items={data.accounts}
-              className={view === "grid" ? "grid grid-cols-2 gap-3 xl:grid-cols-3" : "space-y-2"}
+              className={view === "grid" ? "grid grid-cols-3 gap-3" : "space-y-2"}
               onChange={(accounts) => update((d) => ({ ...d, accounts }))}
             >
               {(a) => (
                 <div className="min-w-0">
-                  <AccountIcon icon={a.icon} type={a.type} className="mb-2 size-5" />
                   <p className="break-words font-medium">{a.name}</p>
-                  <Amount value={accountBalance(data, a.id)} className="block text-sm" />
+                  <Amount value={accountBalance(data, a.id)} className="mt-1 block text-sm" />
                 </div>
               )}
             </ReorderItems>
           ) : (
-            <ul
-              className={
-                view === "grid" ? "grid grid-cols-2 gap-3 xl:grid-cols-3" : "divide-y divide-border"
-              }
-            >
+            <ul className={view === "grid" ? "grid grid-cols-3 gap-3" : "divide-y divide-border"}>
               {data.accounts.map((a) => (
                 <li key={a.id} className="min-w-0">
                   <Link
@@ -414,20 +409,15 @@ function Accounts() {
                     params={{ accountId: a.id }}
                     className={
                       view === "grid"
-                        ? "flex h-full min-h-32 flex-col items-start gap-2 rounded-md border border-border bg-paper p-3 hover:bg-muted"
-                        : "flex items-center gap-3 py-3 hover:bg-muted"
+                        ? "flex h-full min-h-24 flex-col justify-between gap-2 rounded-md border border-border bg-paper p-3 hover:bg-muted"
+                        : "flex items-center justify-between gap-3 py-3 hover:bg-muted"
                     }
                   >
-                    <AccountIcon
-                      icon={a.icon}
-                      type={a.type}
-                      className="size-6 shrink-0 text-primary"
-                    />
                     <span className="min-w-0 break-words font-medium">{a.name}</span>
                     <Amount
                       value={accountBalance(data, a.id)}
                       className={
-                        view === "grid" ? "mt-auto block text-sm" : "ml-auto shrink-0 text-sm"
+                        view === "grid" ? "mt-auto block text-sm font-semibold" : "shrink-0 text-sm"
                       }
                     />
                   </Link>

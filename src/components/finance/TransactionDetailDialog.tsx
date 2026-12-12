@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { HandCoins, Pencil, Trash2, Undo2, ArrowUpRight } from "lucide-react";
+import { CategoryIcon } from "@/lib/account-icons";
 import { originalTransaction, relatedTransactions } from "@/lib/transaction-links";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -202,10 +203,24 @@ export function TransactionDetailDialog({
                   const splitEntry = s.isLent
                     ? splitLentEntries.find((e) => e.splitIndex === i)
                     : undefined;
+                  const splitCat = !s.isLent
+                    ? data.categories.find((c) => c.id === s.categoryId)
+                    : undefined;
+                  const splitSub =
+                    splitCat && s.subcategoryId
+                      ? splitCat.subcategories.find((sub) => sub.id === s.subcategoryId)
+                      : undefined;
                   return (
                     <li key={i} className="flex items-start justify-between gap-3 px-3 py-2">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
+                          {splitCat && (
+                            <CategoryIcon
+                              icon={splitSub?.icon ?? splitCat.icon}
+                              name={splitSub?.name ?? splitCat.name}
+                              className="size-4 shrink-0"
+                            />
+                          )}
                           <p className="font-medium">{categoryLabel(data, s)}</p>
                           {s.isLent && (
                             <Badge variant={splitLentRem > 0 ? "secondary" : "outline"}>

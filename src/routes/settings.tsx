@@ -23,6 +23,7 @@ import { FieldLabel } from "@/components/finance/RequiredLabel";
 import { clearBackupFolderHandle, pickBackupFolder, supportsFolderPicker } from "@/lib/auto-backup";
 import { exportExcel } from "@/lib/excel";
 import {
+  applyDefaultSetup,
   buildBackupPayload,
   hashPin,
   importCsv,
@@ -239,6 +240,67 @@ function Settings() {
   return (
     <>
       <PageTitle title={t("settingsTitle")} sub={t("settingsSub")} />
+
+      <Panel title="Setup: Default vs. Custom accounts & categories" className="mb-6">
+        <p className="mb-3 text-sm text-muted-foreground">
+          Choose between Default (pre-loaded accounts, income &amp; expense categories, and
+          subcategories) or Custom (user-created only). All items remain fully editable, renamable,
+          and deletable.
+        </p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <Label
+              htmlFor="setup-mode-toggle"
+              className={
+                (data.settings.setupMode ?? "custom") === "custom"
+                  ? "font-medium text-foreground"
+                  : "text-muted-foreground"
+              }
+            >
+              Custom
+            </Label>
+            <Switch
+              id="setup-mode-toggle"
+              aria-label="Default vs Custom categories and accounts"
+              checked={data.settings.setupMode === "default"}
+              onCheckedChange={(on) => {
+                if (on) {
+                  update((d) => applyDefaultSetup(d));
+                  toast.success("Default accounts, categories, and subcategories enabled");
+                } else {
+                  update((d) => ({
+                    ...d,
+                    settings: { ...d.settings, setupMode: "custom" },
+                  }));
+                  toast("Switched to Custom mode (user-created only)");
+                }
+              }}
+            />
+            <span
+              className={`text-sm ${
+                data.settings.setupMode === "default"
+                  ? "font-medium text-foreground"
+                  : "text-muted-foreground"
+              }`}
+            >
+              Default
+            </span>
+          </div>
+          {data.settings.setupMode === "default" && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                update((d) => applyDefaultSetup(d));
+                toast.success("Missing default accounts and categories populated");
+              }}
+            >
+              Populate missing defaults
+            </Button>
+          )}
+        </div>
+      </Panel>
 
       <Panel title="Default account & category view" className="mb-6">
         <div className="flex items-center gap-3">

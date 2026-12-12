@@ -3,31 +3,20 @@ import {
   ArrowLeftRight,
   BadgeDollarSign,
   Banknote,
-  BookOpen,
   Building2,
-  Bus,
   Calculator,
   CircleDollarSign,
-  Coffee,
   CreditCard,
-  Dumbbell,
   Globe,
   HandCoins,
   ImagePlus,
   Landmark,
-  Music,
-  Package,
   Percent,
   PiggyBank,
-  Receipt,
   ReceiptText,
   Scale,
-  Shirt,
-  Smartphone,
-  Tag,
   TrendingUp,
   Wallet,
-  Wrench,
   type LucideIcon,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -528,6 +517,188 @@ const renderCoinsSvg = (className = "size-4") => (
   </svg>
 );
 
+const renderCoffeeSvg = (className = "size-4") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <path
+      d="M5 10 H16 V15.5 A5.5 5.5 0 0 1 5 15.5 Z"
+      fill="#fef3c7"
+      stroke="#92400e"
+      strokeWidth="1.6"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M16 11.2 H18 A2.3 2.3 0 0 1 18 15.8 H16"
+      fill="none"
+      stroke="#92400e"
+      strokeWidth="1.6"
+    />
+    <path d="M6.5 11.5 H14.5 V14.5 A4 4 0 0 1 6.5 14.5 Z" fill="#78350f" />
+    <path
+      d="M8.5 5.5 Q9.5 7 8.5 8.2 M12.5 5 Q13.5 6.8 12.5 8.2"
+      fill="none"
+      stroke="#d97706"
+      strokeWidth="1.4"
+      strokeLinecap="round"
+    />
+  </svg>
+);
+
+const renderBusSvg = (className = "size-4") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <rect
+      x="4.5"
+      y="4"
+      width="15"
+      height="14.5"
+      rx="3"
+      fill="#f59e0b"
+      stroke="#b45309"
+      strokeWidth="1.3"
+    />
+    <rect x="6.5" y="6.5" width="11" height="5.5" rx="1" fill="#e0f2fe" />
+    <circle cx="8" cy="15.2" r="1.2" fill="#fef08a" />
+    <circle cx="16" cy="15.2" r="1.2" fill="#fef08a" />
+    <rect x="6.5" y="18.5" width="2.5" height="2" rx="0.7" fill="#1e293b" />
+    <rect x="15" y="18.5" width="2.5" height="2" rx="0.7" fill="#1e293b" />
+  </svg>
+);
+
+const renderDumbbellSvg = (className = "size-4") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <rect x="6.5" y="10.8" width="11" height="2.4" rx="1" fill="#64748b" />
+    <rect x="3" y="8" width="2.5" height="8" rx="1" fill="#0ea5e9" />
+    <rect x="5.5" y="6.5" width="2.5" height="11" rx="1" fill="#0284c7" />
+    <rect x="16" y="6.5" width="2.5" height="11" rx="1" fill="#0284c7" />
+    <rect x="18.5" y="8" width="2.5" height="8" rx="1" fill="#0ea5e9" />
+  </svg>
+);
+
+const renderBookOpenSvg = (className = "size-4") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <path
+      d="M3 6.5 C6 5.5 9.5 6 12 8 V19 C9.5 17.5 6 17 3 18 Z"
+      fill="#bfdbfe"
+      stroke="#2563eb"
+      strokeWidth="1.4"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M21 6.5 C18 5.5 14.5 6 12 8 V19 C14.5 17.5 18 17 21 18 Z"
+      fill="#dbeafe"
+      stroke="#2563eb"
+      strokeWidth="1.4"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+const renderSmartphoneSvg = (className = "size-4") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <rect x="6.5" y="2.5" width="11" height="19" rx="2.5" fill="#1e293b" />
+    <rect x="8" y="4.8" width="8" height="13" rx="1" fill="#38bdf8" />
+    <circle cx="12" cy="19.5" r="0.9" fill="#94a3b8" />
+  </svg>
+);
+
+const renderReceiptSvg = (className = "size-4") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <path
+      d="M5 3.5 H19 V20.5 L16.5 18.8 L14 20.5 L12 18.8 L10 20.5 L7.5 18.8 L5 20.5 Z"
+      fill="#f8fafc"
+      stroke="#475569"
+      strokeWidth="1.4"
+      strokeLinejoin="round"
+    />
+    <line x1="8" y1="8" x2="16" y2="8" stroke="#0284c7" strokeWidth="1.6" strokeLinecap="round" />
+    <line
+      x1="8"
+      y1="11.5"
+      x2="16"
+      y2="11.5"
+      stroke="#64748b"
+      strokeWidth="1.4"
+      strokeLinecap="round"
+    />
+    <line x1="8" y1="15" x2="13" y2="15" stroke="#16a34a" strokeWidth="1.6" strokeLinecap="round" />
+  </svg>
+);
+
+const renderWrenchSvg = (className = "size-4") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <path
+      d="M14.7 6.3 A4.5 4.5 0 0 0 9.4 11.6 L4.2 16.8 A1.8 1.8 0 0 0 6.8 19.4 L12 14.2 A4.5 4.5 0 0 0 17.7 9.3 L15 12 L12 9 Z"
+      fill="#94a3b8"
+      stroke="#334155"
+      strokeWidth="1.4"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+const renderPackageSvg = (className = "size-4") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <polygon
+      points="12,3 20.5,7.5 12,12 3.5,7.5"
+      fill="#fde68a"
+      stroke="#b45309"
+      strokeWidth="1.2"
+    />
+    <polygon
+      points="3.5,7.5 12,12 12,21 3.5,16.5"
+      fill="#f59e0b"
+      stroke="#b45309"
+      strokeWidth="1.2"
+    />
+    <polygon
+      points="20.5,7.5 12,12 12,21 20.5,16.5"
+      fill="#d97706"
+      stroke="#b45309"
+      strokeWidth="1.2"
+    />
+  </svg>
+);
+
+const renderShirtSvg = (className = "size-4") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <path
+      d="M8.5 4.5 L4 7 L6 11 L8 10 V19.5 H16 V10 L18 11 L20 7 L15.5 4.5 C14.5 6 9.5 6 8.5 4.5 Z"
+      fill="#8b5cf6"
+      stroke="#5b21b6"
+      strokeWidth="1.3"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+const renderMusicSvg = (className = "size-4") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <circle cx="12" cy="12" r="10" fill="#fce7f3" />
+    <path
+      d="M10 15.5 V7 L17 5.5 V14"
+      fill="none"
+      stroke="#db2777"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <circle cx="8" cy="16" r="2.2" fill="#be185d" />
+    <circle cx="15" cy="14.5" r="2.2" fill="#be185d" />
+  </svg>
+);
+
+const renderTagSvg = (className = "size-4") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <path
+      d="M3.5 12.2 V5.5 A2 2 0 0 1 5.5 3.5 H12.2 L20.2 11.5 A2 2 0 0 1 20.2 14.3 L14.3 20.2 A2 2 0 0 1 11.5 20.2 Z"
+      fill="#38bdf8"
+      stroke="#0284c7"
+      strokeWidth="1.4"
+      strokeLinejoin="round"
+    />
+    <circle cx="8" cy="8" r="1.5" fill="#ffffff" />
+  </svg>
+);
+
 export const ALL_ICONS: IconOption[] = [
   // Financial & account icons
   { key: "landmark", label: "Bank", group: "financial", icon: Landmark },
@@ -762,17 +933,17 @@ export const ALL_ICONS: IconOption[] = [
   { key: "plane", label: "Travel", group: "category", svg: renderAirplaneSvg },
   { key: "baby", label: "Baby / Family", group: "category", svg: renderBabyStrollerSvg },
   { key: "gift", label: "Gift", group: "category", svg: renderGiftBoxSvg },
-  { key: "coffee", label: "Coffee", group: "category", icon: Coffee },
-  { key: "bus", label: "Transit", group: "category", icon: Bus },
-  { key: "dumbbell", label: "Fitness", group: "category", icon: Dumbbell },
-  { key: "book-open", label: "Books", group: "category", icon: BookOpen },
-  { key: "smartphone", label: "Phone", group: "category", icon: Smartphone },
-  { key: "receipt", label: "Bills", group: "category", icon: Receipt },
-  { key: "wrench", label: "Repairs", group: "category", icon: Wrench },
-  { key: "package", label: "Supplies", group: "category", icon: Package },
-  { key: "shirt", label: "Clothing", group: "category", icon: Shirt },
-  { key: "music", label: "Music", group: "category", icon: Music },
-  { key: "tag", label: "General", group: "category", icon: Tag },
+  { key: "coffee", label: "Coffee", group: "category", svg: renderCoffeeSvg },
+  { key: "bus", label: "Transit", group: "category", svg: renderBusSvg },
+  { key: "dumbbell", label: "Fitness", group: "category", svg: renderDumbbellSvg },
+  { key: "book-open", label: "Books", group: "category", svg: renderBookOpenSvg },
+  { key: "smartphone", label: "Phone", group: "category", svg: renderSmartphoneSvg },
+  { key: "receipt", label: "Bills", group: "category", svg: renderReceiptSvg },
+  { key: "wrench", label: "Repairs", group: "category", svg: renderWrenchSvg },
+  { key: "package", label: "Supplies", group: "category", svg: renderPackageSvg },
+  { key: "shirt", label: "Clothing", group: "category", svg: renderShirtSvg },
+  { key: "music", label: "Music", group: "category", svg: renderMusicSvg },
+  { key: "tag", label: "General", group: "category", svg: renderTagSvg },
 
   // Custom emoji presets
   { key: "🏦", label: "Bank emoji", group: "emoji", emoji: "🏦" },

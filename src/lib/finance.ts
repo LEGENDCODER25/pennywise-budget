@@ -65,6 +65,8 @@ export interface Category {
   subcategories: Subcategory[];
   /** Icon key or emoji shown next to the category. */
   icon?: string;
+  /** Optional category type ("income" or "expense"). */
+  kind?: "income" | "expense";
 }
 export interface Split {
   categoryId: string;
@@ -172,9 +174,11 @@ export interface AutoBackupSettings {
   lastBackupAt?: string;
   folderName?: string;
 }
+export type SetupMode = "default" | "custom";
 export interface AppSettings {
   language: Language;
   defaultView?: "grid" | "list";
+  setupMode?: SetupMode;
   /** SHA-256 hex of the 4-digit Trash Bin PIN. */
   pinHash?: string;
   autoBackup?: AutoBackupSettings;
@@ -669,6 +673,307 @@ export function validateTransfer(
 
 export function adjustStockQuantity(quantity: number, delta: number) {
   return Math.max(0, Math.round((quantity + delta) * 1000) / 1000);
+}
+
+export interface DefaultAccountTemplate {
+  name: string;
+  type: AccountType;
+  icon: string;
+}
+
+export interface DefaultCategoryTemplate {
+  name: string;
+  kind: "income" | "expense";
+  icon: string;
+  subcategories: { name: string; icon: string }[];
+}
+
+export const DEFAULT_ACCOUNTS: DefaultAccountTemplate[] = [
+  { name: "Bank 1", type: "checking", icon: "landmark" },
+  { name: "Bank 2", type: "checking", icon: "landmark" },
+  { name: "Bank 3", type: "checking", icon: "landmark" },
+  { name: "Cash 1", type: "cash", icon: "svg-green-note" },
+  { name: "Cash 2", type: "cash", icon: "svg-green-note" },
+  { name: "Credit Card 1", type: "credit", icon: "svg-blue-arch-card" },
+  { name: "Credit Card 2", type: "credit", icon: "svg-blue-arch-card" },
+  { name: "Credit Card 3", type: "credit", icon: "svg-blue-arch-card" },
+];
+
+export const DEFAULT_CATEGORIES: DefaultCategoryTemplate[] = [
+  // Income Categories & Subcategories
+  {
+    name: "Salary",
+    kind: "income",
+    icon: "briefcase",
+    subcategories: [
+      { name: "Monthly Salary", icon: "briefcase" },
+      { name: "Bonus", icon: "coins-cat" },
+      { name: "Commission", icon: "coins-cat" },
+    ],
+  },
+  {
+    name: "Business Income",
+    kind: "income",
+    icon: "briefcase",
+    subcategories: [
+      { name: "Business Revenue", icon: "briefcase" },
+      { name: "Freelancing", icon: "coins-cat" },
+    ],
+  },
+  {
+    name: "Investment Income",
+    kind: "income",
+    icon: "coins-cat",
+    subcategories: [
+      { name: "Dividends", icon: "coins-cat" },
+      { name: "Interest", icon: "coins-cat" },
+      { name: "Capital Gains", icon: "coins-cat" },
+      { name: "Rental Income", icon: "house" },
+    ],
+  },
+  {
+    name: "Other Income",
+    kind: "income",
+    icon: "coins-cat",
+    subcategories: [
+      { name: "Gifts Received", icon: "gift-box" },
+      { name: "Cashback", icon: "coins-cat" },
+      { name: "Refunds", icon: "receipt" },
+      { name: "Tax Refund", icon: "receipt" },
+    ],
+  },
+  // Expense Categories & Subcategories
+  {
+    name: "Housing",
+    kind: "expense",
+    icon: "house",
+    subcategories: [
+      { name: "Rent", icon: "house" },
+      { name: "Mortgage", icon: "house" },
+      { name: "Property Tax", icon: "receipt" },
+      { name: "Maintenance", icon: "wrench" },
+      { name: "Home Insurance", icon: "shield-cat" },
+    ],
+  },
+  {
+    name: "Food & Dining",
+    kind: "expense",
+    icon: "fork-knife",
+    subcategories: [
+      { name: "Groceries", icon: "grocery-cart" },
+      { name: "Eating Out", icon: "fork-knife" },
+    ],
+  },
+  {
+    name: "Transportation",
+    kind: "expense",
+    icon: "car",
+    subcategories: [
+      { name: "Fuel", icon: "fuel-pump" },
+      { name: "Public Transport", icon: "bus" },
+      { name: "Taxi", icon: "car" },
+      { name: "Parking", icon: "car" },
+      { name: "Car Maintenance", icon: "wrench" },
+      { name: "Car Insurance", icon: "shield-cat" },
+    ],
+  },
+  {
+    name: "Utilities",
+    kind: "expense",
+    icon: "lightning-bolt",
+    subcategories: [
+      { name: "Electricity", icon: "lightning-bolt" },
+      { name: "Water", icon: "water-drop" },
+      { name: "Gas", icon: "fuel-pump" },
+      { name: "Internet", icon: "smartphone" },
+      { name: "Mobile", icon: "smartphone" },
+      { name: "Garbage", icon: "package" },
+    ],
+  },
+  {
+    name: "Shopping",
+    kind: "expense",
+    icon: "shopping-bag",
+    subcategories: [
+      { name: "Clothing", icon: "shirt" },
+      { name: "Shoes", icon: "shopping-bag" },
+      { name: "Electronics", icon: "smartphone" },
+      { name: "Home Accessories", icon: "house" },
+      { name: "Personal Items", icon: "shopping-bag" },
+    ],
+  },
+  {
+    name: "Healthcare",
+    kind: "expense",
+    icon: "medical-cross",
+    subcategories: [
+      { name: "Doctor", icon: "medical-cross" },
+      { name: "Dentist", icon: "medical-cross" },
+      { name: "Pharmacy", icon: "medical-cross" },
+      { name: "Medical Insurance", icon: "shield-cat" },
+    ],
+  },
+  {
+    name: "Entertainment",
+    kind: "expense",
+    icon: "movie-clapper",
+    subcategories: [
+      { name: "Movies", icon: "movie-clapper" },
+      { name: "Games", icon: "movie-clapper" },
+      { name: "Concerts", icon: "music" },
+      { name: "Hobbies", icon: "music" },
+      { name: "Subscriptions", icon: "receipt" },
+    ],
+  },
+  {
+    name: "Education",
+    kind: "expense",
+    icon: "graduation-cap",
+    subcategories: [
+      { name: "Tuition", icon: "graduation-cap" },
+      { name: "Books", icon: "book-open" },
+      { name: "Courses", icon: "graduation-cap" },
+      { name: "School Supplies", icon: "package" },
+    ],
+  },
+  {
+    name: "Travel",
+    kind: "expense",
+    icon: "airplane",
+    subcategories: [
+      { name: "Flights", icon: "airplane" },
+      { name: "Hotels", icon: "house" },
+      { name: "Accommodation", icon: "house" },
+      { name: "Vacation", icon: "airplane" },
+      { name: "Travel Insurance", icon: "shield-cat" },
+    ],
+  },
+  {
+    name: "Personal Care",
+    kind: "expense",
+    icon: "scissors-spa",
+    subcategories: [
+      { name: "Haircut", icon: "scissors-spa" },
+      { name: "Salon", icon: "scissors-spa" },
+      { name: "Cosmetics", icon: "scissors-spa" },
+      { name: "Fitness", icon: "dumbbell" },
+    ],
+  },
+  {
+    name: "Family & Kids",
+    kind: "expense",
+    icon: "baby-stroller",
+    subcategories: [
+      { name: "Childcare", icon: "baby-stroller" },
+      { name: "School Fees", icon: "graduation-cap" },
+      { name: "Toys", icon: "gift-box" },
+      { name: "Baby Supplies", icon: "baby-stroller" },
+    ],
+  },
+  {
+    name: "Insurance",
+    kind: "expense",
+    icon: "shield-cat",
+    subcategories: [
+      { name: "Life Insurance", icon: "shield-cat" },
+      { name: "Health Insurance", icon: "medical-cross" },
+      { name: "Auto Insurance", icon: "car" },
+      { name: "Home Insurance", icon: "house" },
+    ],
+  },
+  {
+    name: "Pets",
+    kind: "expense",
+    icon: "paw-print",
+    subcategories: [
+      { name: "Pet Food", icon: "paw-print" },
+      { name: "Veterinary", icon: "medical-cross" },
+      { name: "Grooming", icon: "scissors-spa" },
+      { name: "Pet Supplies", icon: "paw-print" },
+    ],
+  },
+  {
+    name: "Gifts & Donations",
+    kind: "expense",
+    icon: "gift-box",
+    subcategories: [
+      { name: "Birthday Gifts", icon: "gift-box" },
+      { name: "Wedding Gifts", icon: "gift-box" },
+      { name: "Charity", icon: "gift-box" },
+      { name: "Donations", icon: "gift-box" },
+    ],
+  },
+  {
+    name: "Miscellaneous",
+    kind: "expense",
+    icon: "tag",
+    subcategories: [
+      { name: "Other Expenses", icon: "tag" },
+      { name: "Unclassified Expenses", icon: "tag" },
+    ],
+  },
+];
+
+/** Populate pre-loaded Default accounts, categories, and subcategories if not already present. */
+export function applyDefaultSetup(data: FinanceData): FinanceData {
+  const existingAccNames = new Set(data.accounts.map((a) => a.name.trim().toLowerCase()));
+  const addedAccounts: Account[] = [];
+  for (const tpl of DEFAULT_ACCOUNTS) {
+    if (!existingAccNames.has(tpl.name.toLowerCase())) {
+      existingAccNames.add(tpl.name.toLowerCase());
+      addedAccounts.push({
+        id: uid(),
+        name: tpl.name,
+        type: tpl.type,
+        openingBalance: 0,
+        defaultMode: "expense",
+        includeInTotal: true,
+        icon: tpl.icon,
+      });
+    }
+  }
+
+  const nextCategories: Category[] = data.categories.map((c) => ({
+    ...c,
+    subcategories: [...c.subcategories],
+  }));
+  const catByName = new Map(nextCategories.map((c) => [c.name.trim().toLowerCase(), c]));
+  for (const tpl of DEFAULT_CATEGORIES) {
+    const key = tpl.name.toLowerCase();
+    const existing = catByName.get(key);
+    if (!existing) {
+      const created: Category = {
+        id: uid(),
+        name: tpl.name,
+        icon: tpl.icon,
+        kind: tpl.kind,
+        subcategories: tpl.subcategories.map((s) => ({
+          id: uid(),
+          name: s.name,
+          icon: s.icon,
+        })),
+      };
+      nextCategories.push(created);
+      catByName.set(key, created);
+    } else {
+      const existingSubNames = new Set(
+        existing.subcategories.map((s) => s.name.trim().toLowerCase()),
+      );
+      for (const s of tpl.subcategories) {
+        if (!existingSubNames.has(s.name.toLowerCase())) {
+          existingSubNames.add(s.name.toLowerCase());
+          existing.subcategories.push({ id: uid(), name: s.name, icon: s.icon });
+        }
+      }
+    }
+  }
+
+  return {
+    ...data,
+    accounts: [...data.accounts, ...addedAccounts],
+    categories: nextCategories,
+    settings: { ...data.settings, setupMode: "default" },
+  };
 }
 
 export function emptyData(): FinanceData {
