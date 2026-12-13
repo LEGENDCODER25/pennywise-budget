@@ -125,7 +125,7 @@ export function SpendingStats({
                 </Button>
                 <div className="mt-1 h-2 overflow-hidden rounded-full bg-muted">
                   <div
-                    className={`h-full rounded-full ${r.total < 0 ? "bg-gain" : "bg-accent"}`}
+                    className={`h-full rounded-full ${r.total < 0 ? "bg-gain" : "bg-gradient-to-r from-slate-800 via-blue-900 to-sky-800"}`}
                     style={{ width: `${(Math.abs(r.total) / max) * 100}%` }}
                   />
                 </div>

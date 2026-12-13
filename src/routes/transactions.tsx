@@ -20,6 +20,8 @@ import {
   moveToTrash,
   searchAll,
   signed,
+  visibleAccounts,
+  visibleCategories,
   type Transaction,
 } from "@/lib/finance";
 import { useFinance } from "@/lib/finance-store";
@@ -118,7 +120,7 @@ function Ledger() {
             onChange={(e) => setF({ account: e.target.value })}
           >
             <option value="">All accounts</option>
-            {data.accounts.map((a) => (
+            {visibleAccounts(data).map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name}
               </option>
@@ -130,7 +132,7 @@ function Ledger() {
             onChange={(e) => setF({ category: e.target.value })}
           >
             <option value="">All categories</option>
-            {data.categories.map((c) => (
+            {visibleCategories(data).map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>

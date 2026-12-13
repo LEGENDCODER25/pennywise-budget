@@ -10,6 +10,7 @@ import {
   money,
   uid,
   validateCollection,
+  visibleAccounts,
   type LentEntry,
   type PersonAccountSummary,
   type Transaction,
@@ -113,7 +114,10 @@ function CollectionForm({ loan, onClose }: { loan: CollectTarget; onClose: () =>
         </FieldLabel>
         <NativeSelect id="collection-to" value={to} onChange={(e) => setTo(e.target.value)}>
           <option value="">Choose account</option>
-          {data.accounts.map((a) => (
+          {(to && !visibleAccounts(data).some((a) => a.id === to)
+            ? [...visibleAccounts(data), ...data.accounts.filter((a) => a.id === to)]
+            : visibleAccounts(data)
+          ).map((a) => (
             <option key={a.id} value={a.id}>
               {a.name}
             </option>
@@ -206,8 +210,9 @@ function CollectTotalForm({
   const unsettled = person.lentEntries
     .map((entry) => ({ entry, remaining: lentRemaining(data, entry.id) }))
     .filter((x) => x.remaining > 0);
-  const liquid = data.accounts.filter((a) => !isLongTermDebt(a));
-  const defaultTo = unsettled[0]?.entry.accountId || liquid[0]?.id || data.accounts[0]?.id || "";
+  const shownAccounts = visibleAccounts(data);
+  const liquid = shownAccounts.filter((a) => !isLongTermDebt(a));
+  const defaultTo = unsettled[0]?.entry.accountId || liquid[0]?.id || shownAccounts[0]?.id || "";
   const [to, setTo] = useState(defaultTo);
   const [date, setDate] = useState(today());
   const [comment, setComment] = useState("");
@@ -258,7 +263,10 @@ function CollectTotalForm({
         </FieldLabel>
         <NativeSelect id="collect-all-to" value={to} onChange={(e) => setTo(e.target.value)}>
           <option value="">Choose account</option>
-          {data.accounts.map((a) => (
+          {(to && !shownAccounts.some((a) => a.id === to)
+            ? [...shownAccounts, ...data.accounts.filter((a) => a.id === to)]
+            : shownAccounts
+          ).map((a) => (
             <option key={a.id} value={a.id}>
               {a.name}
             </option>

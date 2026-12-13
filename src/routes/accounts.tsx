@@ -12,14 +12,17 @@ import { useConfirm } from "@/components/finance/ConfirmDialog";
 import { MoneyInput, formatMoneyInput } from "@/components/finance/MoneyInput";
 import { NativeSelect } from "@/components/finance/NativeSelect";
 import { FieldLabel } from "@/components/finance/RequiredLabel";
-import { defaultIconForType, IconPicker } from "@/lib/account-icons";
+import { AccountIcon, defaultIconForType, IconPicker } from "@/lib/account-icons";
 import {
   ACCOUNT_TYPES,
   accountBalance,
+  effectiveSetupMode,
   isLongTermDebt,
+  mergeVisibleOrder,
   money,
   personAccountSummaries,
   uid,
+  visibleAccounts,
   type Account,
   type AccountType,
   type ReminderSound,
@@ -71,7 +74,8 @@ function Accounts() {
   const [dueDay, setDueDay] = useState("");
   const [sound, setSound] = useState<ReminderSound>("chime");
   const [borrowing, setBorrowing] = useState(false);
-  const liquidAccounts = data.accounts.filter((a) => !isLongTermDebt(a));
+  const shownAccounts = visibleAccounts(data);
+  const liquidAccounts = shownAccounts.filter((a) => !isLongTermDebt(a));
   const personAccounts = personAccountSummaries(data);
 
   const [viewOverride, setView] = useState<"list" | "grid" | null>(null);
@@ -151,9 +155,15 @@ function Accounts() {
       ...(type === "payable" && lender.trim() ? { lender: lender.trim() } : {}),
       ...(type === "credit" && statementDay ? { statementDay: statementNum } : {}),
       ...(dueDay ? { dueDay: dueNum, reminderSound: sound } : {}),
+      ...(!editId ? { source: "custom" as const } : {}),
     };
+    const switchedToBoth = !editId && effectiveSetupMode(data) === "default";
     update((d) => ({
       ...d,
+      settings:
+        !editId && effectiveSetupMode(d) === "default"
+          ? { ...d.settings, setupMode: "both" }
+          : d.settings,
       accounts: editId ? d.accounts.map((a) => (a.id === editId ? acc : a)) : [...d.accounts, acc],
       transactions: shouldDeposit
         ? [
@@ -173,7 +183,13 @@ function Accounts() {
           ]
         : d.transactions,
     }));
-    toast.success(editId ? "Account updated" : "Account added");
+    toast.success(
+      editId
+        ? "Account updated"
+        : switchedToBoth
+          ? "Account added (switched to Both so custom items appear)"
+          : "Account added",
+    );
     clear();
   };
 
@@ -389,42 +405,73 @@ function Accounts() {
           </div>
           {reordering ? (
             <ReorderItems
-              items={data.accounts}
-              className={view === "grid" ? "grid grid-cols-3 gap-3" : "space-y-2"}
-              onChange={(accounts) => update((d) => ({ ...d, accounts }))}
+              items={shownAccounts}
+              className={view === "grid" ? "grid grid-cols-3 gap-2.5 sm:gap-3" : "space-y-2"}
+              onChange={(accounts) =>
+                update((d) => ({ ...d, accounts: mergeVisibleOrder(d.accounts, accounts) }))
+              }
             >
               {(a) => (
                 <div className="min-w-0">
-                  <p className="break-words font-medium">{a.name}</p>
-                  <Amount value={accountBalance(data, a.id)} className="mt-1 block text-sm" />
+                  <div className="flex min-w-0 items-start gap-1.5">
+                    <AccountIcon
+                      icon={a.icon}
+                      type={a.type}
+                      className="mt-0.5 size-4 shrink-0 text-primary"
+                    />
+                    <p className="min-w-0 break-words text-sm font-semibold leading-tight text-foreground sm:text-base">
+                      {a.name}
+                    </p>
+                  </div>
+                  <Amount
+                    value={accountBalance(data, a.id)}
+                    className="mt-1 block text-xs font-medium"
+                  />
                 </div>
               )}
             </ReorderItems>
           ) : (
-            <ul className={view === "grid" ? "grid grid-cols-3 gap-3" : "divide-y divide-border"}>
-              {data.accounts.map((a) => (
+            <ul
+              className={
+                view === "grid" ? "grid grid-cols-3 gap-2.5 sm:gap-3" : "divide-y divide-border"
+              }
+            >
+              {shownAccounts.map((a) => (
                 <li key={a.id} className="min-w-0">
                   <Link
                     to="/accounts/$accountId"
                     params={{ accountId: a.id }}
                     className={
                       view === "grid"
-                        ? "flex h-full min-h-24 flex-col justify-between gap-2 rounded-md border border-border bg-paper p-3 hover:bg-muted"
+                        ? "flex h-full min-h-24 flex-col justify-between gap-2 rounded-md border border-border bg-paper p-2.5 hover:bg-muted sm:p-3"
                         : "flex items-center justify-between gap-3 py-3 hover:bg-muted"
                     }
                   >
-                    <span className="min-w-0 break-words font-medium">{a.name}</span>
+                    <div className="flex min-w-0 items-start gap-1.5">
+                      <AccountIcon
+                        icon={a.icon}
+                        type={a.type}
+                        className="mt-0.5 size-4 shrink-0 text-primary"
+                      />
+                      <span className="min-w-0 break-words text-sm font-semibold leading-tight text-foreground sm:text-base">
+                        {a.name}
+                      </span>
+                    </div>
                     <Amount
                       value={accountBalance(data, a.id)}
                       className={
-                        view === "grid" ? "mt-auto block text-sm font-semibold" : "shrink-0 text-sm"
+                        view === "grid"
+                          ? "mt-auto block text-xs font-medium"
+                          : "shrink-0 text-xs font-medium sm:text-sm"
                       }
                     />
                   </Link>
                 </li>
               ))}
-              {data.accounts.length === 0 && (
-                <li className="text-sm text-muted-foreground">No accounts yet.</li>
+              {shownAccounts.length === 0 && (
+                <li className="col-span-full text-sm text-muted-foreground">
+                  No accounts in this mode yet.
+                </li>
               )}
             </ul>
           )}

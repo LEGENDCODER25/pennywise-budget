@@ -9,6 +9,7 @@ import {
   DEFAULT_ACCOUNTS,
   DEFAULT_CATEGORIES,
   deleteForever,
+  effectiveSetupMode,
   emptyData,
   filterTransactionsByDateRange,
   hashPin,
@@ -19,6 +20,7 @@ import {
   isPin,
   lentEntries,
   lentRemaining,
+  mergeVisibleOrder,
   monthlyReport,
   moveAllToTrash,
   moveItem,
@@ -50,6 +52,8 @@ import {
   validateReturn,
   validateSplits,
   validateTransfer,
+  visibleAccounts,
+  visibleCategories,
   adjustStockQuantity,
   type FinanceData,
   type Transaction,
@@ -1182,5 +1186,91 @@ describe("Default vs Custom setup mode", () => {
     // Default accounts, categories, and subcategories remain editable and deletable
     const afterTrash = moveToTrash(populated, "account", populated.accounts[1]!.id);
     expect(afterTrash.accounts).toHaveLength(7);
+  });
+
+  it("separates Default Only, Custom Only, and Both cleanly without lumping defaults into Custom", () => {
+    const start: FinanceData = {
+      ...emptyData(),
+      accounts: [
+        {
+          id: "cust-acc",
+          name: "My Chase",
+          type: "checking",
+          openingBalance: 750,
+          source: "custom",
+        },
+      ],
+      categories: [
+        {
+          id: "cust-cat",
+          name: "Side Hustle",
+          source: "custom",
+          subcategories: [{ id: "cust-sub", name: "Consulting" }],
+        },
+      ],
+    };
+
+    // Default Only shows only the 8 default accounts and 19 default categories
+    const defaultOnly = applyDefaultSetup(start, "default");
+    expect(effectiveSetupMode(defaultOnly)).toBe("default");
+    expect(visibleAccounts(defaultOnly)).toHaveLength(8);
+    expect(visibleAccounts(defaultOnly).some((a) => a.id === "cust-acc")).toBe(false);
+    expect(visibleCategories(defaultOnly)).toHaveLength(19);
+    expect(visibleCategories(defaultOnly).some((c) => c.id === "cust-cat")).toBe(false);
+
+    // Custom Only shows only user-created custom items, never defaults
+    const customOnly: FinanceData = {
+      ...defaultOnly,
+      settings: { ...defaultOnly.settings, setupMode: "custom" },
+    };
+    expect(visibleAccounts(customOnly).map((a) => a.id)).toEqual(["cust-acc"]);
+    expect(visibleCategories(customOnly).map((c) => c.id)).toEqual(["cust-cat"]);
+
+    // Both shows default + custom together
+    const both = applyDefaultSetup(customOnly, "both");
+    expect(effectiveSetupMode(both)).toBe("both");
+    expect(visibleAccounts(both)).toHaveLength(9);
+    expect(visibleCategories(both)).toHaveLength(20);
+
+    // Reordering visible accounts in Custom Only preserves hidden default accounts
+    const withSecondCustom: FinanceData = {
+      ...both,
+      accounts: [
+        ...both.accounts,
+        {
+          id: "cust-acc-2",
+          name: "My Savings",
+          type: "savings",
+          openingBalance: 100,
+          source: "custom",
+        },
+      ],
+      settings: { ...both.settings, setupMode: "custom" },
+    };
+    const reorderedCustom = [
+      withSecondCustom.accounts.find((a) => a.id === "cust-acc-2")!,
+      withSecondCustom.accounts.find((a) => a.id === "cust-acc")!,
+    ];
+    const merged = mergeVisibleOrder(withSecondCustom.accounts, reorderedCustom);
+    expect(merged).toHaveLength(10);
+    expect(merged.filter((a) => a.source !== "default").map((a) => a.id)).toEqual([
+      "cust-acc-2",
+      "cust-acc",
+    ]);
+
+    // Migrating legacy setupMode: "default" untagged defaults marks default names as source: "default"
+    const legacyNormalized = _norm({
+      accounts: [
+        { id: "d1", name: "Bank 1", type: "checking", openingBalance: 0 },
+        { id: "u1", name: "Custom Wallet", type: "cash", openingBalance: 40 },
+      ],
+      categories: [
+        { id: "dc1", name: "Housing", subcategories: [] },
+        { id: "uc1", name: "Custom Hobby", subcategories: [] },
+      ],
+      settings: { language: "en", setupMode: "default" },
+    });
+    expect(visibleAccounts(legacyNormalized).map((a) => a.id)).toEqual(["d1"]);
+    expect(visibleCategories(legacyNormalized).map((c) => c.id)).toEqual(["dc1"]);
   });
 });

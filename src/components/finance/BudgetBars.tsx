@@ -40,7 +40,7 @@ export function BudgetBars({ month, action }: { month: string; action?: (b: Row)
               aria-valuemax={100}
             >
               <div
-                className={`h-full rounded-full ${over ? "bg-loss" : b.pct >= 80 ? "bg-chart-1" : "bg-gain"}`}
+                className={`h-full rounded-full ${over ? "bg-loss" : b.pct >= 80 ? "bg-chart-1" : "bg-gradient-to-r from-slate-800 via-blue-900 to-sky-800"}`}
                 style={{ width: `${Math.min(100, Math.max(0, b.pct))}%` }}
               />
             </div>

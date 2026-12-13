@@ -34,6 +34,8 @@ export interface Account {
   reminderSound?: ReminderSound;
   /** Key from ACCOUNT_ICONS shown next to the account. */
   icon?: string;
+  /** Whether this account came from Default presets or was created as Custom. */
+  source?: "default" | "custom";
 }
 export interface PersonAccount {
   id: string;
@@ -67,6 +69,8 @@ export interface Category {
   icon?: string;
   /** Optional category type ("income" or "expense"). */
   kind?: "income" | "expense";
+  /** Whether this category came from Default presets or was created as Custom. */
+  source?: "default" | "custom";
 }
 export interface Split {
   categoryId: string;
@@ -174,7 +178,7 @@ export interface AutoBackupSettings {
   lastBackupAt?: string;
   folderName?: string;
 }
-export type SetupMode = "default" | "custom";
+export type SetupMode = "default" | "custom" | "both";
 export interface AppSettings {
   language: Language;
   defaultView?: "grid" | "list";
@@ -914,9 +918,20 @@ export const DEFAULT_CATEGORIES: DefaultCategoryTemplate[] = [
   },
 ];
 
+const DEFAULT_ACCOUNT_NAMES = new Set(DEFAULT_ACCOUNTS.map((a) => a.name.toLowerCase()));
+const DEFAULT_CATEGORY_NAMES = new Set(DEFAULT_CATEGORIES.map((c) => c.name.toLowerCase()));
+
 /** Populate pre-loaded Default accounts, categories, and subcategories if not already present. */
-export function applyDefaultSetup(data: FinanceData): FinanceData {
-  const existingAccNames = new Set(data.accounts.map((a) => a.name.trim().toLowerCase()));
+export function applyDefaultSetup(
+  data: FinanceData,
+  mode: "default" | "both" = "default",
+): FinanceData {
+  const accounts: Account[] = data.accounts.map((a) =>
+    !a.source && DEFAULT_ACCOUNT_NAMES.has(a.name.trim().toLowerCase())
+      ? { ...a, source: "default" }
+      : a,
+  );
+  const existingAccNames = new Set(accounts.map((a) => a.name.trim().toLowerCase()));
   const addedAccounts: Account[] = [];
   for (const tpl of DEFAULT_ACCOUNTS) {
     if (!existingAccNames.has(tpl.name.toLowerCase())) {
@@ -929,12 +944,16 @@ export function applyDefaultSetup(data: FinanceData): FinanceData {
         defaultMode: "expense",
         includeInTotal: true,
         icon: tpl.icon,
+        source: "default",
       });
     }
   }
 
   const nextCategories: Category[] = data.categories.map((c) => ({
     ...c,
+    ...(!c.source && DEFAULT_CATEGORY_NAMES.has(c.name.trim().toLowerCase())
+      ? { source: "default" as const }
+      : {}),
     subcategories: [...c.subcategories],
   }));
   const catByName = new Map(nextCategories.map((c) => [c.name.trim().toLowerCase(), c]));
@@ -947,6 +966,7 @@ export function applyDefaultSetup(data: FinanceData): FinanceData {
         name: tpl.name,
         icon: tpl.icon,
         kind: tpl.kind,
+        source: "default",
         subcategories: tpl.subcategories.map((s) => ({
           id: uid(),
           name: s.name,
@@ -956,6 +976,7 @@ export function applyDefaultSetup(data: FinanceData): FinanceData {
       nextCategories.push(created);
       catByName.set(key, created);
     } else {
+      if (!existing.kind) existing.kind = tpl.kind;
       const existingSubNames = new Set(
         existing.subcategories.map((s) => s.name.trim().toLowerCase()),
       );
@@ -970,10 +991,34 @@ export function applyDefaultSetup(data: FinanceData): FinanceData {
 
   return {
     ...data,
-    accounts: [...data.accounts, ...addedAccounts],
+    accounts: [...accounts, ...addedAccounts],
     categories: nextCategories,
-    settings: { ...data.settings, setupMode: "default" },
+    settings: { ...data.settings, setupMode: mode },
   };
+}
+
+export function effectiveSetupMode(data: FinanceData): SetupMode {
+  return data.settings.setupMode ?? "custom";
+}
+
+export function visibleAccounts(data: FinanceData): Account[] {
+  const mode = effectiveSetupMode(data);
+  if (mode === "default") return data.accounts.filter((a) => a.source === "default");
+  if (mode === "custom") return data.accounts.filter((a) => a.source !== "default");
+  return data.accounts;
+}
+
+export function visibleCategories(data: FinanceData): Category[] {
+  const mode = effectiveSetupMode(data);
+  if (mode === "default") return data.categories.filter((c) => c.source === "default");
+  if (mode === "custom") return data.categories.filter((c) => c.source !== "default");
+  return data.categories;
+}
+
+export function mergeVisibleOrder<T extends { id: string }>(all: T[], reorderedVisible: T[]): T[] {
+  const visibleIds = new Set(reorderedVisible.map((item) => item.id));
+  let idx = 0;
+  return all.map((item) => (visibleIds.has(item.id) ? (reorderedVisible[idx++] ?? item) : item));
 }
 
 export function emptyData(): FinanceData {
@@ -1130,10 +1175,24 @@ export function normalizeData(raw: unknown): FinanceData {
   const base = emptyData() as unknown as Record<string, unknown>;
   for (const k of FILLED) out[k] = Array.isArray(src[k]) ? src[k] : base[k];
   const st = src["settings"];
-  out["settings"] = {
+  const settings: AppSettings = {
     ...(base["settings"] as AppSettings),
-    ...(st && typeof st === "object" && !Array.isArray(st) ? st : {}),
+    ...(st && typeof st === "object" && !Array.isArray(st) ? (st as Partial<AppSettings>) : {}),
   };
+  out["settings"] = settings;
+  // Backfill `source: "default"` on untagged default items saved before 3-way setupMode existed.
+  if (settings.setupMode === "default" || settings.setupMode === "both") {
+    out["accounts"] = (out["accounts"] as Account[]).map((a) =>
+      !a.source && DEFAULT_ACCOUNT_NAMES.has((a.name ?? "").trim().toLowerCase())
+        ? { ...a, source: "default" }
+        : a,
+    );
+    out["categories"] = (out["categories"] as Category[]).map((c) =>
+      !c.source && DEFAULT_CATEGORY_NAMES.has((c.name ?? "").trim().toLowerCase())
+        ? { ...c, source: "default" }
+        : c,
+    );
+  }
   return out as unknown as FinanceData;
 }
 

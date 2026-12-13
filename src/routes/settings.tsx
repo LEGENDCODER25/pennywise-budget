@@ -25,6 +25,7 @@ import { exportExcel } from "@/lib/excel";
 import {
   applyDefaultSetup,
   buildBackupPayload,
+  effectiveSetupMode,
   hashPin,
   importCsv,
   importGenericJson,
@@ -35,8 +36,10 @@ import {
   money,
   moveToTrash,
   normalizeData,
+  visibleAccounts,
   type AutoBackupFrequency,
   type Language,
+  type SetupMode,
 } from "@/lib/finance";
 import { useFinance } from "@/lib/finance-store";
 import { useT } from "@/lib/i18n";
@@ -72,7 +75,8 @@ function Settings() {
   const { t, lang } = useT();
   const ask = useConfirm();
   const [purpose, setPurpose] = useState("");
-  const [fallbackAccountId, setFallbackAccountId] = useState(data.accounts[0]?.id ?? "");
+  const shownAccounts = visibleAccounts(data);
+  const [fallbackAccountId, setFallbackAccountId] = useState(shownAccounts[0]?.id ?? "");
   const [oldPin, setOldPin] = useState("");
   const [newPin, setNewPin] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
@@ -185,7 +189,7 @@ function Settings() {
     if (!f) return;
     try {
       const text = await f.text();
-      const targetAcc = fallbackAccountId || data.accounts[0]?.id || "";
+      const targetAcc = fallbackAccountId || shownAccounts[0]?.id || data.accounts[0]?.id || "";
       if (
         f.name.toLowerCase().endsWith(".json") ||
         text.trim().startsWith("{") ||
@@ -243,56 +247,62 @@ function Settings() {
 
       <Panel title="Setup: Default vs. Custom accounts & categories" className="mb-6">
         <p className="mb-3 text-sm text-muted-foreground">
-          Choose between Default (pre-loaded accounts, income &amp; expense categories, and
-          subcategories) or Custom (user-created only). All items remain fully editable, renamable,
-          and deletable.
+          Choose whether to show Default Only (pre-loaded accounts, categories, and subcategories),
+          Custom Only (user-created items only), or Both together. All items remain fully editable,
+          renamable, and deletable.
         </p>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <Label
-              htmlFor="setup-mode-toggle"
-              className={
-                (data.settings.setupMode ?? "custom") === "custom"
-                  ? "font-medium text-foreground"
-                  : "text-muted-foreground"
-              }
-            >
-              Custom
-            </Label>
-            <Switch
-              id="setup-mode-toggle"
-              aria-label="Default vs Custom categories and accounts"
-              checked={data.settings.setupMode === "default"}
-              onCheckedChange={(on) => {
-                if (on) {
-                  update((d) => applyDefaultSetup(d));
-                  toast.success("Default accounts, categories, and subcategories enabled");
-                } else {
-                  update((d) => ({
-                    ...d,
-                    settings: { ...d.settings, setupMode: "custom" },
-                  }));
-                  toast("Switched to Custom mode (user-created only)");
-                }
-              }}
-            />
-            <span
-              className={`text-sm ${
-                data.settings.setupMode === "default"
-                  ? "font-medium text-foreground"
-                  : "text-muted-foreground"
-              }`}
-            >
-              Default
-            </span>
+          <div
+            role="group"
+            aria-label="Accounts and categories preset mode"
+            className="grid w-full max-w-md grid-cols-3 gap-1 rounded-md bg-muted p-1"
+          >
+            {(
+              [
+                { value: "default", label: "Default Only" },
+                { value: "custom", label: "Custom Only" },
+                { value: "both", label: "Both" },
+              ] as { value: SetupMode; label: string }[]
+            ).map((opt) => {
+              const active = effectiveSetupMode(data) === opt.value;
+              return (
+                <Button
+                  key={opt.value}
+                  type="button"
+                  size="sm"
+                  variant={active ? "default" : "ghost"}
+                  aria-pressed={active}
+                  onClick={() => {
+                    if (opt.value === "custom") {
+                      update((d) => ({
+                        ...d,
+                        settings: { ...d.settings, setupMode: "custom" },
+                      }));
+                      toast("Showing Custom Only accounts and categories");
+                    } else {
+                      const nextMode = opt.value;
+                      update((d) => applyDefaultSetup(d, nextMode));
+                      toast.success(
+                        nextMode === "default"
+                          ? "Showing Default Only accounts and categories"
+                          : "Showing Both Default and Custom accounts and categories",
+                      );
+                    }
+                  }}
+                >
+                  {opt.label}
+                </Button>
+              );
+            })}
           </div>
-          {data.settings.setupMode === "default" && (
+          {(effectiveSetupMode(data) === "default" || effectiveSetupMode(data) === "both") && (
             <Button
               type="button"
               variant="outline"
               size="sm"
               onClick={() => {
-                update((d) => applyDefaultSetup(d));
+                const mode = effectiveSetupMode(data) === "both" ? "both" : "default";
+                update((d) => applyDefaultSetup(d, mode));
                 toast.success("Missing default accounts and categories populated");
               }}
             >
@@ -624,13 +634,17 @@ function Settings() {
               <Label htmlFor="import-fallback-acc">Default account (when file omits Account)</Label>
               <NativeSelect
                 id="import-fallback-acc"
-                value={fallbackAccountId || data.accounts[0]?.id || ""}
+                value={
+                  shownAccounts.some((a) => a.id === fallbackAccountId)
+                    ? fallbackAccountId
+                    : (shownAccounts[0]?.id ?? "")
+                }
                 onChange={(e) => setFallbackAccountId(e.target.value)}
               >
-                {data.accounts.length === 0 ? (
+                {shownAccounts.length === 0 ? (
                   <option value="">Account column required</option>
                 ) : (
-                  data.accounts.map((a) => (
+                  shownAccounts.map((a) => (
                     <option key={a.id} value={a.id}>
                       {a.name}
                     </option>

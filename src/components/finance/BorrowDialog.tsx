@@ -8,7 +8,13 @@ import { MoneyInput } from "./MoneyInput";
 import { PersonAccountSelect } from "./PersonAccountSelect";
 import { FieldLabel } from "./RequiredLabel";
 import { today, useFinance } from "@/lib/finance-store";
-import { isLongTermDebt, personAccountOptions, uid, type Account } from "@/lib/finance";
+import {
+  isLongTermDebt,
+  personAccountOptions,
+  uid,
+  visibleAccounts,
+  type Account,
+} from "@/lib/finance";
 import { useT } from "@/lib/i18n";
 
 export function BorrowDialog({
@@ -35,7 +41,7 @@ function BorrowForm({ onDone }: { onDone: () => void }) {
   const { data, update } = useFinance();
   const { t } = useT();
   const payables = data.accounts.filter((a) => a.type === "payable");
-  const liquidAccounts = data.accounts.filter((a) => !isLongTermDebt(a));
+  const liquidAccounts = visibleAccounts(data).filter((a) => !isLongTermDebt(a));
   const options = personAccountOptions(data);
   const firstOpt = options[0];
   const [personKey, setPersonKey] = useState(firstOpt?.key ?? "");
@@ -76,6 +82,7 @@ function BorrowForm({ onDone }: { onDone: () => void }) {
           lender: cleanName,
           ...(personId ? { personId } : {}),
           includeInTotal: true,
+          source: "custom",
         };
 
     update((d) => ({

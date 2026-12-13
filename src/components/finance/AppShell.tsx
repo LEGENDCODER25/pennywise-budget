@@ -51,7 +51,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-4">
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
             <Link to="/" className="flex items-baseline gap-2">
-              <span className="font-display text-2xl font-semibold text-primary">Ledgerly</span>
+              <span className="font-display text-2xl font-semibold bg-gradient-to-r from-slate-800 via-blue-800 to-sky-700 bg-clip-text text-transparent dark:from-sky-300 dark:via-blue-300 dark:to-white">
+                Ledgerly
+              </span>
               <span className="text-xs uppercase tracking-widest text-muted-foreground">
                 {t("brandSub")}
               </span>
@@ -204,7 +206,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 className="flex shrink-0 items-center gap-1 rounded-md px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
                 activeProps={{
                   className:
-                    "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground",
+                    "border border-blue-400/35 bg-gradient-to-br from-slate-800 via-blue-900 to-sky-900 text-white shadow-sm hover:text-white",
                 }}
               >
                 {n.to === "/trash" && <Trash2 className="size-3.5" />}
@@ -300,7 +302,7 @@ function BottomNav({ onAdd }: { onAdd: () => void }) {
           type="button"
           aria-label="Add transaction"
           onClick={onAdd}
-          className="mx-auto -mt-5 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg"
+          className="mx-auto -mt-5 flex size-14 items-center justify-center rounded-full border border-blue-300/40 bg-gradient-to-br from-slate-800 via-blue-900 to-sky-900 text-white shadow-lg"
         >
           <Plus className="size-7" />
         </button>

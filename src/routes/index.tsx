@@ -11,6 +11,7 @@ import { BudgetBars } from "@/components/finance/BudgetBars";
 import { CategoryPie, IncomeExpenseChart } from "@/components/finance/DashboardCharts";
 import { DueReminders } from "@/components/finance/DueReminders";
 import { SpendingStats } from "@/components/finance/SpendingStats";
+import { AccountIcon } from "@/lib/account-icons";
 import {
   accountBalance,
   cents,
@@ -24,6 +25,7 @@ import {
   spendingBreakdown,
   toCSV,
   totalBalance,
+  visibleAccounts as getVisibleAccounts,
 } from "@/lib/finance";
 import { today, useFinance } from "@/lib/finance-store";
 import { useT } from "@/lib/i18n";
@@ -85,7 +87,8 @@ function Dashboard() {
   const spent = breakdown.reduce((s, b) => s + cents(b.total), 0) / 100;
   const income = incomeTotal(data, txs);
   const stamp = today();
-  const visibleAccounts = showAllAccounts ? data.accounts : data.accounts.slice(0, 3);
+  const modeAccounts = getVisibleAccounts(data);
+  const shownAccounts = showAllAccounts ? modeAccounts : modeAccounts.slice(0, 3);
 
   return (
     <>
@@ -181,9 +184,9 @@ function Dashboard() {
 
       <div className="grid gap-6 lg:grid-cols-[1fr_1.4fr]">
         <Panel title={t("accountBalances")}>
-          {data.accounts.length === 0 ? (
+          {modeAccounts.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              No accounts yet.{" "}
+              No accounts in this mode yet.{" "}
               <Link to="/accounts" className="text-primary underline">
                 Add one
               </Link>
@@ -192,23 +195,32 @@ function Dashboard() {
           ) : (
             <>
               <ul className="grid grid-cols-3 gap-2.5">
-                {visibleAccounts.map((a) => (
+                {shownAccounts.map((a) => (
                   <li key={a.id} className="min-w-0">
                     <Link
                       to="/accounts/$accountId"
                       params={{ accountId: a.id }}
                       className="flex h-full flex-col justify-between gap-2 rounded-md border border-border bg-paper p-2.5 transition-colors hover:bg-muted/40 sm:p-3"
                     >
-                      <span className="truncate text-sm font-medium leading-tight">{a.name}</span>
+                      <div className="flex min-w-0 items-start gap-1.5">
+                        <AccountIcon
+                          icon={a.icon}
+                          type={a.type}
+                          className="mt-0.5 size-4 shrink-0 text-primary"
+                        />
+                        <span className="truncate text-sm font-semibold leading-tight text-foreground">
+                          {a.name}
+                        </span>
+                      </div>
                       <Amount
                         value={accountBalance(data, a.id)}
-                        className="text-sm font-semibold"
+                        className="text-xs font-medium leading-none"
                       />
                     </Link>
                   </li>
                 ))}
               </ul>
-              {data.accounts.length > 3 && (
+              {modeAccounts.length > 3 && (
                 <div className="mt-3 border-t border-border pt-3">
                   <Button
                     type="button"
@@ -217,7 +229,7 @@ function Dashboard() {
                     className="w-full text-primary"
                     onClick={() => setShowAllAccounts((v) => !v)}
                   >
-                    {showAllAccounts ? "Show less" : `Expand / Show All (${data.accounts.length})`}
+                    {showAllAccounts ? "Show less" : `Expand / Show All (${modeAccounts.length})`}
                   </Button>
                 </div>
               )}

@@ -10,7 +10,7 @@ import { useConfirm } from "@/components/finance/ConfirmDialog";
 import { MoneyInput, formatMoneyInput } from "@/components/finance/MoneyInput";
 import { NativeSelect } from "@/components/finance/NativeSelect";
 import { FieldLabel } from "@/components/finance/RequiredLabel";
-import { moveToTrash } from "@/lib/finance";
+import { moveToTrash, visibleCategories } from "@/lib/finance";
 import { today, useFinance } from "@/lib/finance-store";
 import { useT } from "@/lib/i18n";
 
@@ -111,7 +111,7 @@ function Budgets() {
                 }}
               >
                 <option value="">Choose category</option>
-                {data.categories.map((c) => (
+                {visibleCategories(data).map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
                   </option>

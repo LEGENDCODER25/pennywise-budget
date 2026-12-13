@@ -13,7 +13,14 @@ import { useConfirm } from "@/components/finance/ConfirmDialog";
 import { InlineRename } from "@/components/finance/InlineRename";
 import { FieldLabel } from "@/components/finance/RequiredLabel";
 import { CategoryIcon, IconPicker, suggestCategoryIcon } from "@/lib/account-icons";
-import { moveToTrash, uid, type Category } from "@/lib/finance";
+import {
+  effectiveSetupMode,
+  mergeVisibleOrder,
+  moveToTrash,
+  uid,
+  visibleCategories,
+  type Category,
+} from "@/lib/finance";
 import { useFinance } from "@/lib/finance-store";
 import { useT } from "@/lib/i18n";
 
@@ -48,6 +55,7 @@ function Categories() {
   const [name, setName] = useState("");
   const [icon, setIcon] = useState("tag");
   const [iconTouched, setIconTouched] = useState(false);
+  const shownCategories = visibleCategories(data);
   const used = (pred: (s: { categoryId: string; subcategoryId?: string }) => boolean) =>
     data.transactions.some((tx) => tx.splits.some(pred));
   const setCat = (id: string, fn: (c: Category) => Category) =>
@@ -62,13 +70,21 @@ function Categories() {
           onSubmit={(e) => {
             e.preventDefault();
             if (!name.trim()) return;
+            const switchedToBoth = effectiveSetupMode(data) === "default";
             update((d) => ({
               ...d,
+              settings:
+                effectiveSetupMode(d) === "default"
+                  ? { ...d.settings, setupMode: "both" }
+                  : d.settings,
               categories: [
                 ...d.categories,
-                { id: uid(), name: name.trim(), icon, subcategories: [] },
+                { id: uid(), name: name.trim(), icon, source: "custom", subcategories: [] },
               ],
             }));
+            if (switchedToBoth) {
+              toast.success("Category added (switched to Both so custom items appear)");
+            }
             setName("");
             setIcon("tag");
             setIconTouched(false);
@@ -126,43 +142,68 @@ function Categories() {
       </div>
       {reordering ? (
         <ReorderItems
-          items={data.categories}
-          className={view === "grid" ? "grid grid-cols-2 gap-3 lg:grid-cols-3" : "space-y-2"}
-          onChange={(categories) => update((d) => ({ ...d, categories }))}
+          items={shownCategories}
+          className={view === "grid" ? "grid grid-cols-3 gap-2.5 sm:gap-3" : "space-y-2"}
+          onChange={(categories) =>
+            update((d) => ({ ...d, categories: mergeVisibleOrder(d.categories, categories) }))
+          }
         >
           {(c) => (
-            <div>
-              <CategoryIcon icon={c.icon} name={c.name} className="mb-2 size-6 text-primary" />
-              <p className="break-words font-medium">{c.name}</p>
+            <div className="min-w-0">
+              <div className="flex min-w-0 items-start gap-1.5">
+                <CategoryIcon
+                  icon={c.icon}
+                  name={c.name}
+                  className="mt-0.5 size-4 shrink-0 text-primary"
+                />
+                <p className="min-w-0 break-words text-sm font-semibold leading-tight text-foreground sm:text-base">
+                  {c.name}
+                </p>
+              </div>
+              <p className="mt-1 text-[11px] font-normal text-muted-foreground">
+                {c.subcategories.length} {c.subcategories.length === 1 ? "sub" : "subs"}
+              </p>
             </div>
           )}
         </ReorderItems>
       ) : (
         <ul
           className={
-            view === "grid" ? "grid grid-cols-2 gap-3 lg:grid-cols-3" : "divide-y divide-border"
+            view === "grid" ? "grid grid-cols-3 gap-2.5 sm:gap-3" : "divide-y divide-border"
           }
         >
-          {data.categories.map((c) => (
+          {shownCategories.map((c) => (
             <li key={c.id} className="min-w-0">
               <Button
                 variant="ghost"
                 className={
                   view === "grid"
-                    ? "h-full min-h-28 w-full flex-col items-start justify-start gap-3 whitespace-normal rounded-md border border-border bg-paper p-3 text-left"
-                    : "h-auto w-full justify-start gap-3 whitespace-normal py-3 text-left"
+                    ? "h-full min-h-24 w-full flex-col items-start justify-between gap-2 whitespace-normal rounded-md border border-border bg-paper p-2.5 text-left hover:bg-muted sm:p-3"
+                    : "h-auto w-full justify-between gap-3 whitespace-normal py-3 text-left"
                 }
                 onClick={() => setSelected(c.id)}
               >
-                <CategoryIcon
-                  icon={c.icon}
-                  name={c.name}
-                  className="size-6 shrink-0 text-primary"
-                />
-                <span className="break-words">{c.name}</span>
+                <div className="flex min-w-0 items-start gap-1.5">
+                  <CategoryIcon
+                    icon={c.icon}
+                    name={c.name}
+                    className="mt-0.5 size-4 shrink-0 text-primary"
+                  />
+                  <span className="min-w-0 break-words text-sm font-semibold leading-tight text-foreground sm:text-base">
+                    {c.name}
+                  </span>
+                </div>
+                <span className="text-[11px] font-normal text-muted-foreground">
+                  {c.subcategories.length} {c.subcategories.length === 1 ? "sub" : "subs"}
+                </span>
               </Button>
             </li>
           ))}
+          {shownCategories.length === 0 && (
+            <li className="col-span-full text-sm text-muted-foreground">
+              No categories in this mode yet.
+            </li>
+          )}
         </ul>
       )}
       <Dialog open={!!selected} onOpenChange={(open) => !open && setSelected(null)}>

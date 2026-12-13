@@ -260,7 +260,7 @@ function AccountLedger() {
       <Panel className="mb-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <span className="flex size-11 items-center justify-center rounded-full bg-primary text-primary-foreground">
+            <span className="flex size-11 items-center justify-center rounded-full border border-blue-400/35 bg-gradient-to-br from-slate-800 via-blue-900 to-sky-900 text-white shadow-sm">
               <AccountIcon icon={acc.icon} type={acc.type} className="size-5" />
             </span>
             <div>

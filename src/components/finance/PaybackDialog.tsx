@@ -4,7 +4,14 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { money, payableOwed, uid, validatePayback, type Account } from "@/lib/finance";
+import {
+  money,
+  payableOwed,
+  uid,
+  validatePayback,
+  visibleAccounts,
+  type Account,
+} from "@/lib/finance";
 import { borrowingTransactions } from "@/lib/transaction-links";
 import { today, useFinance } from "@/lib/finance-store";
 import { useT } from "@/lib/i18n";
@@ -36,7 +43,7 @@ function PaybackForm({ payable, onClose }: { payable: Account; onClose: () => vo
   const { data, update } = useFinance();
   const { t } = useT();
   const owed = payableOwed(data, payable.id);
-  const sources = data.accounts.filter((a) => a.id !== payable.id && a.type !== "payable");
+  const sources = visibleAccounts(data).filter((a) => a.id !== payable.id && a.type !== "payable");
   const borrows = borrowingTransactions(data, payable.id);
   const [originalId, setOriginalId] = useState(borrows.length === 1 ? (borrows[0]?.id ?? "") : "");
   const [from, setFrom] = useState(sources[0]?.id ?? "");

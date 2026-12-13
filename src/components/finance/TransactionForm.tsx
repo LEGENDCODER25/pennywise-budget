@@ -22,6 +22,8 @@ import {
   validateReturn,
   validateSplits,
   validateTransfer,
+  visibleAccounts,
+  visibleCategories,
   type Frequency,
   type Recurring,
   type Split,
@@ -107,7 +109,10 @@ function TxForm({
 }) {
   const { data, update } = useFinance();
   const { t, kindLabel } = useT();
-  const initialAccId = initial?.accountId ?? defaultAccountId ?? data.accounts[0]?.id ?? "";
+  const shownAccounts = visibleAccounts(data);
+  const shownCategories = visibleCategories(data);
+  const initialAccId =
+    initial?.accountId ?? defaultAccountId ?? shownAccounts[0]?.id ?? data.accounts[0]?.id ?? "";
   const initialAcc = data.accounts.find((a) => a.id === initialAccId);
   const [accountId, setAccountId] = useState(initialAccId);
   const [date, setDate] = useState(initial?.date ?? new Date().toISOString().slice(0, 10));
@@ -358,7 +363,10 @@ function TxForm({
                 );
             }}
           >
-            {data.accounts.map((a) => (
+            {(accountId && !shownAccounts.some((a) => a.id === accountId)
+              ? [...shownAccounts, ...data.accounts.filter((a) => a.id === accountId)]
+              : shownAccounts
+            ).map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name}
               </option>
@@ -376,7 +384,10 @@ function TxForm({
               onChange={(e) => setToAccount(e.target.value)}
             >
               <option value="">Choose account</option>
-              {data.accounts
+              {(toAccountId && !shownAccounts.some((a) => a.id === toAccountId)
+                ? [...shownAccounts, ...data.accounts.filter((a) => a.id === toAccountId)]
+                : shownAccounts
+              )
                 .filter((a) => a.id !== accountId)
                 .map((a) => (
                   <option key={a.id} value={a.id}>
@@ -647,7 +658,13 @@ function TxForm({
                   >
                     <option value="">Category…</option>
                     {canLentSplit && <option value="__lent__">{t("markSplitAsLent")}</option>}
-                    {data.categories.map((c) => (
+                    {(r.categoryId && !shownCategories.some((c) => c.id === r.categoryId)
+                      ? [
+                          ...shownCategories,
+                          ...data.categories.filter((c) => c.id === r.categoryId),
+                        ]
+                      : shownCategories
+                    ).map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name}
                       </option>
