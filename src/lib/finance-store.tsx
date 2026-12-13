@@ -17,6 +17,7 @@ import {
   normalizeData,
   purgeTrash,
   sampleData,
+  setActiveCurrency,
   type FinanceData,
 } from "./finance";
 
@@ -55,6 +56,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   dataRef.current = data;
+  setActiveCurrency(data.settings.currency);
 
   const triggerAutoBackup = useCallback(async () => {
     if (backingUpRef.current) return;

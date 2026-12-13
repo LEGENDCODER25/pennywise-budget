@@ -151,9 +151,10 @@ export function SpendingStats({
                     ) : (
                       <ul className="divide-y divide-border/70">
                         {subTxs.map(({ tx, spentAmount }) => {
-                          const accName =
-                            data.accounts.find((a) => a.id === tx.accountId)?.name ??
-                            "Deleted account";
+                          const accName = tx.accountId
+                            ? (data.accounts.find((a) => a.id === tx.accountId)?.name ??
+                              "Deleted account")
+                            : "No linked account";
                           return (
                             <li key={tx.id}>
                               <button

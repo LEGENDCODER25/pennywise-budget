@@ -10,6 +10,7 @@ import { useConfirm } from "@/components/finance/ConfirmDialog";
 import { FieldLabel } from "@/components/finance/RequiredLabel";
 import {
   accountTypeLabel,
+  cropLimitSanctionedLimit,
   deleteForever,
   hashPin,
   isPin,
@@ -162,7 +163,7 @@ function TrashPage() {
         const cl = entry.item as CropLimit;
         return {
           title: cl.name,
-          sub: `${cl.lender ? `${cl.lender} · ` : ""}${cl.cycleMonths}-mo Crop Limit · ${money(cl.principalLimit)}`,
+          sub: `${cl.lender ? `${cl.lender} · ` : ""}${cl.cycleMonths}-mo Crop Limit · ${money(cropLimitSanctionedLimit(cl))}`,
         };
       }
     }

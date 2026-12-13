@@ -1,7 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Sprout, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -243,8 +244,9 @@ function Ledger() {
         ) : (
           <ul className="divide-y divide-border">
             {txs.map((tx) => {
-              const accName =
-                data.accounts.find((a) => a.id === tx.accountId)?.name ?? "Deleted account";
+              const accName = tx.accountId
+                ? (data.accounts.find((a) => a.id === tx.accountId)?.name ?? "Deleted account")
+                : "No linked account";
               const toAccName = tx.toAccountId
                 ? (data.accounts.find((a) => a.id === tx.toAccountId)?.name ?? "Deleted account")
                 : null;
@@ -256,6 +258,10 @@ function Ledger() {
                 splitCat && firstSplit?.subcategoryId
                   ? splitCat.subcategories.find((s) => s.id === firstSplit.subcategoryId)
                   : undefined;
+              const cropLoanName = tx.cropLimitId
+                ? ((data.cropLimits ?? []).find((c) => c.id === tx.cropLimitId)?.name ??
+                  tx.cropLimitName)
+                : tx.cropLimitName;
 
               const categoryText =
                 tx.kind === "transfer"
@@ -264,11 +270,44 @@ function Ledger() {
                     ? `Lent → ${tx.borrower ?? "—"}`
                     : tx.kind === "collection"
                       ? `Collection ← ${tx.borrower ?? "—"}`
-                      : tx.splits.length > 1
-                        ? `Split: ${tx.splits.map((s) => categoryLabel(data, s)).join(", ")}`
-                        : tx.splits[0]
-                          ? categoryLabel(data, tx.splits[0])
-                          : kindLabel(tx.kind, KIND_LABEL[tx.kind]);
+                      : tx.cropPaymentType
+                        ? cropLoanName || tx.description
+                        : tx.splits.length > 1
+                          ? `Split: ${tx.splits.map((s) => categoryLabel(data, s)).join(", ")}`
+                          : tx.splits[0]
+                            ? categoryLabel(data, tx.splits[0])
+                            : kindLabel(tx.kind, KIND_LABEL[tx.kind]);
+
+              const titleContent = (
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="num shrink-0 text-xs text-muted-foreground">
+                      {formatTxDateTime(tx.date, tx.time)}
+                    </span>
+                    {tx.cropPaymentType ? (
+                      <Sprout className="size-4 shrink-0 text-primary" />
+                    ) : (
+                      splitCat && (
+                        <CategoryIcon
+                          icon={splitSub?.icon ?? splitCat.icon}
+                          name={splitSub?.name ?? splitCat.name}
+                          className="size-4 shrink-0"
+                        />
+                      )
+                    )}
+                    <span className="truncate font-medium">{categoryText}</span>
+                    {tx.cropPaymentType && (
+                      <Badge variant="outline" className="shrink-0 text-[10px]">
+                        {tx.cropPaymentType}
+                      </Badge>
+                    )}
+                  </div>
+                  <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                    {accName}
+                    {tx.comment ? ` · ${tx.comment}` : ""}
+                  </p>
+                </div>
+              );
 
               const checked = selectedIds.has(tx.id);
               return (
@@ -294,25 +333,7 @@ function Ledger() {
                         onClick={(e) => e.stopPropagation()}
                         onCheckedChange={() => toggleSelected(tx.id)}
                       />
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="num shrink-0 text-xs text-muted-foreground">
-                            {formatTxDateTime(tx.date, tx.time)}
-                          </span>
-                          {splitCat && (
-                            <CategoryIcon
-                              icon={splitSub?.icon ?? splitCat.icon}
-                              name={splitSub?.name ?? splitCat.name}
-                              className="size-4 shrink-0"
-                            />
-                          )}
-                          <span className="truncate font-medium">{categoryText}</span>
-                        </div>
-                        <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                          {accName}
-                          {tx.comment ? ` · ${tx.comment}` : ""}
-                        </p>
-                      </div>
+                      {titleContent}
                       <Amount
                         value={signed(tx)}
                         className={`shrink-0 text-right font-medium ${tx.kind === "income" ? "text-gain" : ""}`}
@@ -325,25 +346,7 @@ function Ledger() {
                       onClick={() => setDetailTx(tx)}
                       className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3 text-left transition-colors hover:bg-muted/40"
                     >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="num shrink-0 text-xs text-muted-foreground">
-                            {formatTxDateTime(tx.date, tx.time)}
-                          </span>
-                          {splitCat && (
-                            <CategoryIcon
-                              icon={splitSub?.icon ?? splitCat.icon}
-                              name={splitSub?.name ?? splitCat.name}
-                              className="size-4 shrink-0"
-                            />
-                          )}
-                          <span className="truncate font-medium">{categoryText}</span>
-                        </div>
-                        <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                          {accName}
-                          {tx.comment ? ` · ${tx.comment}` : ""}
-                        </p>
-                      </div>
+                      {titleContent}
                       <Amount
                         value={signed(tx)}
                         className={`shrink-0 text-right font-medium ${tx.kind === "income" ? "text-gain" : ""}`}

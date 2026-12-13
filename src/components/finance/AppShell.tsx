@@ -3,7 +3,14 @@ import { useState, type ReactNode } from "react";
 import { BarChart3, Home, Plus, Search, Settings, Trash2, Wallet, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { formatTxDateTime, moveToTrash, searchAll, signed, type Transaction } from "@/lib/finance";
+import {
+  formatTxDateTime,
+  money,
+  moveToTrash,
+  searchAll,
+  signed,
+  type Transaction,
+} from "@/lib/finance";
 import { useFinance } from "@/lib/finance-store";
 import { useT, type DictKey } from "@/lib/i18n";
 import { toast } from "sonner";
@@ -351,6 +358,7 @@ export function Panel({
 }
 
 export function Amount({ value, className = "" }: { value: number; className?: string }) {
-  const fmt = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(value);
+  const { data } = useFinance();
+  const fmt = money(value, data.settings.currency);
   return <span className={`num ${value < 0 ? "text-loss" : ""} ${className}`}>{fmt}</span>;
 }

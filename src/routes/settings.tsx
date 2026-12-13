@@ -25,6 +25,8 @@ import { exportExcel } from "@/lib/excel";
 import {
   applyDefaultSetup,
   buildBackupPayload,
+  CURRENCIES,
+  currencyInfo,
   effectiveSetupMode,
   hashPin,
   importCsv,
@@ -38,6 +40,7 @@ import {
   normalizeData,
   visibleAccounts,
   type AutoBackupFrequency,
+  type CurrencyCode,
   type Language,
   type SetupMode,
 } from "@/lib/finance";
@@ -241,9 +244,51 @@ function Settings() {
     toast.success("Trashbin PIN updated.");
   };
 
+  const currentCurrency = currencyInfo(data.settings.currency);
+
   return (
     <>
       <PageTitle title={t("settingsTitle")} sub={t("settingsSub")} />
+
+      <Panel title="Default currency" className="mb-6">
+        <p className="mb-3 text-sm text-muted-foreground">
+          Set your primary currency for the entire app. Switching currency updates symbols and
+          number formatting everywhere without changing your existing numeric amounts.
+        </p>
+        <div className="flex flex-wrap items-center gap-4">
+          <div className="w-full max-w-xs space-y-1.5">
+            <Label htmlFor="settings-currency">Primary currency</Label>
+            <NativeSelect
+              id="settings-currency"
+              aria-label="Default currency"
+              value={currentCurrency.code}
+              onChange={(e) => {
+                const next = e.target.value as CurrencyCode;
+                const info = currencyInfo(next);
+                update((d) => ({
+                  ...d,
+                  settings: { ...d.settings, currency: info.code },
+                }));
+                toast.success(`Default currency set to ${info.code} (${info.symbol})`);
+              }}
+            >
+              {CURRENCIES.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.code} ({c.symbol}) — {c.name}
+                </option>
+              ))}
+            </NativeSelect>
+          </div>
+          <div className="rounded-lg border border-border bg-muted/30 px-3.5 py-2 text-sm">
+            <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
+              Format preview
+            </p>
+            <p className="num mt-0.5 font-semibold" data-testid="currency-preview">
+              {money(123456.78, currentCurrency.code)}
+            </p>
+          </div>
+        </div>
+      </Panel>
 
       <Panel title="Setup: Default vs. Custom accounts & categories" className="mb-6">
         <p className="mb-3 text-sm text-muted-foreground">

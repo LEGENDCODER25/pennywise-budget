@@ -130,7 +130,8 @@ function AccountLedger() {
     .filter(Boolean)
     .join(" ");
   const balances = runningBalances(data, acc.id);
-  const name = (id?: string) => data.accounts.find((a) => a.id === id)?.name ?? "Deleted account";
+  const name = (id?: string) =>
+    id ? (data.accounts.find((a) => a.id === id)?.name ?? "Deleted account") : "No linked account";
   const now = today();
   const upcomingStatement = acc.statementDay ? nextDueDate(acc.statementDay, now) : null;
   const upcomingDue = acc.dueDay ? nextDueDate(acc.dueDay, now) : null;
@@ -457,11 +458,14 @@ function AccountLedger() {
                             ? `Lent to ${tx.borrower ?? "—"}`
                             : tx.kind === "collection"
                               ? `Collected from ${tx.borrower ?? "—"}`
-                              : tx.splits.map((s) => categoryLabel(data, s)).join(", ")}
+                              : tx.cropPaymentType
+                                ? tx.cropPaymentType
+                                : tx.splits.map((s) => categoryLabel(data, s)).join(", ")}
                       </span>
                     </p>
                     <div className="mt-1 flex flex-wrap gap-1">
                       <Badge variant="secondary">{kindLabel(tx.kind, KIND_LABEL[tx.kind])}</Badge>
+                      {tx.cropPaymentType && <Badge variant="outline">{tx.cropPaymentType}</Badge>}
                       {tx.purpose && <Badge variant="outline">{tx.purpose}</Badge>}
                       {tx.includeInTotal === false && (
                         <Badge variant="outline">{t("excluded")}</Badge>

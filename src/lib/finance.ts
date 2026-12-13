@@ -140,6 +140,14 @@ export interface Transaction {
   recurringId?: string;
   /** Free-text note, e.g. added when recording a collection. */
   comment?: string;
+  /** Linked Crop Limit / Revolving Loan id when generated from a crop limit payment/settlement. */
+  cropLimitId?: string;
+  /** Loan name snapshot for crop limit transactions. */
+  cropLimitName?: string;
+  /** Specific Crop Limit payment record id. */
+  cropLimitPaymentId?: string;
+  /** Display payment type label for crop limit transactions. */
+  cropPaymentType?: "Crop Limit Interest" | "Crop Limit Settlement";
   /** ISO timestamp recorded when the transaction is created, used to break same-day ties. */
   createdAt?: string;
 }
@@ -166,13 +174,18 @@ export interface CropLimitPayment {
   impliedAnnualRate?: number;
   previousInterestStartDate: string;
   nextInterestStartDate?: string;
+  accountId?: string;
+  transactionId?: string;
   note?: string;
 }
 export interface CropLimit {
   id: string;
   name: string;
   lender?: string;
+  /** Current active remaining principal limit (0 when settled; equals sanctionedLimit when active). */
   principalLimit: number;
+  /** Original sanctioned revolving limit amount restored on re-issue. */
+  sanctionedLimit?: number;
   cycleMonths: CropCycleMonths;
   startDate: string;
   interestStartDate: string;
@@ -207,6 +220,26 @@ export interface FinanceData {
   settings: AppSettings;
 }
 export type Language = "en" | "pa" | "both";
+export type CurrencyCode =
+  "INR" | "USD" | "EUR" | "GBP" | "CAD" | "AUD" | "SGD" | "AED" | "CHF" | "JPY";
+export interface CurrencyOption {
+  code: CurrencyCode;
+  symbol: string;
+  name: string;
+  locale: string;
+}
+export const CURRENCIES: CurrencyOption[] = [
+  { code: "INR", symbol: "₹", name: "Indian Rupee", locale: "en-IN" },
+  { code: "USD", symbol: "$", name: "US Dollar", locale: "en-US" },
+  { code: "EUR", symbol: "€", name: "Euro", locale: "en-IE" },
+  { code: "GBP", symbol: "£", name: "British Pound", locale: "en-GB" },
+  { code: "CAD", symbol: "C$", name: "Canadian Dollar", locale: "en-US" },
+  { code: "AUD", symbol: "A$", name: "Australian Dollar", locale: "en-US" },
+  { code: "SGD", symbol: "S$", name: "Singapore Dollar", locale: "en-US" },
+  { code: "AED", symbol: "AED", name: "UAE Dirham", locale: "en-AE" },
+  { code: "CHF", symbol: "CHF", name: "Swiss Franc", locale: "en-US" },
+  { code: "JPY", symbol: "¥", name: "Japanese Yen", locale: "en-US" },
+];
 export type AutoBackupFrequency = "daily" | "weekly" | "on_change";
 export interface AutoBackupSettings {
   enabled: boolean;
@@ -217,6 +250,7 @@ export interface AutoBackupSettings {
 export type SetupMode = "default" | "custom" | "both";
 export interface AppSettings {
   language: Language;
+  currency?: CurrencyCode;
   defaultView?: "grid" | "list";
   setupMode?: SetupMode;
   /** SHA-256 hex of the 4-digit Trash Bin PIN. */
@@ -272,8 +306,34 @@ export const DEFAULT_PURPOSES = ["Personal", "Household", "Business", "Gift"];
 export const uid = () => crypto.randomUUID();
 export const cents = (n: number) => Math.round(n * 100);
 
-export const money = (n: number) =>
-  new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(n);
+let activeCurrency: CurrencyCode = "USD";
+
+export function currencyInfo(code?: string): CurrencyOption {
+  return CURRENCIES.find((c) => c.code === code) ?? CURRENCIES[1]!;
+}
+
+export function getActiveCurrency(): CurrencyCode {
+  return activeCurrency;
+}
+
+export function setActiveCurrency(code?: string) {
+  activeCurrency = currencyInfo(code).code;
+}
+
+export const money = (n: number, currencyCode?: string) => {
+  const info = currencyInfo(currencyCode ?? activeCurrency);
+  return new Intl.NumberFormat(info.locale, { style: "currency", currency: info.code }).format(n);
+};
+
+export const moneyCompact = (n: number, currencyCode?: string) => {
+  const info = currencyInfo(currencyCode ?? activeCurrency);
+  return new Intl.NumberFormat(info.locale, {
+    style: "currency",
+    currency: info.code,
+    notation: "compact",
+    maximumFractionDigits: 1,
+  }).format(n);
+};
 
 export function splitRemaining(total: number, splits: Pick<Split, "amount">[]) {
   return (cents(total) - splits.reduce((s, x) => s + cents(x.amount), 0)) / 100;
@@ -1279,6 +1339,14 @@ export function normalizeData(raw: unknown): FinanceData {
     ...(st && typeof st === "object" && !Array.isArray(st) ? (st as Partial<AppSettings>) : {}),
   };
   out["settings"] = settings;
+  out["cropLimits"] = (out["cropLimits"] as CropLimit[]).map((c) => {
+    const sanctioned = c.sanctionedLimit ?? c.principalLimit;
+    return {
+      ...c,
+      sanctionedLimit: sanctioned,
+      principalLimit: c.status === "settled" ? 0 : c.principalLimit,
+    };
+  });
   // Backfill `source: "default"` on untagged default items saved before 3-way setupMode existed.
   if (settings.setupMode === "default" || settings.setupMode === "both") {
     out["accounts"] = (out["accounts"] as Account[]).map((a) =>
@@ -1483,11 +1551,18 @@ export function returnOneSplit(expense: Transaction, index: number, amount: numb
 /** Loans and borrowed-money accounts don't reduce the cash you hold. */
 export const isLongTermDebt = (a: Account) => a.type === "loan" || a.type === "payable";
 
+export const cropLimitSanctionedLimit = (
+  limit: Pick<CropLimit, "principalLimit" | "sanctionedLimit">,
+) => Math.max(0, limit.sanctionedLimit ?? limit.principalLimit);
+
+export const cropLimitActiveBalance = (limit: Pick<CropLimit, "status" | "principalLimit">) =>
+  limit.status === "active" ? Math.max(0, limit.principalLimit) : 0;
+
 export function cropLimitIncludedTotal(data: FinanceData) {
   return (
     (data.cropLimits ?? [])
       .filter((c) => c.status === "active" && c.includeInTotal)
-      .reduce((s, c) => s + cents(c.principalLimit), 0) / 100
+      .reduce((s, c) => s + cents(cropLimitActiveBalance(c)), 0) / 100
   );
 }
 
@@ -1810,6 +1885,8 @@ export function searchAll(data: FinanceData, q: string) {
         (t) =>
           has(t.description) ||
           has(t.comment) ||
+          has(t.cropLimitName) ||
+          has(t.cropPaymentType) ||
           has(t.borrower) ||
           has(t.purpose) ||
           has(accName(t.accountId)) ||
@@ -2390,32 +2467,62 @@ export function cropLimitDisplayRate(
   return null;
 }
 
+function nextDistinctTimestamp(
+  existing: readonly Transaction[],
+  now = new Date(),
+  explicitTime?: string,
+): { time: string; createdAt: string } {
+  const time = explicitTime || nowTime(now);
+  let ms = now.getTime();
+  const taken = new Set(existing.map((t) => t.createdAt).filter(Boolean));
+  while (taken.has(new Date(ms).toISOString())) {
+    ms += 1;
+  }
+  return { time, createdAt: new Date(ms).toISOString() };
+}
+
 export function payCropLimitInterest(
   data: FinanceData,
   params: {
     limitId: string;
     date: string;
+    time?: string;
     interestAmount: number;
+    accountId?: string;
     overrideMonths?: number;
     note?: string;
   },
 ): FinanceData {
-  const limit = data.cropLimits.find((c) => c.id === params.limitId);
-  if (!limit || limit.status !== "active") return data;
+  const limits = data.cropLimits ?? [];
+  const limit = limits.find((c) => c.id === params.limitId);
+  const activePrincipal = limit ? cropLimitActiveBalance(limit) : 0;
+  if (!limit || limit.status !== "active" || !(activePrincipal > 0)) return data;
   const interestPaid = Math.round(params.interestAmount * 100) / 100;
   if (!(interestPaid > 0)) return data;
+  const linkedAccountId =
+    params.accountId && data.accounts.some((a) => a.id === params.accountId)
+      ? params.accountId
+      : "";
   const tf = cropLimitTimeframe(limit.interestStartDate, params.date, 6);
   const effectiveMonths = params.overrideMonths ?? tf.months;
   const impliedAnnualRate = calculateImpliedAnnualRate({
-    principalLimit: limit.principalLimit,
+    principalLimit: activePrincipal,
     interestAmount: interestPaid,
     startDate: limit.interestStartDate,
     endDate: params.date,
     fallbackMonths: 6,
     ...(params.overrideMonths ? { overrideMonths: params.overrideMonths } : {}),
   });
+  const paymentId = uid();
+  const txId = uid();
+  const cleanNote = params.note?.trim() || undefined;
+  const { time, createdAt } = nextDistinctTimestamp(
+    data.transactions,
+    new Date(),
+    params.time?.trim() || undefined,
+  );
   const payment: CropLimitPayment = {
-    id: uid(),
+    id: paymentId,
     date: params.date,
     type: "interest_only",
     principalPaid: 0,
@@ -2426,14 +2533,36 @@ export function payCropLimitInterest(
     ...(impliedAnnualRate !== null ? { impliedAnnualRate } : {}),
     previousInterestStartDate: limit.interestStartDate,
     nextInterestStartDate: params.date,
-    ...(params.note?.trim() ? { note: params.note.trim() } : {}),
+    ...(linkedAccountId ? { accountId: linkedAccountId } : {}),
+    transactionId: txId,
+    ...(cleanNote ? { note: cleanNote } : {}),
+  };
+  const tx: Transaction = {
+    id: txId,
+    accountId: linkedAccountId,
+    date: params.date,
+    time,
+    description: `${limit.name} — Crop Limit Interest`,
+    kind: "expense",
+    amount: interestPaid,
+    splits: [],
+    tags: [],
+    includeInTotal: true,
+    cropLimitId: limit.id,
+    cropLimitName: limit.name,
+    cropLimitPaymentId: paymentId,
+    cropPaymentType: "Crop Limit Interest",
+    ...(cleanNote ? { comment: cleanNote } : {}),
+    createdAt,
   };
   return {
     ...data,
-    cropLimits: data.cropLimits.map((c) =>
+    transactions: [...data.transactions, tx],
+    cropLimits: limits.map((c) =>
       c.id === limit.id
         ? {
             ...c,
+            sanctionedLimit: cropLimitSanctionedLimit(c),
             interestStartDate: params.date,
             payments: [...c.payments, payment],
           }
@@ -2442,48 +2571,37 @@ export function payCropLimitInterest(
   };
 }
 
-function buildRenewedCropLimit(prev: CropLimit, startDate: string): CropLimit {
-  return {
-    id: uid(),
-    name: prev.name,
-    ...(prev.lender ? { lender: prev.lender } : {}),
-    principalLimit: prev.principalLimit,
-    cycleMonths: prev.cycleMonths,
-    startDate,
-    interestStartDate: startDate,
-    ...(prev.annualInterestRate !== undefined
-      ? { annualInterestRate: prev.annualInterestRate }
-      : {}),
-    includeInTotal: prev.includeInTotal,
-    status: "active",
-    cycleNumber: (prev.cycleNumber ?? 1) + 1,
-    renewedFromId: prev.id,
-    payments: [],
-  };
-}
-
 export function settleCropLimit(
   data: FinanceData,
   params: {
     limitId: string;
     date: string;
+    time?: string;
     interestAmount: number;
     renew: boolean;
+    accountId?: string;
     overrideMonths?: number;
     note?: string;
   },
 ): FinanceData {
-  const limit = data.cropLimits.find((c) => c.id === params.limitId);
-  if (!limit || limit.status !== "active") return data;
-  const principalPaid = Math.round(limit.principalLimit * 100) / 100;
+  const limits = data.cropLimits ?? [];
+  const limit = limits.find((c) => c.id === params.limitId);
+  const activePrincipal = limit ? cropLimitActiveBalance(limit) : 0;
+  if (!limit || limit.status !== "active" || !(activePrincipal > 0)) return data;
+  const sanctioned = cropLimitSanctionedLimit(limit);
+  const principalPaid = Math.round(activePrincipal * 100) / 100;
   const interestPaid = Math.max(0, Math.round(params.interestAmount * 100) / 100);
   const totalPaid = (cents(principalPaid) + cents(interestPaid)) / 100;
+  const linkedAccountId =
+    params.accountId && data.accounts.some((a) => a.id === params.accountId)
+      ? params.accountId
+      : "";
   const tf = cropLimitTimeframe(limit.interestStartDate, params.date, limit.cycleMonths);
   const effectiveMonths = params.overrideMonths ?? tf.months;
   const impliedAnnualRate =
     interestPaid > 0
       ? calculateImpliedAnnualRate({
-          principalLimit: limit.principalLimit,
+          principalLimit: principalPaid,
           interestAmount: interestPaid,
           startDate: limit.interestStartDate,
           endDate: params.date,
@@ -2492,8 +2610,16 @@ export function settleCropLimit(
         })
       : null;
 
+  const paymentId = uid();
+  const txId = uid();
+  const cleanNote = params.note?.trim() || undefined;
+  const { time, createdAt } = nextDistinctTimestamp(
+    data.transactions,
+    new Date(),
+    params.time?.trim() || undefined,
+  );
   const payment: CropLimitPayment = {
-    id: uid(),
+    id: paymentId,
     date: params.date,
     type: "settle",
     principalPaid,
@@ -2503,30 +2629,81 @@ export function settleCropLimit(
     timeframeMonths: effectiveMonths,
     ...(impliedAnnualRate !== null ? { impliedAnnualRate } : {}),
     previousInterestStartDate: limit.interestStartDate,
-    ...(params.note?.trim() ? { note: params.note.trim() } : {}),
+    ...(params.renew ? { nextInterestStartDate: params.date } : {}),
+    ...(linkedAccountId ? { accountId: linkedAccountId } : {}),
+    transactionId: txId,
+    ...(cleanNote ? { note: cleanNote } : {}),
+  };
+  const tx: Transaction = {
+    id: txId,
+    accountId: linkedAccountId,
+    date: params.date,
+    time,
+    description: `${limit.name} — Crop Limit Settlement`,
+    kind: "expense",
+    amount: totalPaid,
+    splits: [],
+    tags: [],
+    includeInTotal: true,
+    cropLimitId: limit.id,
+    cropLimitName: limit.name,
+    cropLimitPaymentId: paymentId,
+    cropPaymentType: "Crop Limit Settlement",
+    ...(cleanNote ? { comment: cleanNote } : {}),
+    createdAt,
   };
 
-  const settled = data.cropLimits.map((c) =>
-    c.id === limit.id
-      ? {
-          ...c,
-          status: "settled" as const,
-          settledDate: params.date,
-          payments: [...c.payments, payment],
-        }
-      : c,
-  );
   return {
     ...data,
-    cropLimits: params.renew ? [...settled, buildRenewedCropLimit(limit, params.date)] : settled,
+    transactions: [...data.transactions, tx],
+    cropLimits: limits.map((c) => {
+      if (c.id !== limit.id) return c;
+      if (params.renew) {
+        const { settledDate: _sd, ...rest } = c;
+        return {
+          ...rest,
+          sanctionedLimit: sanctioned,
+          principalLimit: sanctioned,
+          status: "active" as const,
+          startDate: params.date,
+          interestStartDate: params.date,
+          cycleNumber: (c.cycleNumber ?? 1) + 1,
+          payments: [...c.payments, payment],
+        };
+      }
+      return {
+        ...c,
+        sanctionedLimit: sanctioned,
+        principalLimit: 0,
+        status: "settled" as const,
+        settledDate: params.date,
+        payments: [...c.payments, payment],
+      };
+    }),
   };
 }
 
 export function renewCropLimit(data: FinanceData, limitId: string, startDate: string): FinanceData {
-  const limit = data.cropLimits.find((c) => c.id === limitId);
-  if (!limit || limit.status !== "settled") return data;
+  const limits = data.cropLimits ?? [];
+  const limit = limits.find((c) => c.id === limitId);
+  if (!limit || limit.status !== "settled" || cropLimitActiveBalance(limit) > 0) return data;
+  if (limits.some((c) => c.renewedFromId === limit.id && c.status === "active")) return data;
+  const sanctioned = cropLimitSanctionedLimit(limit);
+  if (!(sanctioned > 0)) return data;
   return {
     ...data,
-    cropLimits: [...data.cropLimits, buildRenewedCropLimit(limit, startDate)],
+    cropLimits: limits.map((c) => {
+      if (c.id !== limit.id) return c;
+      const { settledDate: _sd, ...rest } = c;
+      return {
+        ...rest,
+        sanctionedLimit: sanctioned,
+        principalLimit: sanctioned,
+        status: "active" as const,
+        startDate,
+        interestStartDate: startDate,
+        cycleNumber: (c.cycleNumber ?? 1) + 1,
+      };
+    }),
   };
 }

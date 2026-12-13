@@ -52,15 +52,24 @@ export function TransactionDetailDialog({
   const original = originalTransaction(data, tx);
   const related = relatedTransactions(data, tx);
 
-  const acc = data.accounts.find((a) => a.id === tx.accountId)?.name ?? "Deleted account";
+  const acc = tx.accountId
+    ? (data.accounts.find((a) => a.id === tx.accountId)?.name ?? "Deleted account")
+    : "No linked account";
   const toAcc = tx.toAccountId
     ? (data.accounts.find((a) => a.id === tx.toAccountId)?.name ?? "Deleted account")
     : null;
   const debt = tx.debtId ? data.debts.find((d) => d.id === tx.debtId)?.name : null;
+  const cropLimit = tx.cropLimitId
+    ? (data.cropLimits ?? []).find((c) => c.id === tx.cropLimitId)
+    : undefined;
+  const cropPayment =
+    cropLimit && tx.cropLimitPaymentId
+      ? cropLimit.payments.find((p) => p.id === tx.cropLimitPaymentId)
+      : undefined;
   const returned = tx.kind === "expense" ? returnedAmount(data, tx.id) : 0;
   const lentLeft = tx.kind === "lent" ? lentRemaining(data, tx.id) : 0;
   const splitLentEntries = lentEntries(data).filter((e) => e.fromSplit && e.txId === tx.id);
-  const afterBal = runningBalances(data, tx.accountId).get(tx.id);
+  const afterBal = tx.accountId ? runningBalances(data, tx.accountId).get(tx.id) : undefined;
   const toAfterBal = tx.toAccountId ? runningBalances(data, tx.toAccountId).get(tx.id) : undefined;
 
   return (
@@ -85,6 +94,7 @@ export function TransactionDetailDialog({
 
           <div className="flex flex-wrap gap-1.5">
             <Badge variant="secondary">{kindLabel(tx.kind, KIND_LABEL[tx.kind])}</Badge>
+            {tx.cropPaymentType && <Badge variant="outline">{tx.cropPaymentType}</Badge>}
             {tx.direction && (
               <Badge variant="outline">
                 {tx.direction === "credit" ? "Credit (+)" : "Debit (-)"}
@@ -120,6 +130,22 @@ export function TransactionDetailDialog({
               <div>
                 <dt className="text-xs text-muted-foreground">Linked debt</dt>
                 <dd className="font-medium">{debt}</dd>
+              </div>
+            )}
+            {(cropLimit || tx.cropLimitName) && (
+              <div>
+                <dt className="text-xs text-muted-foreground">Crop Limit / Loan</dt>
+                <dd className="font-medium">{cropLimit?.name ?? tx.cropLimitName}</dd>
+              </div>
+            )}
+            {cropPayment && (
+              <div>
+                <dt className="text-xs text-muted-foreground">Payment Breakdown</dt>
+                <dd className="num font-medium">
+                  {cropPayment.principalPaid > 0
+                    ? `${money(cropPayment.principalPaid)} principal + ${money(cropPayment.interestPaid)} interest`
+                    : `${money(cropPayment.interestPaid)} interest`}
+                </dd>
               </div>
             )}
             {original && (

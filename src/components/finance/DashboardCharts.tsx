@@ -11,7 +11,13 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { money, monthlyIncomeExpense, spendingBreakdown, type Transaction } from "@/lib/finance";
+import {
+  money,
+  moneyCompact,
+  monthlyIncomeExpense,
+  spendingBreakdown,
+  type Transaction,
+} from "@/lib/finance";
 import { today, useFinance } from "@/lib/finance-store";
 import { Button } from "@/components/ui/button";
 
@@ -23,7 +29,6 @@ const COLORS = [
   "var(--chart-5)",
   "var(--primary)",
 ];
-const fmt = (v: unknown) => money(Number(v));
 
 export function IncomeExpenseChart() {
   const { data } = useFinance();
@@ -52,9 +57,12 @@ export function IncomeExpenseChart() {
               tickLine={false}
               axisLine={false}
               fontSize={11}
-              tickFormatter={(v: number) => `$${Math.round(v / 100) / 10}k`}
+              tickFormatter={(v: number) => moneyCompact(v, data.settings.currency)}
             />
-            <Tooltip formatter={fmt} cursor={{ fill: "var(--muted)" }} />
+            <Tooltip
+              formatter={(v: unknown) => money(Number(v), data.settings.currency)}
+              cursor={{ fill: "var(--muted)" }}
+            />
             <Bar dataKey="income" name="Income" fill="var(--gain)" radius={[4, 4, 0, 0]} />
             <Bar dataKey="expenses" name="Expenses" fill="var(--loss)" radius={[4, 4, 0, 0]} />
           </BarChart>
@@ -106,7 +114,7 @@ export function CategoryPie({ txs }: { txs: Transaction[] }) {
                   <Cell key={s.id || i} fill={COLORS[i % COLORS.length]} stroke="var(--card)" />
                 ))}
               </Pie>
-              <Tooltip formatter={fmt} />
+              <Tooltip formatter={(v: unknown) => money(Number(v), data.settings.currency)} />
             </PieChart>
           </ResponsiveContainer>
         </div>
@@ -127,7 +135,7 @@ export function CategoryPie({ txs }: { txs: Transaction[] }) {
               >
                 {s.name}
               </button>
-              <span className="num">{money(s.total)}</span>
+              <span className="num">{money(s.total, data.settings.currency)}</span>
             </li>
           ))}
         </ul>
