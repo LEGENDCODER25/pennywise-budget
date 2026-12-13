@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { HandCoins, Trash2, Volume2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -11,16 +12,19 @@ import { BorrowDialog } from "@/components/finance/BorrowDialog";
 import { useConfirm } from "@/components/finance/ConfirmDialog";
 import { MoneyInput, formatMoneyInput } from "@/components/finance/MoneyInput";
 import { NativeSelect } from "@/components/finance/NativeSelect";
+import { PinVerifyDialog } from "@/components/finance/PinVerifyDialog";
 import { FieldLabel } from "@/components/finance/RequiredLabel";
 import { AccountIcon, defaultIconForType, IconPicker } from "@/lib/account-icons";
 import {
   ACCOUNT_TYPES,
   accountBalance,
+  bulkDeleteAccounts,
   effectiveSetupMode,
   isLongTermDebt,
   mergeVisibleOrder,
   money,
   personAccountSummaries,
+  previewBulkDeleteAccounts,
   uid,
   visibleAccounts,
   type Account,
@@ -81,7 +85,30 @@ function Accounts() {
   const [viewOverride, setView] = useState<"list" | "grid" | null>(null);
   const view = viewOverride ?? data.settings.defaultView ?? "grid";
   const [reordering, setReordering] = useState(false);
+  const [selecting, setSelecting] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [pinOpen, setPinOpen] = useState(false);
   const ask = useConfirm();
+  const activeSelectedIds = shownAccounts.filter((a) => selectedIds.has(a.id)).map((a) => a.id);
+  const toggleSelected = (id: string) =>
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const accPreview = previewBulkDeleteAccounts(data, activeSelectedIds);
+  const accDeleteDesc = [
+    `Move ${accPreview.eligible.length} ${accPreview.eligible.length === 1 ? "account" : "accounts"} to the Trashbin (kept for 15 days) and recalculate balances.`,
+    accPreview.blocked.length > 0
+      ? `${accPreview.blocked.length} selected ${accPreview.blocked.length === 1 ? "account has" : "accounts have"} active transactions and will be skipped.`
+      : "",
+    accPreview.linkedRecurringIds.length > 0
+      ? `${accPreview.linkedRecurringIds.length} linked recurring ${accPreview.linkedRecurringIds.length === 1 ? "rule" : "rules"} will also move to the Trashbin.`
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
   useEffect(() => {
     if (!ready || !edit) return;
     const a = data.accounts.find((item) => item.id === edit);
@@ -398,11 +425,84 @@ function Accounts() {
               Grid
             </span>
           </div>
-          <div className="mb-3 flex justify-end">
-            <Button variant="outline" size="sm" onClick={() => setReordering((value) => !value)}>
+          <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                setReordering((value) => {
+                  const next = !value;
+                  if (next) {
+                    setSelecting(false);
+                    setSelectedIds(new Set());
+                  }
+                  return next;
+                })
+              }
+            >
               {reordering ? "Done" : "Reorder"}
             </Button>
+            <Button
+              type="button"
+              variant={selecting ? "default" : "outline"}
+              size="sm"
+              disabled={shownAccounts.length === 0 && !selecting}
+              onClick={() =>
+                setSelecting((value) => {
+                  const next = !value;
+                  if (next) setReordering(false);
+                  else setSelectedIds(new Set());
+                  return next;
+                })
+              }
+            >
+              {selecting ? "Done" : "Select"}
+            </Button>
           </div>
+          {selecting && (
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-paper px-3 py-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setSelectedIds(new Set(shownAccounts.map((a) => a.id)))}
+                >
+                  Select All
+                </Button>
+                {activeSelectedIds.length > 0 && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setSelectedIds(new Set())}
+                  >
+                    Clear
+                  </Button>
+                )}
+                <span className="text-xs font-medium text-muted-foreground">
+                  {activeSelectedIds.length} of {shownAccounts.length} selected
+                </span>
+              </div>
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                disabled={activeSelectedIds.length === 0}
+                onClick={() => {
+                  if (accPreview.eligible.length === 0) {
+                    toast.error(
+                      "Selected accounts still have transactions. Delete or move their transactions first.",
+                    );
+                    return;
+                  }
+                  setPinOpen(true);
+                }}
+              >
+                <Trash2 className="size-4" /> Delete ({activeSelectedIds.length})
+              </Button>
+            </div>
+          )}
           {reordering ? (
             <ReorderItems
               items={shownAccounts}
@@ -436,38 +536,92 @@ function Accounts() {
                 view === "grid" ? "grid grid-cols-3 gap-2.5 sm:gap-3" : "divide-y divide-border"
               }
             >
-              {shownAccounts.map((a) => (
-                <li key={a.id} className="min-w-0">
-                  <Link
-                    to="/accounts/$accountId"
-                    params={{ accountId: a.id }}
-                    className={
-                      view === "grid"
-                        ? "flex h-full min-h-24 flex-col justify-between gap-2 rounded-md border border-border bg-paper p-2.5 hover:bg-muted sm:p-3"
-                        : "flex items-center justify-between gap-3 py-3 hover:bg-muted"
-                    }
-                  >
-                    <div className="flex min-w-0 items-start gap-1.5">
-                      <AccountIcon
-                        icon={a.icon}
-                        type={a.type}
-                        className="mt-0.5 size-4 shrink-0 text-primary"
-                      />
-                      <span className="min-w-0 break-words text-sm font-semibold leading-tight text-foreground sm:text-base">
-                        {a.name}
-                      </span>
-                    </div>
-                    <Amount
-                      value={accountBalance(data, a.id)}
-                      className={
-                        view === "grid"
-                          ? "mt-auto block text-xs font-medium"
-                          : "shrink-0 text-xs font-medium sm:text-sm"
-                      }
-                    />
-                  </Link>
-                </li>
-              ))}
+              {shownAccounts.map((a) => {
+                const checked = selectedIds.has(a.id);
+                return (
+                  <li key={a.id} className="min-w-0">
+                    {selecting ? (
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => toggleSelected(a.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            toggleSelected(a.id);
+                          }
+                        }}
+                        className={
+                          view === "grid"
+                            ? `flex h-full min-h-24 cursor-pointer flex-col justify-between gap-2 rounded-md border p-2.5 transition-colors sm:p-3 ${
+                                checked
+                                  ? "border-primary bg-primary/5 ring-1 ring-primary/40"
+                                  : "border-border bg-paper hover:bg-muted"
+                              }`
+                            : `flex cursor-pointer items-center justify-between gap-3 px-2 py-3 transition-colors ${
+                                checked ? "bg-primary/5" : "hover:bg-muted"
+                              }`
+                        }
+                      >
+                        <div className="flex min-w-0 items-start gap-2">
+                          <Checkbox
+                            aria-label={`Select ${a.name}`}
+                            checked={checked}
+                            className="mt-0.5"
+                            onClick={(e) => e.stopPropagation()}
+                            onCheckedChange={() => toggleSelected(a.id)}
+                          />
+                          <AccountIcon
+                            icon={a.icon}
+                            type={a.type}
+                            className="mt-0.5 size-4 shrink-0 text-primary"
+                          />
+                          <span className="min-w-0 break-words text-sm font-semibold leading-tight text-foreground sm:text-base">
+                            {a.name}
+                          </span>
+                        </div>
+                        <Amount
+                          value={accountBalance(data, a.id)}
+                          className={
+                            view === "grid"
+                              ? "mt-auto block text-xs font-medium"
+                              : "shrink-0 text-xs font-medium sm:text-sm"
+                          }
+                        />
+                      </div>
+                    ) : (
+                      <Link
+                        to="/accounts/$accountId"
+                        params={{ accountId: a.id }}
+                        className={
+                          view === "grid"
+                            ? "flex h-full min-h-24 flex-col justify-between gap-2 rounded-md border border-border bg-paper p-2.5 hover:bg-muted sm:p-3"
+                            : "flex items-center justify-between gap-3 py-3 hover:bg-muted"
+                        }
+                      >
+                        <div className="flex min-w-0 items-start gap-1.5">
+                          <AccountIcon
+                            icon={a.icon}
+                            type={a.type}
+                            className="mt-0.5 size-4 shrink-0 text-primary"
+                          />
+                          <span className="min-w-0 break-words text-sm font-semibold leading-tight text-foreground sm:text-base">
+                            {a.name}
+                          </span>
+                        </div>
+                        <Amount
+                          value={accountBalance(data, a.id)}
+                          className={
+                            view === "grid"
+                              ? "mt-auto block text-xs font-medium"
+                              : "shrink-0 text-xs font-medium sm:text-sm"
+                          }
+                        />
+                      </Link>
+                    )}
+                  </li>
+                );
+              })}
               {shownAccounts.length === 0 && (
                 <li className="col-span-full text-sm text-muted-foreground">
                   No accounts in this mode yet.
@@ -575,6 +729,24 @@ function Accounts() {
         )}
       </Panel>
       <BorrowDialog open={borrowing} onOpenChange={setBorrowing} />
+      <PinVerifyDialog
+        open={pinOpen}
+        onOpenChange={setPinOpen}
+        title="Verify PIN to delete accounts"
+        description={accDeleteDesc}
+        onVerified={() => {
+          const deletedCount = accPreview.eligible.length;
+          const skippedCount = accPreview.blocked.length;
+          update((d) => bulkDeleteAccounts(d, activeSelectedIds).data);
+          setSelectedIds(new Set());
+          setSelecting(false);
+          toast(
+            skippedCount > 0
+              ? `Moved ${deletedCount} to Trashbin (${skippedCount} with transactions skipped)`
+              : `Moved ${deletedCount} ${deletedCount === 1 ? "account" : "accounts"} to Trashbin`,
+          );
+        }}
+      />
     </>
   );
 }

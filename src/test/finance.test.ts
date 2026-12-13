@@ -4,6 +4,9 @@ import {
   applyAtmMoneyInput,
   applyDefaultSetup,
   buildBackupPayload,
+  bulkDeleteAccounts,
+  bulkDeleteCategories,
+  bulkDeleteTransactions,
   canReturn,
   debtRemaining,
   DEFAULT_ACCOUNTS,
@@ -30,6 +33,9 @@ import {
   payableOwed,
   personAccountOptions,
   personAccountSummaries,
+  previewBulkDeleteAccounts,
+  previewBulkDeleteCategories,
+  previewBulkDeleteTransactions,
   purgeTrash,
   reportSummary,
   restoreFromTrash,
@@ -1272,5 +1278,207 @@ describe("Default vs Custom setup mode", () => {
     });
     expect(visibleAccounts(legacyNormalized).map((a) => a.id)).toEqual(["d1"]);
     expect(visibleCategories(legacyNormalized).map((c) => c.id)).toEqual(["dc1"]);
+  });
+});
+
+describe("bulk move-to-trash across accounts, categories, and transactions", () => {
+  it("bulkDeleteAccounts deletes empty accounts + linked recurring rules, updates balances, skips accounts with transactions, and restores cleanly", () => {
+    const d: FinanceData = {
+      ...data(),
+      accounts: [
+        { id: "chk", name: "Checking", type: "checking", openingBalance: 1000 },
+        { id: "sav", name: "Savings", type: "savings", openingBalance: 400 },
+        { id: "cash", name: "Cash Wallet", type: "cash", openingBalance: 150 },
+      ],
+      recurring: [
+        {
+          id: "rec-sav",
+          frequency: "monthly",
+          nextDate: "2026-12-20",
+          template: {
+            accountId: "sav",
+            description: "Monthly savings fee",
+            kind: "expense",
+            amount: 5,
+            splits: [{ categoryId: "c", amount: 5 }],
+            tags: [],
+          },
+        },
+        {
+          id: "rec-chk",
+          frequency: "monthly",
+          nextDate: "2026-12-20",
+          template: {
+            accountId: "chk",
+            description: "Checking recurring",
+            kind: "expense",
+            amount: 20,
+            splits: [{ categoryId: "c", amount: 20 }],
+            tags: [],
+          },
+        },
+      ],
+    };
+
+    // chk has transactions in data(), sav & cash are empty
+    expect(totalBalance(d)).toBe(1200 + 400 + 150);
+
+    const preview = previewBulkDeleteAccounts(d, ["chk", "sav", "cash", "sav"]);
+    expect(preview.eligible.map((a) => a.id)).toEqual(["sav", "cash"]);
+    expect(preview.blocked.map((a) => a.id)).toEqual(["chk"]);
+    expect(preview.linkedRecurringIds).toEqual(["rec-sav"]);
+
+    const res = bulkDeleteAccounts(d, ["chk", "sav", "cash"]);
+    expect(res.deletedIds).toEqual(["sav", "cash"]);
+    expect(res.skippedIds).toEqual(["chk"]);
+    expect(res.trashedRecurringCount).toBe(1);
+    expect(res.data.accounts.map((a) => a.id)).toEqual(["chk"]);
+    expect(res.data.recurring.map((r) => r.id)).toEqual(["rec-chk"]);
+    expect(res.data.trash).toHaveLength(3); // rec-sav + sav + cash
+    expect(totalBalance(res.data)).toBe(1200);
+    expect(netWorth(res.data).assets).toBe(1200);
+
+    // Restoring sav and rec-sav from Trash restores balance and rule
+    let restored = res.data;
+    for (const entry of [...res.data.trash]) {
+      restored = restoreFromTrash(restored, entry.id);
+    }
+    expect(restored.accounts).toHaveLength(3);
+    expect(restored.recurring).toHaveLength(2);
+    expect(totalBalance(restored)).toBe(1750);
+  });
+
+  it("bulkDeleteCategories trashes unused categories with linked budgets/recurring while skipping categories in use", () => {
+    const d: FinanceData = {
+      ...data(),
+      categories: [
+        { id: "c", name: "In Use", subcategories: [] },
+        { id: "unused1", name: "Hobbies", subcategories: [{ id: "sub1", name: "Crafts" }] },
+        { id: "unused2", name: "Travel", subcategories: [] },
+      ],
+      budgets: [
+        { categoryId: "c", amount: 500 },
+        { categoryId: "unused1", amount: 120 },
+      ],
+      recurring: [
+        {
+          id: "rec-hobby",
+          frequency: "monthly",
+          nextDate: "2026-12-20",
+          template: {
+            accountId: "chk",
+            description: "Craft box",
+            kind: "expense",
+            amount: 25,
+            splits: [{ categoryId: "unused1", amount: 25 }],
+            tags: [],
+          },
+        },
+      ],
+    };
+
+    const preview = previewBulkDeleteCategories(d, ["c", "unused1", "unused2"]);
+    expect(preview.blocked.map((c) => c.id)).toEqual(["c"]);
+    expect(preview.eligible.map((c) => c.id)).toEqual(["unused1", "unused2"]);
+    expect(preview.linkedBudgetCategoryIds).toEqual(["unused1"]);
+    expect(preview.linkedRecurringIds).toEqual(["rec-hobby"]);
+
+    const res = bulkDeleteCategories(d, ["c", "unused1", "unused2"]);
+    expect(res.deletedIds).toEqual(["unused1", "unused2"]);
+    expect(res.skippedIds).toEqual(["c"]);
+    expect(res.trashedBudgetCount).toBe(1);
+    expect(res.trashedRecurringCount).toBe(1);
+    expect(res.data.categories.map((c) => c.id)).toEqual(["c"]);
+    expect(res.data.budgets.map((b) => b.categoryId)).toEqual(["c"]);
+    expect(res.data.recurring).toHaveLength(0);
+
+    const trashedBudget = res.data.trash.find((t) => t.type === "budget");
+    expect((trashedBudget?.item as { name?: string })?.name).toBe("Hobbies");
+  });
+
+  it("bulkDeleteTransactions moves selected transactions to trash, counts linked items, and recalculates all balances", () => {
+    const d: FinanceData = {
+      ...data(),
+      categories: [{ id: "c", name: "General", subcategories: [] }],
+      transactions: [
+        ...data().transactions,
+        {
+          id: "xfer1",
+          accountId: "chk",
+          toAccountId: "cc",
+          date: "2026-01-03",
+          description: "Card payment",
+          kind: "transfer",
+          amount: 100,
+          splits: [],
+          tags: [],
+        },
+        {
+          id: "exp1",
+          accountId: "chk",
+          date: "2026-01-04",
+          description: "Jacket",
+          kind: "expense",
+          amount: 80,
+          splits: [{ categoryId: "c", amount: 80 }],
+          tags: [],
+        },
+        {
+          id: "ret1",
+          accountId: "chk",
+          date: "2026-01-05",
+          description: "Jacket refund",
+          kind: "refund",
+          amount: 20,
+          splits: [{ categoryId: "c", amount: 20 }],
+          tags: [],
+          originalExpenseId: "exp1",
+        },
+        {
+          id: "lent1",
+          accountId: "chk",
+          date: "2026-01-06",
+          description: "Lent to Sam",
+          kind: "lent",
+          amount: 50,
+          splits: [],
+          tags: [],
+          borrower: "Sam",
+        },
+      ],
+    };
+
+    // Baseline: chk = 1000 + 500 - 300 - 100 - 80 + 20 - 50 = 990; cc = -200 + 100 = -100; loan = 4700
+    expect(accountBalance(d, "chk")).toBe(990);
+    expect(accountBalance(d, "cc")).toBe(-100);
+    expect(debtRemaining(d, "loan")).toBe(4700);
+    expect(lentRemaining(d, "lent1")).toBe(50);
+
+    // Select debt payment ("2"), transfer ("xfer1"), and expense ("exp1") while leaving "ret1" unselected
+    const preview = previewBulkDeleteTransactions(d, ["2", "xfer1", "exp1"]);
+    expect(preview.selected).toHaveLength(3);
+    expect(preview.transferCount).toBe(1);
+    expect(preview.debtLinkedCount).toBe(1);
+    expect(preview.linkedUnselectedCount).toBe(1); // ret1 references exp1
+
+    const res = bulkDeleteTransactions(d, ["2", "xfer1", "exp1"]);
+    expect(res.deletedIds).toEqual(["2", "xfer1", "exp1"]);
+    expect(res.data.trash).toHaveLength(3);
+    // chk = 1000 + 500 + 20 - 50 = 1470; cc = -200; loan = 5000
+    expect(accountBalance(res.data, "chk")).toBe(1470);
+    expect(accountBalance(res.data, "cc")).toBe(-200);
+    expect(debtRemaining(res.data, "loan")).toBe(5000);
+    expect(runningBalances(res.data, "chk").get("lent1")).toBe(1470);
+    expect(totalBalance(res.data)).toBe(1270);
+    expect(netWorth(res.data)).toEqual({ assets: 1520, liabilities: 5200, net: -3680 });
+
+    // Restoring all trashed transactions returns exact original balances
+    let restored = res.data;
+    for (const entry of [...res.data.trash]) {
+      restored = restoreFromTrash(restored, entry.id);
+    }
+    expect(accountBalance(restored, "chk")).toBe(990);
+    expect(accountBalance(restored, "cc")).toBe(-100);
+    expect(debtRemaining(restored, "loan")).toBe(4700);
   });
 });

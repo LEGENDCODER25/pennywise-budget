@@ -12,6 +12,7 @@ import {
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Amount, PageTitle, Panel } from "@/components/finance/AppShell";
@@ -19,6 +20,7 @@ import { useConfirm } from "@/components/finance/ConfirmDialog";
 import { CollectionDialog, type CollectTarget } from "@/components/finance/CollectionDialog";
 import { InlineRename } from "@/components/finance/InlineRename";
 import { MoneyInput, formatMoneyInput } from "@/components/finance/MoneyInput";
+import { PinVerifyDialog } from "@/components/finance/PinVerifyDialog";
 import { QuickReturnDialog, type QuickReturn } from "@/components/finance/QuickReturnDialog";
 import { FieldLabel } from "@/components/finance/RequiredLabel";
 import { TransactionDetailDialog } from "@/components/finance/TransactionDetailDialog";
@@ -29,6 +31,7 @@ import {
   accountBalance,
   accountEffect,
   accountTypeLabel,
+  bulkDeleteTransactions,
   categoryLabel,
   cents,
   daysBetween,
@@ -38,6 +41,7 @@ import {
   money,
   moveToTrash,
   nextDueDate,
+  previewBulkDeleteTransactions,
   runningBalances,
   type Transaction,
   type TxKind,
@@ -84,6 +88,9 @@ function AccountLedger() {
   const [confirmPin, setConfirmPin] = useState("");
   const [pinErr, setPinErr] = useState("");
   const [openingDraft, setOpeningDraft] = useState("0.00");
+  const [selecting, setSelecting] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [bulkPinOpen, setBulkPinOpen] = useState(false);
 
   const acc = data.accounts.find((a) => a.id === accountId);
   const back = (
@@ -104,6 +111,23 @@ function AccountLedger() {
     .filter(({ tx }) => tx.accountId === acc.id || tx.toAccountId === acc.id)
     .sort((a, b) => b.tx.date.localeCompare(a.tx.date) || b.idx - a.idx)
     .map(({ tx }) => tx);
+  const activeSelectedIds = txs.filter((tx) => selectedIds.has(tx.id)).map((tx) => tx.id);
+  const toggleSelected = (id: string) =>
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const txPreview = previewBulkDeleteTransactions(data, activeSelectedIds);
+  const txDeleteDesc = [
+    `Move ${txPreview.selected.length} ${txPreview.selected.length === 1 ? "transaction" : "transactions"} to the Trashbin (kept for 15 days). Account, debt, and lending balances will recalculate automatically.`,
+    txPreview.linkedUnselectedCount > 0
+      ? `${txPreview.linkedUnselectedCount} related follow-up ${txPreview.linkedUnselectedCount === 1 ? "entry" : "entries"} not selected will remain in your ledger.`
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
   const balances = runningBalances(data, acc.id);
   const name = (id?: string) => data.accounts.find((a) => a.id === id)?.name ?? "Deleted account";
   const now = today();
@@ -332,6 +356,65 @@ function AccountLedger() {
       </Panel>
 
       <Panel>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+          {selecting ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setSelectedIds(new Set(txs.map((tx) => tx.id)))}
+              >
+                Select All
+              </Button>
+              {activeSelectedIds.length > 0 && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setSelectedIds(new Set())}
+                >
+                  Clear
+                </Button>
+              )}
+              <span className="text-xs font-medium text-muted-foreground">
+                {activeSelectedIds.length} of {txs.length} selected
+              </span>
+            </div>
+          ) : (
+            <span className="text-xs text-muted-foreground">
+              Click any transaction to view or edit details
+            </span>
+          )}
+          <div className="flex items-center gap-2">
+            {selecting && (
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                disabled={activeSelectedIds.length === 0}
+                onClick={() => setBulkPinOpen(true)}
+              >
+                <Trash2 className="size-4" /> Delete ({activeSelectedIds.length})
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant={selecting ? "default" : "outline"}
+              size="sm"
+              disabled={txs.length === 0 && !selecting}
+              onClick={() =>
+                setSelecting((value) => {
+                  const next = !value;
+                  if (!next) setSelectedIds(new Set());
+                  return next;
+                })
+              }
+            >
+              {selecting ? "Done" : "Select"}
+            </Button>
+          </div>
+        </div>
         {txs.length === 0 ? (
           <p className="text-sm text-muted-foreground">No transactions in this account yet.</p>
         ) : (
@@ -346,61 +429,106 @@ function AccountLedger() {
                 splitCat && firstSplit?.subcategoryId
                   ? splitCat.subcategories.find((s) => s.id === firstSplit.subcategoryId)
                   : undefined;
-              return (
-                <li key={tx.id}>
-                  <button
-                    type="button"
-                    onClick={() => setDetailTx(tx)}
-                    className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-start gap-3 py-3 text-left transition-colors hover:bg-muted/30"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-baseline gap-2">
-                        <span className="num shrink-0 text-xs text-muted-foreground">
-                          {tx.date}
-                        </span>
-                        <span className="truncate font-medium">{tx.description}</span>
-                      </div>
-                      <p className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
-                        {splitCat && (
-                          <CategoryIcon
-                            icon={splitSub?.icon ?? splitCat.icon}
-                            name={splitSub?.name ?? splitCat.name}
-                            className="size-3.5 shrink-0"
-                          />
-                        )}
-                        <span className="truncate">
-                          {tx.kind === "transfer"
-                            ? tx.toAccountId === acc.id
-                              ? `Transfer from ${name(tx.accountId)}`
-                              : `Transfer to ${name(tx.toAccountId)}`
-                            : tx.kind === "lent"
-                              ? `Lent to ${tx.borrower ?? "—"}`
-                              : tx.kind === "collection"
-                                ? `Collected from ${tx.borrower ?? "—"}`
-                                : tx.splits.map((s) => categoryLabel(data, s)).join(", ")}
-                        </span>
-                      </p>
-                      <div className="mt-1 flex flex-wrap gap-1">
-                        <Badge variant="secondary">{kindLabel(tx.kind, KIND_LABEL[tx.kind])}</Badge>
-                        {tx.purpose && <Badge variant="outline">{tx.purpose}</Badge>}
-                        {tx.includeInTotal === false && (
-                          <Badge variant="outline">{t("excluded")}</Badge>
-                        )}
-                      </div>
-                      {afterBal !== undefined && (
-                        <p className="num mt-1 text-xs text-muted-foreground">
-                          {t("balanceAfter")}: {money(afterBal)}
-                        </p>
+              const checked = selectedIds.has(tx.id);
+              const body = (
+                <>
+                  <div className="min-w-0">
+                    <div className="flex items-baseline gap-2">
+                      <span className="num shrink-0 text-xs text-muted-foreground">{tx.date}</span>
+                      <span className="truncate font-medium">{tx.description}</span>
+                    </div>
+                    <p className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
+                      {splitCat && (
+                        <CategoryIcon
+                          icon={splitSub?.icon ?? splitCat.icon}
+                          name={splitSub?.name ?? splitCat.name}
+                          className="size-3.5 shrink-0"
+                        />
+                      )}
+                      <span className="truncate">
+                        {tx.kind === "transfer"
+                          ? tx.toAccountId === acc.id
+                            ? `Transfer from ${name(tx.accountId)}`
+                            : `Transfer to ${name(tx.toAccountId)}`
+                          : tx.kind === "lent"
+                            ? `Lent to ${tx.borrower ?? "—"}`
+                            : tx.kind === "collection"
+                              ? `Collected from ${tx.borrower ?? "—"}`
+                              : tx.splits.map((s) => categoryLabel(data, s)).join(", ")}
+                      </span>
+                    </p>
+                    <div className="mt-1 flex flex-wrap gap-1">
+                      <Badge variant="secondary">{kindLabel(tx.kind, KIND_LABEL[tx.kind])}</Badge>
+                      {tx.purpose && <Badge variant="outline">{tx.purpose}</Badge>}
+                      {tx.includeInTotal === false && (
+                        <Badge variant="outline">{t("excluded")}</Badge>
                       )}
                     </div>
-                    <Amount value={accountEffect(tx, acc.id)} className="pt-0.5" />
-                  </button>
+                    {afterBal !== undefined && (
+                      <p className="num mt-1 text-xs text-muted-foreground">
+                        {t("balanceAfter")}: {money(afterBal)}
+                      </p>
+                    )}
+                  </div>
+                  <Amount value={accountEffect(tx, acc.id)} className="pt-0.5" />
+                </>
+              );
+              return (
+                <li key={tx.id}>
+                  {selecting ? (
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => toggleSelected(tx.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          toggleSelected(tx.id);
+                        }
+                      }}
+                      className={`grid w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-3 px-2 py-3 text-left transition-colors ${
+                        checked ? "bg-primary/5" : "hover:bg-muted/30"
+                      }`}
+                    >
+                      <Checkbox
+                        aria-label={`Select ${tx.description}`}
+                        checked={checked}
+                        className="mt-1"
+                        onClick={(e) => e.stopPropagation()}
+                        onCheckedChange={() => toggleSelected(tx.id)}
+                      />
+                      {body}
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setDetailTx(tx)}
+                      className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-start gap-3 py-3 text-left transition-colors hover:bg-muted/30"
+                    >
+                      {body}
+                    </button>
+                  )}
                 </li>
               );
             })}
           </ul>
         )}
       </Panel>
+      <PinVerifyDialog
+        open={bulkPinOpen}
+        onOpenChange={setBulkPinOpen}
+        title="Verify PIN to delete transactions"
+        description={txDeleteDesc}
+        onVerified={() => {
+          const deletedCount = txPreview.selected.length;
+          update((d) => bulkDeleteTransactions(d, activeSelectedIds).data);
+          setSelectedIds(new Set());
+          setSelecting(false);
+          toast(
+            `Moved ${deletedCount} ${deletedCount === 1 ? "transaction" : "transactions"} to Trashbin`,
+          );
+        }}
+      />
 
       <Dialog open={openingOpen} onOpenChange={(open) => !open && closeOpeningModal()}>
         <DialogContent className="max-w-md">

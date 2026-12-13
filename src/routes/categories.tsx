@@ -1,8 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { Plus, X } from "lucide-react";
+import { Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ReorderItems } from "@/components/finance/ReorderItems";
 import { Switch } from "@/components/ui/switch";
@@ -11,12 +12,15 @@ import { Label } from "@/components/ui/label";
 import { PageTitle, Panel } from "@/components/finance/AppShell";
 import { useConfirm } from "@/components/finance/ConfirmDialog";
 import { InlineRename } from "@/components/finance/InlineRename";
+import { PinVerifyDialog } from "@/components/finance/PinVerifyDialog";
 import { FieldLabel } from "@/components/finance/RequiredLabel";
 import { CategoryIcon, IconPicker, suggestCategoryIcon } from "@/lib/account-icons";
 import {
+  bulkDeleteCategories,
   effectiveSetupMode,
   mergeVisibleOrder,
   moveToTrash,
+  previewBulkDeleteCategories,
   uid,
   visibleCategories,
   type Category,
@@ -50,12 +54,35 @@ function Categories() {
   const { t } = useT();
   const [selected, setSelected] = useState<string | null>(null);
   const [reordering, setReordering] = useState(false);
+  const [selecting, setSelecting] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [pinOpen, setPinOpen] = useState(false);
   const [viewOverride, setView] = useState<"grid" | "list" | null>(null);
   const view = viewOverride ?? data.settings.defaultView ?? "grid";
   const [name, setName] = useState("");
   const [icon, setIcon] = useState("tag");
   const [iconTouched, setIconTouched] = useState(false);
   const shownCategories = visibleCategories(data);
+  const activeSelectedIds = shownCategories.filter((c) => selectedIds.has(c.id)).map((c) => c.id);
+  const toggleSelected = (id: string) =>
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const catPreview = previewBulkDeleteCategories(data, activeSelectedIds);
+  const catDeleteDesc = [
+    `Move ${catPreview.eligible.length} ${catPreview.eligible.length === 1 ? "category" : "categories"} to the Trashbin (kept for 15 days).`,
+    catPreview.blocked.length > 0
+      ? `${catPreview.blocked.length} selected ${catPreview.blocked.length === 1 ? "category is" : "categories are"} used by existing transactions and will be skipped.`
+      : "",
+    catPreview.linkedBudgetCategoryIds.length > 0 || catPreview.linkedRecurringIds.length > 0
+      ? `Linked budgets (${catPreview.linkedBudgetCategoryIds.length}) and recurring rules (${catPreview.linkedRecurringIds.length}) will also move to the Trashbin.`
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
   const used = (pred: (s: { categoryId: string; subcategoryId?: string }) => boolean) =>
     data.transactions.some((tx) => tx.splits.some(pred));
   const setCat = (id: string, fn: (c: Category) => Category) =>
@@ -127,7 +154,7 @@ function Categories() {
           </div>
         </form>
       </Panel>
-      <div className="mb-4 flex items-center justify-end gap-3">
+      <div className="mb-4 flex flex-wrap items-center justify-end gap-2 sm:gap-3">
         <Label htmlFor="category-grid">List</Label>
         <Switch
           id="category-grid"
@@ -136,10 +163,83 @@ function Categories() {
           onCheckedChange={(grid) => setView(grid ? "grid" : "list")}
         />
         <span className="text-sm">Grid</span>
-        <Button variant="outline" size="sm" onClick={() => setReordering((value) => !value)}>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() =>
+            setReordering((value) => {
+              const next = !value;
+              if (next) {
+                setSelecting(false);
+                setSelectedIds(new Set());
+              }
+              return next;
+            })
+          }
+        >
           {reordering ? "Done" : "Reorder"}
         </Button>
+        <Button
+          type="button"
+          variant={selecting ? "default" : "outline"}
+          size="sm"
+          disabled={shownCategories.length === 0 && !selecting}
+          onClick={() =>
+            setSelecting((value) => {
+              const next = !value;
+              if (next) setReordering(false);
+              else setSelectedIds(new Set());
+              return next;
+            })
+          }
+        >
+          {selecting ? "Done" : "Select"}
+        </Button>
       </div>
+      {selecting && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-paper px-3 py-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setSelectedIds(new Set(shownCategories.map((c) => c.id)))}
+            >
+              Select All
+            </Button>
+            {activeSelectedIds.length > 0 && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setSelectedIds(new Set())}
+              >
+                Clear
+              </Button>
+            )}
+            <span className="text-xs font-medium text-muted-foreground">
+              {activeSelectedIds.length} of {shownCategories.length} selected
+            </span>
+          </div>
+          <Button
+            type="button"
+            variant="destructive"
+            size="sm"
+            disabled={activeSelectedIds.length === 0}
+            onClick={() => {
+              if (catPreview.eligible.length === 0) {
+                toast.error(
+                  "Selected categories are used by existing transactions and cannot be deleted.",
+                );
+                return;
+              }
+              setPinOpen(true);
+            }}
+          >
+            <Trash2 className="size-4" /> Delete ({activeSelectedIds.length})
+          </Button>
+        </div>
+      )}
       {reordering ? (
         <ReorderItems
           items={shownCategories}
@@ -172,33 +272,82 @@ function Categories() {
             view === "grid" ? "grid grid-cols-3 gap-2.5 sm:gap-3" : "divide-y divide-border"
           }
         >
-          {shownCategories.map((c) => (
-            <li key={c.id} className="min-w-0">
-              <Button
-                variant="ghost"
-                className={
-                  view === "grid"
-                    ? "h-full min-h-24 w-full flex-col items-start justify-between gap-2 whitespace-normal rounded-md border border-border bg-paper p-2.5 text-left hover:bg-muted sm:p-3"
-                    : "h-auto w-full justify-between gap-3 whitespace-normal py-3 text-left"
-                }
-                onClick={() => setSelected(c.id)}
-              >
-                <div className="flex min-w-0 items-start gap-1.5">
-                  <CategoryIcon
-                    icon={c.icon}
-                    name={c.name}
-                    className="mt-0.5 size-4 shrink-0 text-primary"
-                  />
-                  <span className="min-w-0 break-words text-sm font-semibold leading-tight text-foreground sm:text-base">
-                    {c.name}
-                  </span>
-                </div>
-                <span className="text-[11px] font-normal text-muted-foreground">
-                  {c.subcategories.length} {c.subcategories.length === 1 ? "sub" : "subs"}
-                </span>
-              </Button>
-            </li>
-          ))}
+          {shownCategories.map((c) => {
+            const checked = selectedIds.has(c.id);
+            return (
+              <li key={c.id} className="min-w-0">
+                {selecting ? (
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => toggleSelected(c.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        toggleSelected(c.id);
+                      }
+                    }}
+                    className={
+                      view === "grid"
+                        ? `flex h-full min-h-24 w-full cursor-pointer flex-col items-start justify-between gap-2 rounded-md border p-2.5 text-left transition-colors sm:p-3 ${
+                            checked
+                              ? "border-primary bg-primary/5 ring-1 ring-primary/40"
+                              : "border-border bg-paper hover:bg-muted"
+                          }`
+                        : `flex w-full cursor-pointer items-center justify-between gap-3 px-2 py-3 text-left transition-colors ${
+                            checked ? "bg-primary/5" : "hover:bg-muted"
+                          }`
+                    }
+                  >
+                    <div className="flex min-w-0 items-start gap-2">
+                      <Checkbox
+                        aria-label={`Select ${c.name}`}
+                        checked={checked}
+                        className="mt-0.5"
+                        onClick={(e) => e.stopPropagation()}
+                        onCheckedChange={() => toggleSelected(c.id)}
+                      />
+                      <CategoryIcon
+                        icon={c.icon}
+                        name={c.name}
+                        className="mt-0.5 size-4 shrink-0 text-primary"
+                      />
+                      <span className="min-w-0 break-words text-sm font-semibold leading-tight text-foreground sm:text-base">
+                        {c.name}
+                      </span>
+                    </div>
+                    <span className="shrink-0 text-[11px] font-normal text-muted-foreground">
+                      {c.subcategories.length} {c.subcategories.length === 1 ? "sub" : "subs"}
+                    </span>
+                  </div>
+                ) : (
+                  <Button
+                    variant="ghost"
+                    className={
+                      view === "grid"
+                        ? "h-full min-h-24 w-full flex-col items-start justify-between gap-2 whitespace-normal rounded-md border border-border bg-paper p-2.5 text-left hover:bg-muted sm:p-3"
+                        : "h-auto w-full justify-between gap-3 whitespace-normal py-3 text-left"
+                    }
+                    onClick={() => setSelected(c.id)}
+                  >
+                    <div className="flex min-w-0 items-start gap-1.5">
+                      <CategoryIcon
+                        icon={c.icon}
+                        name={c.name}
+                        className="mt-0.5 size-4 shrink-0 text-primary"
+                      />
+                      <span className="min-w-0 break-words text-sm font-semibold leading-tight text-foreground sm:text-base">
+                        {c.name}
+                      </span>
+                    </div>
+                    <span className="text-[11px] font-normal text-muted-foreground">
+                      {c.subcategories.length} {c.subcategories.length === 1 ? "sub" : "subs"}
+                    </span>
+                  </Button>
+                )}
+              </li>
+            );
+          })}
           {shownCategories.length === 0 && (
             <li className="col-span-full text-sm text-muted-foreground">
               No categories in this mode yet.
@@ -206,6 +355,24 @@ function Categories() {
           )}
         </ul>
       )}
+      <PinVerifyDialog
+        open={pinOpen}
+        onOpenChange={setPinOpen}
+        title="Verify PIN to delete categories"
+        description={catDeleteDesc}
+        onVerified={() => {
+          const deletedCount = catPreview.eligible.length;
+          const skippedCount = catPreview.blocked.length;
+          update((d) => bulkDeleteCategories(d, activeSelectedIds).data);
+          setSelectedIds(new Set());
+          setSelecting(false);
+          toast(
+            skippedCount > 0
+              ? `Moved ${deletedCount} to Trashbin (${skippedCount} in-use skipped)`
+              : `Moved ${deletedCount} ${deletedCount === 1 ? "category" : "categories"} to Trashbin`,
+          );
+        }}
+      />
       <Dialog open={!!selected} onOpenChange={(open) => !open && setSelected(null)}>
         <DialogContent className="max-h-[90vh] overflow-y-auto">
           <DialogHeader>

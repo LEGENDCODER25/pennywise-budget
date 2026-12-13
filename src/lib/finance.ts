@@ -1499,6 +1499,104 @@ export function moveAllToTrash(data: FinanceData, now = new Date()): FinanceData
   return next;
 }
 
+export function previewBulkDeleteAccounts(data: FinanceData, ids: string[]) {
+  const uniqueIds = new Set(ids);
+  const selected = data.accounts.filter((a) => uniqueIds.has(a.id));
+  const blocked = selected.filter((a) =>
+    data.transactions.some((t) => t.accountId === a.id || t.toAccountId === a.id),
+  );
+  const blockedSet = new Set(blocked.map((a) => a.id));
+  const eligible = selected.filter((a) => !blockedSet.has(a.id));
+  const eligibleSet = new Set(eligible.map((a) => a.id));
+  const linkedRecurringIds = data.recurring
+    .filter(
+      (r) =>
+        eligibleSet.has(r.template.accountId) ||
+        (r.template.toAccountId ? eligibleSet.has(r.template.toAccountId) : false),
+    )
+    .map((r) => r.id);
+  return { eligible, blocked, linkedRecurringIds };
+}
+
+export function bulkDeleteAccounts(data: FinanceData, ids: string[], now = new Date()) {
+  const { eligible, blocked, linkedRecurringIds } = previewBulkDeleteAccounts(data, ids);
+  let next = data;
+  for (const rId of linkedRecurringIds) next = moveToTrash(next, "recurring", rId, now);
+  for (const a of eligible) next = moveToTrash(next, "account", a.id, now);
+  return {
+    data: next,
+    deletedIds: eligible.map((a) => a.id),
+    skippedIds: blocked.map((a) => a.id),
+    trashedRecurringCount: linkedRecurringIds.length,
+  };
+}
+
+export function previewBulkDeleteCategories(data: FinanceData, ids: string[]) {
+  const uniqueIds = new Set(ids);
+  const selected = data.categories.filter((c) => uniqueIds.has(c.id));
+  const blocked = selected.filter((c) =>
+    data.transactions.some((tx) => tx.splits.some((s) => s.categoryId === c.id)),
+  );
+  const blockedSet = new Set(blocked.map((c) => c.id));
+  const eligible = selected.filter((c) => !blockedSet.has(c.id));
+  const eligibleSet = new Set(eligible.map((c) => c.id));
+  const linkedBudgetCategoryIds = data.budgets
+    .filter((b) => eligibleSet.has(b.categoryId))
+    .map((b) => b.categoryId);
+  const linkedRecurringIds = data.recurring
+    .filter((r) => r.template.splits.some((s) => eligibleSet.has(s.categoryId)))
+    .map((r) => r.id);
+  return { eligible, blocked, linkedBudgetCategoryIds, linkedRecurringIds };
+}
+
+export function bulkDeleteCategories(data: FinanceData, ids: string[], now = new Date()) {
+  const { eligible, blocked, linkedBudgetCategoryIds, linkedRecurringIds } =
+    previewBulkDeleteCategories(data, ids);
+  let next = data;
+  // Trash budgets before categories so the trashed budget preserves its category name.
+  for (const catId of linkedBudgetCategoryIds) next = moveToTrash(next, "budget", catId, now);
+  for (const rId of linkedRecurringIds) next = moveToTrash(next, "recurring", rId, now);
+  for (const c of eligible) next = moveToTrash(next, "category", c.id, now);
+  return {
+    data: next,
+    deletedIds: eligible.map((c) => c.id),
+    skippedIds: blocked.map((c) => c.id),
+    trashedBudgetCount: linkedBudgetCategoryIds.length,
+    trashedRecurringCount: linkedRecurringIds.length,
+  };
+}
+
+export function previewBulkDeleteTransactions(data: FinanceData, ids: string[]) {
+  const uniqueIds = new Set(ids);
+  const selected = data.transactions.filter((t) => uniqueIds.has(t.id));
+  const selectedSet = new Set(selected.map((t) => t.id));
+  const selectedLentIds = new Set<string>();
+  for (const tx of selected) {
+    if (tx.kind === "lent") selectedLentIds.add(tx.id);
+    tx.splits.forEach((s, idx) => {
+      if (s.isLent) selectedLentIds.add(splitLentId(tx.id, idx, s));
+    });
+  }
+  const linkedUnselectedCount = data.transactions.filter(
+    (other) =>
+      !selectedSet.has(other.id) &&
+      ((other.originalExpenseId && selectedSet.has(other.originalExpenseId)) ||
+        (other.originalTransactionId && selectedSet.has(other.originalTransactionId)) ||
+        (other.kind === "collection" && !!other.lentId && selectedLentIds.has(other.lentId))),
+  ).length;
+  const transferCount = selected.filter((t) => t.kind === "transfer").length;
+  const debtLinkedCount = selected.filter((t) => !!t.debtId).length;
+  return { selected, linkedUnselectedCount, transferCount, debtLinkedCount };
+}
+
+export function bulkDeleteTransactions(data: FinanceData, ids: string[], now = new Date()) {
+  const uniqueIds = new Set(ids);
+  const existingIds = data.transactions.filter((t) => uniqueIds.has(t.id)).map((t) => t.id);
+  let next = data;
+  for (const id of existingIds) next = moveToTrash(next, "transaction", id, now);
+  return { data: next, deletedIds: existingIds };
+}
+
 export function restoreFromTrash(data: FinanceData, trashId: string): FinanceData {
   const t = data.trash.find((x) => x.id === trashId);
   if (!t) return data;
