@@ -1,11 +1,13 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
+import { Sprout } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { PageTitle, Panel } from "@/components/finance/AppShell";
 import { useConfirm } from "@/components/finance/ConfirmDialog";
+import { CropLimitsSection } from "@/components/finance/CropLimitsSection";
 import { InlineRename } from "@/components/finance/InlineRename";
 import { MoneyInput, formatMoneyInput } from "@/components/finance/MoneyInput";
 import { FieldLabel } from "@/components/finance/RequiredLabel";
@@ -66,6 +68,8 @@ function Debts() {
   const ask = useConfirm();
   const [form, setForm] = useState<Form>(blank);
   const [editId, setEditId] = useState<string | null>(null);
+  const [section, setSection] = useState<"debts" | "crop">("debts");
+  const activeCropCount = (data.cropLimits ?? []).filter((c) => c.status === "active").length;
 
   const save = () => {
     if (!form.name.trim()) return;
@@ -93,201 +97,252 @@ function Debts() {
     <>
       <PageTitle
         title={t("debtsTitle")}
-        sub="Link a payment by choosing the debt when you add an expense transaction — it reduces the balance here."
+        sub={
+          section === "debts"
+            ? "Link a payment by choosing the debt when you add an expense transaction — it reduces the balance here."
+            : "Track 6-month and 12-month revolving agricultural crop limits, implied interest rates, and cycle renewals."
+        }
+        action={
+          section === "debts" ? (
+            <Button variant="outline" size="sm" onClick={() => setSection("crop")}>
+              <Sprout className="size-4" /> Crop Limit / Revolving Loan ({activeCropCount})
+            </Button>
+          ) : (
+            <Button variant="outline" size="sm" onClick={() => setSection("debts")}>
+              Back to Debts &amp; Loans
+            </Button>
+          )
+        }
       />
-      <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
-        <div className="space-y-4">
-          {data.debts.length === 0 && (
-            <Panel>
-              <p className="text-sm text-muted-foreground">No debts tracked.</p>
-            </Panel>
-          )}
-          {data.debts.map((d) => {
-            const remaining = debtRemaining(data, d.id);
-            const paidPct = d.principal > 0 ? ((d.principal - remaining) / d.principal) * 100 : 0;
-            const monthlyInterest = (remaining * d.interestRate) / 100 / 12;
-            const payments = sortTransactionsDesc(
-              data.transactions.filter((tx) => tx.debtId === d.id),
-              data.transactions,
-            );
-            return (
-              <Panel key={d.id}>
-                <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-                  <div className="min-w-0">
-                    <h2 className="truncate text-xl font-semibold">
-                      <InlineRename
-                        value={d.name}
-                        onRename={(next) =>
-                          update((x) => ({
-                            ...x,
-                            debts: x.debts.map((y) => (y.id === d.id ? { ...y, name: next } : y)),
-                          }))
-                        }
-                      />
-                    </h2>
-                    <div className="text-xs text-muted-foreground">
-                      {d.lender ? (
+      <div
+        role="tablist"
+        aria-label="Debts & Loans sections"
+        className="mb-5 inline-flex flex-wrap gap-1 rounded-lg border border-border bg-muted/40 p-1"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={section === "debts"}
+          onClick={() => setSection("debts")}
+          className={`rounded-md px-3.5 py-1.5 text-sm font-medium transition ${
+            section === "debts"
+              ? "bg-gradient-to-r from-slate-800 via-blue-900 to-sky-900 text-white shadow-sm"
+              : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          Debts &amp; Loans ({data.debts.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={section === "crop"}
+          onClick={() => setSection("crop")}
+          className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-sm font-medium transition ${
+            section === "crop"
+              ? "bg-gradient-to-r from-slate-800 via-blue-900 to-sky-900 text-white shadow-sm"
+              : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          <Sprout className="size-4" /> Crop Limit / Revolving Loan ({activeCropCount})
+        </button>
+      </div>
+      {section === "crop" ? (
+        <CropLimitsSection />
+      ) : (
+        <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
+          <div className="space-y-4">
+            {data.debts.length === 0 && (
+              <Panel>
+                <p className="text-sm text-muted-foreground">No debts tracked.</p>
+              </Panel>
+            )}
+            {data.debts.map((d) => {
+              const remaining = debtRemaining(data, d.id);
+              const paidPct = d.principal > 0 ? ((d.principal - remaining) / d.principal) * 100 : 0;
+              const monthlyInterest = (remaining * d.interestRate) / 100 / 12;
+              const payments = sortTransactionsDesc(
+                data.transactions.filter((tx) => tx.debtId === d.id),
+                data.transactions,
+              );
+              return (
+                <Panel key={d.id}>
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+                    <div className="min-w-0">
+                      <h2 className="truncate text-xl font-semibold">
                         <InlineRename
-                          value={d.lender}
-                          ariaLabel={`Rename lender ${d.lender}`}
+                          value={d.name}
                           onRename={(next) =>
                             update((x) => ({
                               ...x,
-                              debts: x.debts.map((y) =>
-                                y.id === d.id ? { ...y, lender: next } : y,
-                              ),
+                              debts: x.debts.map((y) => (y.id === d.id ? { ...y, name: next } : y)),
                             }))
                           }
                         />
-                      ) : (
-                        "—"
-                      )}
+                      </h2>
+                      <div className="text-xs text-muted-foreground">
+                        {d.lender ? (
+                          <InlineRename
+                            value={d.lender}
+                            ariaLabel={`Rename lender ${d.lender}`}
+                            onRename={(next) =>
+                              update((x) => ({
+                                ...x,
+                                debts: x.debts.map((y) =>
+                                  y.id === d.id ? { ...y, lender: next } : y,
+                                ),
+                              }))
+                            }
+                          />
+                        ) : (
+                          "—"
+                        )}
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-xs uppercase tracking-widest text-muted-foreground">
+                        Remaining
+                      </p>
+                      <p className="num text-2xl text-loss" data-testid={`remaining-${d.name}`}>
+                        {money(remaining)}
+                      </p>
                     </div>
                   </div>
-                  <div className="text-right">
-                    <p className="text-xs uppercase tracking-widest text-muted-foreground">
-                      Remaining
+                  <Progress value={paidPct} className="my-4 h-2" />
+                  <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+                    <div>
+                      <dt className="text-xs text-muted-foreground">Principal</dt>
+                      <dd className="num">{money(d.principal)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted-foreground">APR</dt>
+                      <dd className="num">{d.interestRate}%</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted-foreground">Min. payment</dt>
+                      <dd className="num">{money(d.minimumPayment)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted-foreground">Est. interest / mo</dt>
+                      <dd className="num">{money(monthlyInterest)}</dd>
+                    </div>
+                  </dl>
+                  <div className="mt-4 border-t border-border pt-3">
+                    <p className="mb-1 text-xs text-muted-foreground">
+                      Linked payments · {money(debtPaid(data, d.id))} total
                     </p>
-                    <p className="num text-2xl text-loss" data-testid={`remaining-${d.name}`}>
-                      {money(remaining)}
-                    </p>
+                    {payments.length === 0 ? (
+                      <p className="text-xs text-muted-foreground">None yet.</p>
+                    ) : (
+                      <ul className="space-y-0.5 text-sm">
+                        {payments.slice(0, 5).map((tx) => (
+                          <li key={tx.id} className="flex justify-between gap-2">
+                            <span>
+                              <span className="num text-xs text-muted-foreground">
+                                {formatTxDateTime(tx.date, tx.time)}
+                              </span>{" "}
+                              {tx.description}
+                            </span>
+                            <span className="num">{money(tx.amount)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
-                </div>
-                <Progress value={paidPct} className="my-4 h-2" />
-                <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-                  <div>
-                    <dt className="text-xs text-muted-foreground">Principal</dt>
-                    <dd className="num">{money(d.principal)}</dd>
+                  <div className="mt-3 flex gap-2">
+                    <Button variant="outline" size="sm" asChild>
+                      <Link to="/transactions" search={{ account: "", category: "", tag: "" }}>
+                        Record payment
+                      </Link>
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setEditId(d.id);
+                        setForm({
+                          name: d.name,
+                          lender: d.lender,
+                          principal: formatMoneyInput(d.principal),
+                          startingBalance: formatMoneyInput(d.startingBalance),
+                          interestRate: String(d.interestRate),
+                          minimumPayment: formatMoneyInput(d.minimumPayment),
+                        });
+                      }}
+                    >
+                      {t("edit")}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="text-destructive"
+                      onClick={async () => {
+                        if (payments.length) {
+                          toast.error("Unlink or delete its payments first.");
+                          return;
+                        }
+                        if (
+                          !(await ask({
+                            title: `Delete "${d.name}"?`,
+                            description: "It will stay in the Trashbin for 15 days.",
+                          }))
+                        )
+                          return;
+                        update((x) => moveToTrash(x, "debt", d.id));
+                        toast("Debt moved to Trashbin");
+                      }}
+                    >
+                      {t("delete")}
+                    </Button>
                   </div>
-                  <div>
-                    <dt className="text-xs text-muted-foreground">APR</dt>
-                    <dd className="num">{d.interestRate}%</dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-muted-foreground">Min. payment</dt>
-                    <dd className="num">{money(d.minimumPayment)}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-muted-foreground">Est. interest / mo</dt>
-                    <dd className="num">{money(monthlyInterest)}</dd>
-                  </div>
-                </dl>
-                <div className="mt-4 border-t border-border pt-3">
-                  <p className="mb-1 text-xs text-muted-foreground">
-                    Linked payments · {money(debtPaid(data, d.id))} total
-                  </p>
-                  {payments.length === 0 ? (
-                    <p className="text-xs text-muted-foreground">None yet.</p>
+                </Panel>
+              );
+            })}
+          </div>
+          <Panel title={editId ? "Edit debt" : "New debt or loan"}>
+            <div className="space-y-3">
+              {FIELDS.map(([k, label, kind, req]) => (
+                <div key={k} className="space-y-1.5">
+                  <FieldLabel htmlFor={`debt-${k}`} required={req}>
+                    {label}
+                  </FieldLabel>
+                  {kind === "money" ? (
+                    <MoneyInput
+                      id={`debt-${k}`}
+                      value={form[k]}
+                      onValueChange={(val) => setForm({ ...form, [k]: val })}
+                    />
                   ) : (
-                    <ul className="space-y-0.5 text-sm">
-                      {payments.slice(0, 5).map((tx) => (
-                        <li key={tx.id} className="flex justify-between gap-2">
-                          <span>
-                            <span className="num text-xs text-muted-foreground">
-                              {formatTxDateTime(tx.date, tx.time)}
-                            </span>{" "}
-                            {tx.description}
-                          </span>
-                          <span className="num">{money(tx.amount)}</span>
-                        </li>
-                      ))}
-                    </ul>
+                    <Input
+                      id={`debt-${k}`}
+                      type={kind}
+                      step="0.01"
+                      className={kind === "number" ? "num" : ""}
+                      value={form[k]}
+                      onChange={(e) => setForm({ ...form, [k]: e.target.value })}
+                    />
                   )}
                 </div>
-                <div className="mt-3 flex gap-2">
-                  <Button variant="outline" size="sm" asChild>
-                    <Link to="/transactions" search={{ account: "", category: "", tag: "" }}>
-                      Record payment
-                    </Link>
-                  </Button>
+              ))}
+              <div className="flex gap-2">
+                <Button onClick={save} disabled={!form.name.trim()}>
+                  {editId ? t("save") : "Add debt"}
+                </Button>
+                {editId && (
                   <Button
-                    variant="ghost"
-                    size="sm"
+                    variant="outline"
                     onClick={() => {
-                      setEditId(d.id);
-                      setForm({
-                        name: d.name,
-                        lender: d.lender,
-                        principal: formatMoneyInput(d.principal),
-                        startingBalance: formatMoneyInput(d.startingBalance),
-                        interestRate: String(d.interestRate),
-                        minimumPayment: formatMoneyInput(d.minimumPayment),
-                      });
+                      setEditId(null);
+                      setForm(blank);
                     }}
                   >
-                    {t("edit")}
+                    {t("cancel")}
                   </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="text-destructive"
-                    onClick={async () => {
-                      if (payments.length) {
-                        toast.error("Unlink or delete its payments first.");
-                        return;
-                      }
-                      if (
-                        !(await ask({
-                          title: `Delete "${d.name}"?`,
-                          description: "It will stay in the Trashbin for 15 days.",
-                        }))
-                      )
-                        return;
-                      update((x) => moveToTrash(x, "debt", d.id));
-                      toast("Debt moved to Trashbin");
-                    }}
-                  >
-                    {t("delete")}
-                  </Button>
-                </div>
-              </Panel>
-            );
-          })}
-        </div>
-        <Panel title={editId ? "Edit debt" : "New debt or loan"}>
-          <div className="space-y-3">
-            {FIELDS.map(([k, label, kind, req]) => (
-              <div key={k} className="space-y-1.5">
-                <FieldLabel htmlFor={`debt-${k}`} required={req}>
-                  {label}
-                </FieldLabel>
-                {kind === "money" ? (
-                  <MoneyInput
-                    id={`debt-${k}`}
-                    value={form[k]}
-                    onValueChange={(val) => setForm({ ...form, [k]: val })}
-                  />
-                ) : (
-                  <Input
-                    id={`debt-${k}`}
-                    type={kind}
-                    step="0.01"
-                    className={kind === "number" ? "num" : ""}
-                    value={form[k]}
-                    onChange={(e) => setForm({ ...form, [k]: e.target.value })}
-                  />
                 )}
               </div>
-            ))}
-            <div className="flex gap-2">
-              <Button onClick={save} disabled={!form.name.trim()}>
-                {editId ? t("save") : "Add debt"}
-              </Button>
-              {editId && (
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    setEditId(null);
-                    setForm(blank);
-                  }}
-                >
-                  {t("cancel")}
-                </Button>
-              )}
             </div>
-          </div>
-        </Panel>
-      </div>
+          </Panel>
+        </div>
+      )}
     </>
   );
 }

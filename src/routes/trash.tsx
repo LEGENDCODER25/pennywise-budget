@@ -19,6 +19,7 @@ import {
   trashDaysLeft,
   type Account,
   type Category,
+  type CropLimit,
   type Debt,
   type Recurring,
   type StockItem,
@@ -155,6 +156,13 @@ function TrashPage() {
         return {
           title: p.name,
           sub: "Purpose option",
+        };
+      }
+      case "cropLimit": {
+        const cl = entry.item as CropLimit;
+        return {
+          title: cl.name,
+          sub: `${cl.lender ? `${cl.lender} · ` : ""}${cl.cycleMonths}-mo Crop Limit · ${money(cl.principalLimit)}`,
         };
       }
     }

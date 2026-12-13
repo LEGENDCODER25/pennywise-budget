@@ -153,6 +153,37 @@ export interface Debt {
   /** Balance owed when tracking started; linked payments reduce it. */
   startingBalance: number;
 }
+export type CropCycleMonths = 6 | 12;
+export interface CropLimitPayment {
+  id: string;
+  date: string;
+  type: "interest_only" | "settle";
+  principalPaid: number;
+  interestPaid: number;
+  totalPaid: number;
+  timeframeDays: number;
+  timeframeMonths: number;
+  impliedAnnualRate?: number;
+  previousInterestStartDate: string;
+  nextInterestStartDate?: string;
+  note?: string;
+}
+export interface CropLimit {
+  id: string;
+  name: string;
+  lender?: string;
+  principalLimit: number;
+  cycleMonths: CropCycleMonths;
+  startDate: string;
+  interestStartDate: string;
+  annualInterestRate?: number;
+  includeInTotal: boolean;
+  status: "active" | "settled";
+  settledDate?: string;
+  cycleNumber?: number;
+  renewedFromId?: string;
+  payments: CropLimitPayment[];
+}
 export interface StockItem {
   id: string;
   name: string;
@@ -165,6 +196,7 @@ export interface FinanceData {
   categories: Category[];
   transactions: Transaction[];
   debts: Debt[];
+  cropLimits: CropLimit[];
   stock: StockItem[];
   /** Options for the transaction Purpose dropdown, edited in Settings. */
   purposes: string[];
@@ -197,6 +229,7 @@ export type TrashType =
   | "category"
   | "subcategory"
   | "debt"
+  | "cropLimit"
   | "budget"
   | "stock"
   | "recurring"
@@ -226,6 +259,7 @@ export interface TrashItem {
     | Category
     | TrashedSubcategory
     | Debt
+    | CropLimit
     | TrashedBudget
     | StockItem
     | Recurring
@@ -1090,6 +1124,7 @@ export function emptyData(): FinanceData {
     categories: [],
     transactions: [],
     debts: [],
+    cropLimits: [],
     stock: [],
     purposes: [...DEFAULT_PURPOSES],
     budgets: [],
@@ -1190,6 +1225,7 @@ export function sampleData(): FinanceData {
     personAccounts: [],
     categories: [food, home, trans, income, debtCat],
     debts: [car],
+    cropLimits: [],
     stock: [],
     budgets: [{ categoryId: food.id, amount: 400 }],
     recurring: [],
@@ -1221,6 +1257,7 @@ export function sampleData(): FinanceData {
 const COLLECTIONS = ["accounts", "categories", "transactions", "debts", "stock"] as const;
 const FILLED = [
   ...COLLECTIONS,
+  "cropLimits",
   "personAccounts",
   "purposes",
   "budgets",
@@ -1446,13 +1483,20 @@ export function returnOneSplit(expense: Transaction, index: number, amount: numb
 /** Loans and borrowed-money accounts don't reduce the cash you hold. */
 export const isLongTermDebt = (a: Account) => a.type === "loan" || a.type === "payable";
 
+export function cropLimitIncludedTotal(data: FinanceData) {
+  return (
+    (data.cropLimits ?? [])
+      .filter((c) => c.status === "active" && c.includeInTotal)
+      .reduce((s, c) => s + cents(c.principalLimit), 0) / 100
+  );
+}
+
 /** Sum of included non-debt account balances: drops when you lend or pay back, rises when you collect or borrow. */
 export function totalBalance(data: FinanceData) {
-  return (
-    data.accounts
-      .filter((a) => a.includeInTotal !== false && !isLongTermDebt(a))
-      .reduce((s, a) => s + cents(accountBalance(data, a.id, true)), 0) / 100
-  );
+  const accountsCents = data.accounts
+    .filter((a) => a.includeInTotal !== false && !isLongTermDebt(a))
+    .reduce((s, a) => s + cents(accountBalance(data, a.id, true)), 0);
+  return (accountsCents + cents(cropLimitIncludedTotal(data))) / 100;
 }
 
 /** Account balance right after each of its transactions (oldest first by date, then entry order). */
@@ -1483,12 +1527,16 @@ export function moveItem<T>(list: T[], index: number, dir: -1 | 1): T[] {
 
 // ---------- Trash ----------
 const TRASH_ARRAY_KEY: Partial<
-  Record<TrashType, "transactions" | "accounts" | "categories" | "debts" | "stock" | "recurring">
+  Record<
+    TrashType,
+    "transactions" | "accounts" | "categories" | "debts" | "cropLimits" | "stock" | "recurring"
+  >
 > = {
   transaction: "transactions",
   account: "accounts",
   category: "categories",
   debt: "debts",
+  cropLimit: "cropLimits",
   stock: "stock",
   recurring: "recurring",
 };
@@ -1560,6 +1608,7 @@ export function moveAllToTrash(data: FinanceData, now = new Date()): FinanceData
   for (const b of data.budgets) next = moveToTrash(next, "budget", b.categoryId, now);
   for (const r of data.recurring) next = moveToTrash(next, "recurring", r.id, now);
   for (const d of data.debts) next = moveToTrash(next, "debt", d.id, now);
+  for (const cl of data.cropLimits ?? []) next = moveToTrash(next, "cropLimit", cl.id, now);
   for (const s of data.stock) next = moveToTrash(next, "stock", s.id, now);
   for (const c of data.categories) next = moveToTrash(next, "category", c.id, now);
   for (const a of data.accounts) next = moveToTrash(next, "account", a.id, now);
@@ -2041,6 +2090,7 @@ export function mergeBackup(data: FinanceData, other: FinanceData): FinanceData 
     categories: add(data.categories, other.categories),
     transactions: add(data.transactions, other.transactions),
     debts: add(data.debts, other.debts),
+    cropLimits: add(data.cropLimits ?? [], other.cropLimits ?? []),
     stock: add(data.stock, other.stock),
     recurring: add(data.recurring, other.recurring),
     purposes: [...new Set([...data.purposes, ...other.purposes])],
@@ -2231,4 +2281,252 @@ export function applyAtmMoneyInput(raw: string, allowNegative = false): string {
   const centsInt = digits ? Number(digits) : 0;
   const formatted = (centsInt / 100).toFixed(2);
   return isNeg ? `-${formatted}` : formatted;
+}
+
+// ---------- Crop Limit / Revolving Agricultural Credit ----------
+export function addMonthsYmd(date: string, months: number): string {
+  const anchor = parse(date).getUTCDate();
+  let cur = date;
+  for (let i = 0; i < months; i++) cur = addMonth(cur, anchor);
+  return cur;
+}
+
+export const cropLimitMaturityDate = (limit: Pick<CropLimit, "startDate" | "cycleMonths">) =>
+  addMonthsYmd(limit.startDate, limit.cycleMonths);
+
+export const cropLimitNextInterestDueDate = (limit: Pick<CropLimit, "interestStartDate">) =>
+  addMonthsYmd(limit.interestStartDate, 6);
+
+export function cropLimitTimeframe(
+  startDate: string,
+  endDate: string,
+  fallbackMonths: number,
+): { days: number; months: number; exactWholeMonths?: number } {
+  const days = endDate > startDate ? Math.max(0, daysBetween(startDate, endDate)) : 0;
+  if (endDate > startDate) {
+    for (const m of [6, 12, fallbackMonths]) {
+      if (addMonthsYmd(startDate, m) === endDate) {
+        return { days, months: m, exactWholeMonths: m };
+      }
+    }
+    if (days > 0) {
+      return { days, months: Math.round((days / 365) * 12 * 100) / 100 };
+    }
+  }
+  return { days: 0, months: fallbackMonths, exactWholeMonths: fallbackMonths };
+}
+
+export function calculateCropAccruedInterest(
+  principalLimit: number,
+  annualInterestRate: number | undefined,
+  startDate: string,
+  asOfDate: string,
+): number {
+  if (!annualInterestRate || annualInterestRate <= 0 || principalLimit <= 0) return 0;
+  if (asOfDate <= startDate) return 0;
+  if (addMonthsYmd(startDate, 6) === asOfDate) {
+    return Math.round(principalLimit * (annualInterestRate / 100) * 0.5 * 100) / 100;
+  }
+  if (addMonthsYmd(startDate, 12) === asOfDate) {
+    return Math.round(principalLimit * (annualInterestRate / 100) * 100) / 100;
+  }
+  const days = daysBetween(startDate, asOfDate);
+  if (days <= 0) return 0;
+  return Math.round(principalLimit * (annualInterestRate / 100) * (days / 365) * 100) / 100;
+}
+
+export function calculateCropCycleInterest(
+  principalLimit: number,
+  annualInterestRate: number | undefined,
+  months: number,
+): number {
+  if (!annualInterestRate || annualInterestRate <= 0 || principalLimit <= 0 || months <= 0)
+    return 0;
+  return Math.round(principalLimit * (annualInterestRate / 100) * (months / 12) * 100) / 100;
+}
+
+export function calculateImpliedAnnualRate({
+  principalLimit,
+  interestAmount,
+  startDate,
+  endDate,
+  fallbackMonths = 6,
+  overrideMonths,
+}: {
+  principalLimit: number;
+  interestAmount: number;
+  startDate: string;
+  endDate: string;
+  fallbackMonths?: number;
+  overrideMonths?: number;
+}): number | null {
+  if (!(principalLimit > 0) || !(interestAmount > 0)) return null;
+  if (overrideMonths && overrideMonths > 0) {
+    const rate = (interestAmount / principalLimit) * (12 / overrideMonths) * 100;
+    return Number.isFinite(rate) ? Math.round(rate * 100) / 100 : null;
+  }
+  const tf = cropLimitTimeframe(startDate, endDate, fallbackMonths);
+  const raw =
+    tf.exactWholeMonths !== undefined
+      ? (interestAmount / principalLimit) * (12 / tf.exactWholeMonths) * 100
+      : tf.days > 0
+        ? (interestAmount / principalLimit) * (365 / tf.days) * 100
+        : (interestAmount / principalLimit) * (12 / fallbackMonths) * 100;
+  return Number.isFinite(raw) ? Math.round(raw * 100) / 100 : null;
+}
+
+export function cropLimitDisplayRate(
+  limit: CropLimit,
+): { rate: number; source: "stated" | "implied" } | null {
+  if (limit.annualInterestRate !== undefined && limit.annualInterestRate > 0) {
+    return { rate: limit.annualInterestRate, source: "stated" };
+  }
+  for (let i = limit.payments.length - 1; i >= 0; i--) {
+    const p = limit.payments[i];
+    if (p?.impliedAnnualRate !== undefined && p.impliedAnnualRate > 0) {
+      return { rate: p.impliedAnnualRate, source: "implied" };
+    }
+  }
+  return null;
+}
+
+export function payCropLimitInterest(
+  data: FinanceData,
+  params: {
+    limitId: string;
+    date: string;
+    interestAmount: number;
+    overrideMonths?: number;
+    note?: string;
+  },
+): FinanceData {
+  const limit = data.cropLimits.find((c) => c.id === params.limitId);
+  if (!limit || limit.status !== "active") return data;
+  const interestPaid = Math.round(params.interestAmount * 100) / 100;
+  if (!(interestPaid > 0)) return data;
+  const tf = cropLimitTimeframe(limit.interestStartDate, params.date, 6);
+  const effectiveMonths = params.overrideMonths ?? tf.months;
+  const impliedAnnualRate = calculateImpliedAnnualRate({
+    principalLimit: limit.principalLimit,
+    interestAmount: interestPaid,
+    startDate: limit.interestStartDate,
+    endDate: params.date,
+    fallbackMonths: 6,
+    ...(params.overrideMonths ? { overrideMonths: params.overrideMonths } : {}),
+  });
+  const payment: CropLimitPayment = {
+    id: uid(),
+    date: params.date,
+    type: "interest_only",
+    principalPaid: 0,
+    interestPaid,
+    totalPaid: interestPaid,
+    timeframeDays: params.overrideMonths ? Math.round(params.overrideMonths * 30.4375) : tf.days,
+    timeframeMonths: effectiveMonths,
+    ...(impliedAnnualRate !== null ? { impliedAnnualRate } : {}),
+    previousInterestStartDate: limit.interestStartDate,
+    nextInterestStartDate: params.date,
+    ...(params.note?.trim() ? { note: params.note.trim() } : {}),
+  };
+  return {
+    ...data,
+    cropLimits: data.cropLimits.map((c) =>
+      c.id === limit.id
+        ? {
+            ...c,
+            interestStartDate: params.date,
+            payments: [...c.payments, payment],
+          }
+        : c,
+    ),
+  };
+}
+
+function buildRenewedCropLimit(prev: CropLimit, startDate: string): CropLimit {
+  return {
+    id: uid(),
+    name: prev.name,
+    ...(prev.lender ? { lender: prev.lender } : {}),
+    principalLimit: prev.principalLimit,
+    cycleMonths: prev.cycleMonths,
+    startDate,
+    interestStartDate: startDate,
+    ...(prev.annualInterestRate !== undefined
+      ? { annualInterestRate: prev.annualInterestRate }
+      : {}),
+    includeInTotal: prev.includeInTotal,
+    status: "active",
+    cycleNumber: (prev.cycleNumber ?? 1) + 1,
+    renewedFromId: prev.id,
+    payments: [],
+  };
+}
+
+export function settleCropLimit(
+  data: FinanceData,
+  params: {
+    limitId: string;
+    date: string;
+    interestAmount: number;
+    renew: boolean;
+    overrideMonths?: number;
+    note?: string;
+  },
+): FinanceData {
+  const limit = data.cropLimits.find((c) => c.id === params.limitId);
+  if (!limit || limit.status !== "active") return data;
+  const principalPaid = Math.round(limit.principalLimit * 100) / 100;
+  const interestPaid = Math.max(0, Math.round(params.interestAmount * 100) / 100);
+  const totalPaid = (cents(principalPaid) + cents(interestPaid)) / 100;
+  const tf = cropLimitTimeframe(limit.interestStartDate, params.date, limit.cycleMonths);
+  const effectiveMonths = params.overrideMonths ?? tf.months;
+  const impliedAnnualRate =
+    interestPaid > 0
+      ? calculateImpliedAnnualRate({
+          principalLimit: limit.principalLimit,
+          interestAmount: interestPaid,
+          startDate: limit.interestStartDate,
+          endDate: params.date,
+          fallbackMonths: limit.cycleMonths,
+          ...(params.overrideMonths ? { overrideMonths: params.overrideMonths } : {}),
+        })
+      : null;
+
+  const payment: CropLimitPayment = {
+    id: uid(),
+    date: params.date,
+    type: "settle",
+    principalPaid,
+    interestPaid,
+    totalPaid,
+    timeframeDays: params.overrideMonths ? Math.round(params.overrideMonths * 30.4375) : tf.days,
+    timeframeMonths: effectiveMonths,
+    ...(impliedAnnualRate !== null ? { impliedAnnualRate } : {}),
+    previousInterestStartDate: limit.interestStartDate,
+    ...(params.note?.trim() ? { note: params.note.trim() } : {}),
+  };
+
+  const settled = data.cropLimits.map((c) =>
+    c.id === limit.id
+      ? {
+          ...c,
+          status: "settled" as const,
+          settledDate: params.date,
+          payments: [...c.payments, payment],
+        }
+      : c,
+  );
+  return {
+    ...data,
+    cropLimits: params.renew ? [...settled, buildRenewedCropLimit(limit, params.date)] : settled,
+  };
+}
+
+export function renewCropLimit(data: FinanceData, limitId: string, startDate: string): FinanceData {
+  const limit = data.cropLimits.find((c) => c.id === limitId);
+  if (!limit || limit.status !== "settled") return data;
+  return {
+    ...data,
+    cropLimits: [...data.cropLimits, buildRenewedCropLimit(limit, startDate)],
+  };
 }
