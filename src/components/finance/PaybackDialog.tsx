@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   money,
+  nowTime,
   payableOwed,
   uid,
   validatePayback,
@@ -48,6 +49,7 @@ function PaybackForm({ payable, onClose }: { payable: Account; onClose: () => vo
   const [originalId, setOriginalId] = useState(borrows.length === 1 ? (borrows[0]?.id ?? "") : "");
   const [from, setFrom] = useState(sources[0]?.id ?? "");
   const [date, setDate] = useState(today());
+  const [time, setTime] = useState(nowTime());
   const [amount, setAmount] = useState(formatMoneyInput(owed));
   const [comment, setComment] = useState("");
   const error = !date
@@ -83,16 +85,29 @@ function PaybackForm({ payable, onClose }: { payable: Account; onClose: () => vo
           This loan starts from an opening balance; there is no original transaction to link.
         </p>
       )}
-      <div className="space-y-1.5">
-        <FieldLabel htmlFor="payback-date" required>
-          {t("date")}
-        </FieldLabel>
-        <Input
-          id="payback-date"
-          type="date"
-          value={date}
-          onChange={(e) => setDate(e.target.value)}
-        />
+      <div className="grid grid-cols-[1fr_auto] gap-2">
+        <div className="space-y-1.5">
+          <FieldLabel htmlFor="payback-date" required>
+            {t("date")}
+          </FieldLabel>
+          <Input
+            id="payback-date"
+            type="date"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="payback-time">Time</Label>
+          <Input
+            id="payback-time"
+            type="time"
+            step={60}
+            value={time}
+            onChange={(e) => setTime(e.target.value)}
+            className="num w-[8.5rem]"
+          />
+        </div>
       </div>
       <div className="space-y-1.5">
         <FieldLabel htmlFor="payback-amount" required>
@@ -140,12 +155,14 @@ function PaybackForm({ payable, onClose }: { payable: Account; onClose: () => vo
                   accountId: from,
                   toAccountId: payable.id,
                   date,
+                  ...(time ? { time } : {}),
                   description: `Payback — ${payable.lender || payable.name}`,
                   kind: "transfer",
                   amount: Math.round(Number(amount) * 100) / 100,
                   splits: [],
                   tags: [],
                   includeInTotal: true,
+                  createdAt: new Date().toISOString(),
                   ...(originalId ? { originalTransactionId: originalId } : {}),
                   ...(comment.trim() ? { comment: comment.trim() } : {}),
                 },

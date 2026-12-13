@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react";
 import { BarChart3, Home, Plus, Search, Settings, Trash2, Wallet, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { moveToTrash, searchAll, signed, type Transaction } from "@/lib/finance";
+import { formatTxDateTime, moveToTrash, searchAll, signed, type Transaction } from "@/lib/finance";
 import { useFinance } from "@/lib/finance-store";
 import { useT, type DictKey } from "@/lib/i18n";
 import { toast } from "sonner";
@@ -174,7 +174,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                                   <div className="min-w-0">
                                     <p className="truncate font-medium">
                                       <span className="num mr-1.5 text-xs text-muted-foreground">
-                                        {tx.date}
+                                        {formatTxDateTime(tx.date, tx.time)}
                                       </span>
                                       {tx.description}
                                     </p>

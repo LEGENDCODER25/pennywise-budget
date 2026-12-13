@@ -9,6 +9,7 @@ import {
   categoryLabel,
   cents,
   money,
+  nowTime,
   returnOneSplit,
   returnSplits,
   returnedAmount,
@@ -17,7 +18,7 @@ import {
   validateReturn,
   type Transaction,
 } from "@/lib/finance";
-import { useFinance } from "@/lib/finance-store";
+import { today, useFinance } from "@/lib/finance-store";
 import { useT } from "@/lib/i18n";
 import { MoneyInput, formatMoneyInput } from "./MoneyInput";
 import { NativeSelect } from "./NativeSelect";
@@ -72,7 +73,8 @@ function Form({ expense, kind, onClose }: QuickReturn & { onClose: () => void })
   );
   const initialAmount = isSplit ? (splitRemainingList[splitIndex] ?? 0) : leftTotal;
   const [amount, setAmount] = useState(formatMoneyInput(initialAmount));
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(today());
+  const [time, setTime] = useState(nowTime());
   const [comment, setComment] = useState("");
 
   const blocked = !canReturn(expense) || nonLentTotalCents <= 0;
@@ -117,16 +119,29 @@ function Form({ expense, kind, onClose }: QuickReturn & { onClose: () => void })
         </FieldLabel>
         <MoneyInput id="return-amount" min="0.01" value={amount} onValueChange={setAmount} />
       </div>
-      <div className="space-y-1.5">
-        <FieldLabel htmlFor="return-date" required>
-          {t("date")}
-        </FieldLabel>
-        <Input
-          id="return-date"
-          type="date"
-          value={date}
-          onChange={(e) => setDate(e.target.value)}
-        />
+      <div className="grid grid-cols-[1fr_auto] gap-2">
+        <div className="space-y-1.5">
+          <FieldLabel htmlFor="return-date" required>
+            {t("date")}
+          </FieldLabel>
+          <Input
+            id="return-date"
+            type="date"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="return-time">Time</Label>
+          <Input
+            id="return-time"
+            type="time"
+            step={60}
+            value={time}
+            onChange={(e) => setTime(e.target.value)}
+            className="num w-[8.5rem]"
+          />
+        </div>
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="return-comment">{t("comments")}</Label>
@@ -158,6 +173,7 @@ function Form({ expense, kind, onClose }: QuickReturn & { onClose: () => void })
                   id: uid(),
                   accountId: expense.accountId,
                   date,
+                  ...(time ? { time } : {}),
                   description: `${kind === "refund" ? "Refund" : "Reimbursement"} — ${expense.description}`,
                   kind,
                   amount: amt,
@@ -165,6 +181,7 @@ function Form({ expense, kind, onClose }: QuickReturn & { onClose: () => void })
                   tags: expense.tags,
                   originalExpenseId: expense.id,
                   includeInTotal: expense.includeInTotal !== false,
+                  createdAt: new Date().toISOString(),
                   ...(comment.trim() ? { comment: comment.trim() } : {}),
                 },
               ],

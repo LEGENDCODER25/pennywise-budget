@@ -14,7 +14,9 @@ import {
   deleteForever,
   effectiveSetupMode,
   emptyData,
+  filterTransactions,
   filterTransactionsByDateRange,
+  formatTxDateTime,
   hashPin,
   importCsv,
   importGenericJson,
@@ -30,6 +32,7 @@ import {
   moveToTrash,
   netWorth,
   nextDueDate,
+  nowTime,
   payableOwed,
   personAccountOptions,
   personAccountSummaries,
@@ -46,6 +49,7 @@ import {
   runningBalances,
   searchAll,
   signed,
+  sortTransactionsDesc,
   spendingBreakdown,
   splitLentId,
   subcategoryTransactions,
@@ -1480,5 +1484,176 @@ describe("bulk move-to-trash across accounts, categories, and transactions", () 
     expect(accountBalance(restored, "chk")).toBe(990);
     expect(accountBalance(restored, "cc")).toBe(-100);
     expect(debtRemaining(restored, "loan")).toBe(4700);
+  });
+});
+
+describe("descending chronological transaction sorting", () => {
+  it("orders latest date first and uses createdAt, array order, and ID as same-day tiebreakers", () => {
+    const d: FinanceData = {
+      ...emptyData(),
+      accounts: [{ id: "chk", name: "Checking", type: "checking", openingBalance: 1000 }],
+      categories: [
+        { id: "food", name: "Food", subcategories: [{ id: "groc", name: "Groceries" }] },
+      ],
+      transactions: [
+        // Legacy same-day entries without createdAt (appended oldest -> newest)
+        {
+          id: "legacy-1",
+          accountId: "chk",
+          date: "2026-12-12",
+          description: "Morning coffee (legacy 1)",
+          kind: "expense",
+          amount: 5,
+          splits: [{ categoryId: "food", subcategoryId: "groc", amount: 5 }],
+          tags: [],
+        },
+        {
+          id: "legacy-2",
+          accountId: "chk",
+          date: "2026-12-12",
+          description: "Lunch (legacy 2)",
+          kind: "expense",
+          amount: 15,
+          splits: [{ categoryId: "food", subcategoryId: "groc", amount: 15 }],
+          tags: [],
+        },
+        // Older date even if added later
+        {
+          id: "older-date",
+          accountId: "chk",
+          date: "2026-12-10",
+          description: "Backdated purchase",
+          kind: "expense",
+          amount: 20,
+          splits: [{ categoryId: "food", subcategoryId: "groc", amount: 20 }],
+          tags: [],
+          createdAt: "2026-12-12T18:00:00.000Z",
+        },
+        // Same-day entries with createdAt (tx-3 is latest, even if tx-1 appears after it in array after restore)
+        {
+          id: "tx-2",
+          accountId: "chk",
+          date: "2026-12-12",
+          description: "Second entry",
+          kind: "expense",
+          amount: 10,
+          splits: [{ categoryId: "food", subcategoryId: "groc", amount: 10 }],
+          tags: [],
+          createdAt: "2026-12-12T09:00:00.000Z",
+        },
+        {
+          id: "tx-3",
+          accountId: "chk",
+          date: "2026-12-12",
+          description: "Latest entry",
+          kind: "expense",
+          amount: 30,
+          splits: [{ categoryId: "food", subcategoryId: "groc", amount: 30 }],
+          tags: [],
+          createdAt: "2026-12-12T10:00:00.000Z",
+        },
+        {
+          id: "tx-1",
+          accountId: "chk",
+          date: "2026-12-12",
+          description: "First entry (restored after tx-3)",
+          kind: "expense",
+          amount: 25,
+          splits: [{ categoryId: "food", subcategoryId: "groc", amount: 25 }],
+          tags: [],
+          createdAt: "2026-12-12T08:00:00.000Z",
+        },
+      ],
+    };
+
+    const expectedOrder = ["tx-3", "tx-2", "tx-1", "legacy-2", "legacy-1", "older-date"];
+    expect(filterTransactions(d, {}).map((t) => t.id)).toEqual(expectedOrder);
+    expect(sortTransactionsDesc(d.transactions).map((t) => t.id)).toEqual(expectedOrder);
+    expect(searchAll(d, "checking").transactions.map((t) => t.id)).toEqual(expectedOrder);
+    expect(subcategoryTransactions(d, "food", "groc").map((r) => r.tx.id)).toEqual(expectedOrder);
+
+    // runningBalances computes in exact reverse order so the top/latest transaction shows the final balance
+    const rb = runningBalances(d, "chk");
+    expect(rb.get("older-date")).toBe(980);
+    expect(rb.get("legacy-1")).toBe(975);
+    expect(rb.get("legacy-2")).toBe(960);
+    expect(rb.get("tx-1")).toBe(935);
+    expect(rb.get("tx-2")).toBe(925);
+    expect(rb.get("tx-3")).toBe(895);
+    expect(rb.get("tx-3")).toBe(accountBalance(d, "chk"));
+  });
+
+  it("formats local time with minutes and sorts same-day transactions by time (HH:mm) before createdAt", () => {
+    expect(nowTime(new Date(2026, 11, 12, 9, 5))).toBe("09:05");
+    expect(nowTime(new Date(2026, 11, 12, 21, 48))).toBe("21:48");
+    expect(formatTxDateTime("2026-12-12")).toBe("2026-12-12");
+    expect(formatTxDateTime("2026-12-12", "21:48")).toBe("2026-12-12 · 21:48");
+
+    const d: FinanceData = {
+      ...emptyData(),
+      accounts: [{ id: "chk", name: "Checking", type: "checking", openingBalance: 500 }],
+      transactions: [
+        {
+          id: "morning",
+          accountId: "chk",
+          date: "2026-12-12",
+          time: "08:30",
+          description: "Breakfast",
+          kind: "expense",
+          amount: 10,
+          splits: [],
+          tags: [],
+          createdAt: "2026-12-12T20:00:00.000Z", // edited/added later but with earlier time 08:30
+        },
+        {
+          id: "afternoon-1",
+          accountId: "chk",
+          date: "2026-12-12",
+          time: "14:15",
+          description: "Snack 1",
+          kind: "expense",
+          amount: 5,
+          splits: [],
+          tags: [],
+          createdAt: "2026-12-12T14:15:10.000Z",
+        },
+        {
+          id: "afternoon-2",
+          accountId: "chk",
+          date: "2026-12-12",
+          time: "14:15",
+          description: "Snack 2 (same minute, newer createdAt)",
+          kind: "expense",
+          amount: 7,
+          splits: [],
+          tags: [],
+          createdAt: "2026-12-12T14:15:40.000Z",
+        },
+        {
+          id: "evening",
+          accountId: "chk",
+          date: "2026-12-12",
+          time: "21:48",
+          description: "Dinner",
+          kind: "expense",
+          amount: 25,
+          splits: [],
+          tags: [],
+          createdAt: "2026-12-12T21:48:05.000Z",
+        },
+      ],
+    };
+
+    expect(filterTransactions(d, {}).map((t) => t.id)).toEqual([
+      "evening",
+      "afternoon-2",
+      "afternoon-1",
+      "morning",
+    ]);
+    const rb = runningBalances(d, "chk");
+    expect(rb.get("morning")).toBe(490);
+    expect(rb.get("afternoon-1")).toBe(485);
+    expect(rb.get("afternoon-2")).toBe(478);
+    expect(rb.get("evening")).toBe(453);
   });
 });

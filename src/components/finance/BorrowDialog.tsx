@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { NativeSelect } from "./NativeSelect";
 import { MoneyInput } from "./MoneyInput";
 import { PersonAccountSelect } from "./PersonAccountSelect";
@@ -10,6 +11,7 @@ import { FieldLabel } from "./RequiredLabel";
 import { today, useFinance } from "@/lib/finance-store";
 import {
   isLongTermDebt,
+  nowTime,
   personAccountOptions,
   uid,
   visibleAccounts,
@@ -49,6 +51,7 @@ function BorrowForm({ onDone }: { onDone: () => void }) {
   const [lenderName, setLenderName] = useState(firstOpt?.name ?? "");
   const [toAccountId, setToAccountId] = useState(liquidAccounts[0]?.id ?? "");
   const [date, setDate] = useState(today());
+  const [time, setTime] = useState(nowTime());
   const [amount, setAmount] = useState("0.00");
   const [comment, setComment] = useState("");
 
@@ -99,12 +102,14 @@ function BorrowForm({ onDone }: { onDone: () => void }) {
           accountId: targetPayableId,
           toAccountId,
           date,
+          ...(time ? { time } : {}),
           description: `Borrowed — ${cleanName}`,
           kind: "transfer",
           amount: Math.round(numAmount * 100) / 100,
           splits: [],
           tags: [],
           includeInTotal: true,
+          createdAt: new Date().toISOString(),
           ...(comment.trim() ? { comment: comment.trim() } : {}),
         },
       ],
@@ -148,16 +153,29 @@ function BorrowForm({ onDone }: { onDone: () => void }) {
         </NativeSelect>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <FieldLabel htmlFor="borrow-date" required>
-            {t("date")}
-          </FieldLabel>
-          <Input
-            id="borrow-date"
-            type="date"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-          />
+        <div className="grid grid-cols-[1fr_auto] gap-2">
+          <div className="space-y-1.5">
+            <FieldLabel htmlFor="borrow-date" required>
+              {t("date")}
+            </FieldLabel>
+            <Input
+              id="borrow-date"
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="borrow-time">Time</Label>
+            <Input
+              id="borrow-time"
+              type="time"
+              step={60}
+              value={time}
+              onChange={(e) => setTime(e.target.value)}
+              className="num w-[8rem]"
+            />
+          </div>
         </div>
         <div className="space-y-1.5">
           <FieldLabel htmlFor="borrow-amount" required>

@@ -114,6 +114,8 @@ export interface Transaction {
   id: string;
   accountId: string;
   date: string;
+  /** Local time with minutes (HH:mm) used for display and same-day sorting. */
+  time?: string;
   description: string;
   kind: TxKind;
   amount: number;
@@ -138,6 +140,8 @@ export interface Transaction {
   recurringId?: string;
   /** Free-text note, e.g. added when recording a collection. */
   comment?: string;
+  /** ISO timestamp recorded when the transaction is created, used to break same-day ties. */
+  createdAt?: string;
 }
 export interface Debt {
   id: string;
@@ -344,6 +348,7 @@ export interface LentEntry {
   splitIndex?: number;
   accountId: string;
   date: string;
+  time?: string;
   description: string;
   borrower: string;
   personId?: string;
@@ -364,6 +369,7 @@ export function lentEntries(data: FinanceData): LentEntry[] {
         txId: t.id,
         accountId: t.accountId,
         date: t.date,
+        ...(t.time ? { time: t.time } : {}),
         description: t.description,
         borrower: t.borrower ?? t.description,
         ...(t.personId ? { personId: t.personId } : {}),
@@ -380,6 +386,7 @@ export function lentEntries(data: FinanceData): LentEntry[] {
             splitIndex,
             accountId: t.accountId,
             date: t.date,
+            ...(t.time ? { time: t.time } : {}),
             description: t.description,
             borrower: s.borrower?.trim() || "Borrower",
             ...(s.personId ? { personId: s.personId } : {}),
@@ -540,7 +547,60 @@ export function subcategoryTransactions(
       });
     }
   }
-  return out.sort((a, b) => b.tx.date.localeCompare(a.tx.date));
+  const indexMap = new Map<string, number>();
+  data.transactions.forEach((t, i) => indexMap.set(t.id, i));
+  return out.sort((a, b) => compareTransactionsDesc(a.tx, b.tx, indexMap));
+}
+
+/** Local time with minutes (HH:mm). */
+export function nowTime(d = new Date()): string {
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+export function formatTxDateTime(date: string, time?: string): string {
+  return time ? `${date} · ${time}` : date;
+}
+
+export function compareTransactionsDesc(
+  a: Transaction,
+  b: Transaction,
+  indexMap?: ReadonlyMap<string, number>,
+): number {
+  const dateCmp = b.date.localeCompare(a.date);
+  if (dateCmp !== 0) return dateCmp;
+
+  const aTime = a.time ?? "";
+  const bTime = b.time ?? "";
+  if (aTime !== bTime) {
+    if (aTime && bTime) return bTime.localeCompare(aTime);
+    return bTime ? 1 : -1;
+  }
+
+  const aCreated = a.createdAt ?? "";
+  const bCreated = b.createdAt ?? "";
+  if (aCreated !== bCreated) {
+    if (aCreated && bCreated) return bCreated.localeCompare(aCreated);
+    return bCreated ? 1 : -1;
+  }
+
+  if (indexMap) {
+    const aIdx = indexMap.get(a.id);
+    const bIdx = indexMap.get(b.id);
+    if (aIdx !== undefined && bIdx !== undefined && aIdx !== bIdx) {
+      return bIdx - aIdx;
+    }
+  }
+
+  return b.id.localeCompare(a.id);
+}
+
+export function sortTransactionsDesc(
+  txs: readonly Transaction[],
+  sourceOrder: readonly Transaction[] = txs,
+): Transaction[] {
+  const indexMap = new Map<string, number>();
+  sourceOrder.forEach((t, i) => indexMap.set(t.id, i));
+  return [...txs].sort((a, b) => compareTransactionsDesc(a, b, indexMap));
 }
 
 export interface LedgerFilter {
@@ -550,11 +610,13 @@ export interface LedgerFilter {
 }
 
 export function filterTransactions(data: FinanceData, f: LedgerFilter) {
-  return data.transactions
-    .filter((t) => !f.account || t.accountId === f.account || t.toAccountId === f.account)
-    .filter((t) => !f.category || t.splits.some((s) => !s.isLent && s.categoryId === f.category))
-    .filter((t) => !f.tag || t.tags.includes(f.tag))
-    .sort((a, b) => b.date.localeCompare(a.date));
+  return sortTransactionsDesc(
+    data.transactions
+      .filter((t) => !f.account || t.accountId === f.account || t.toAccountId === f.account)
+      .filter((t) => !f.category || t.splits.some((s) => !s.isLent && s.categoryId === f.category))
+      .filter((t) => !f.tag || t.tags.includes(f.tag)),
+    data.transactions,
+  );
 }
 
 export function allTags(data: FinanceData) {
@@ -1209,9 +1271,10 @@ export const payableOwed = (data: FinanceData, accountId: string) =>
 
 /** Paybacks are transfers into the payable account. */
 export const paybacks = (data: FinanceData, accountId: string) =>
-  data.transactions
-    .filter((t) => t.kind === "transfer" && t.toAccountId === accountId)
-    .sort((a, b) => b.date.localeCompare(a.date));
+  sortTransactionsDesc(
+    data.transactions.filter((t) => t.kind === "transfer" && t.toAccountId === accountId),
+    data.transactions,
+  );
 
 export function validatePayback(
   data: FinanceData,
@@ -1270,11 +1333,14 @@ export function applyRecurring(data: FinanceData, today: string): FinanceData {
   if (!data.recurring.length) return data;
   const created: Transaction[] = [];
   let changed = false;
+  const now = new Date();
+  const createdAt = now.toISOString();
+  const time = nowTime(now);
   const recurring = data.recurring.map((r) => {
     let next = r.nextDate;
     const anchor = Number(r.nextDate.slice(8, 10));
     for (let i = 0; next <= today && i < 500; i++) {
-      created.push({ ...r.template, id: uid(), date: next, recurringId: r.id });
+      created.push({ ...r.template, id: uid(), date: next, time, recurringId: r.id, createdAt });
       next = advance(next, r.frequency, anchor);
     }
     if (next === r.nextDate) return r;
@@ -1394,11 +1460,12 @@ export function runningBalances(data: FinanceData, accountId: string) {
   const acc = data.accounts.find((a) => a.id === accountId);
   const out = new Map<string, number>();
   let bal = cents(acc?.openingBalance ?? 0);
+  const indexMap = new Map<string, number>();
+  data.transactions.forEach((t, i) => indexMap.set(t.id, i));
   data.transactions
-    .map((t, i) => ({ t, i }))
-    .filter(({ t }) => t.accountId === accountId || t.toAccountId === accountId)
-    .sort((a, b) => a.t.date.localeCompare(b.t.date) || a.i - b.i)
-    .forEach(({ t }) => {
+    .filter((t) => t.accountId === accountId || t.toAccountId === accountId)
+    .sort((a, b) => compareTransactionsDesc(b, a, indexMap))
+    .forEach((t) => {
       bal += cents(accountEffect(t, accountId));
       out.set(t.id, bal / 100);
     });
@@ -1689,8 +1756,8 @@ export function searchAll(data: FinanceData, q: string) {
     categories: data.categories.filter(
       (c) => has(c.name) || c.subcategories.some((x) => has(x.name)),
     ),
-    transactions: data.transactions
-      .filter(
+    transactions: sortTransactionsDesc(
+      data.transactions.filter(
         (t) =>
           has(t.description) ||
           has(t.comment) ||
@@ -1702,8 +1769,9 @@ export function searchAll(data: FinanceData, q: string) {
           has(t.amount.toFixed(2)) ||
           t.tags.some(has) ||
           t.splits.some((x) => has(categoryLabel(data, x)) || has(x.borrower)),
-      )
-      .sort((a, b) => b.date.localeCompare(a.date)),
+      ),
+      data.transactions,
+    ),
   };
 }
 
@@ -1881,6 +1949,7 @@ function importMappedRows(
       amount,
       splits: [{ categoryId: cat.id, ...(sub ? { subcategoryId: sub.id } : {}), amount }],
       tags: ["imported"],
+      createdAt: new Date().toISOString(),
       ...(note ? { comment: note } : {}),
     });
   }
@@ -2062,6 +2131,9 @@ export function personAccountSummaries(data: FinanceData): PersonAccountSummary[
     getBucket(acc.personId, acc.lender || acc.name).payables.push(acc);
   }
 
+  const txById = new Map(data.transactions.map((tx) => [tx.id, tx]));
+  const txIndexMap = new Map(data.transactions.map((tx, idx) => [tx.id, idx]));
+
   const out: PersonAccountSummary[] = [];
   for (const b of byKey.values()) {
     let lentTotalCents = 0;
@@ -2093,7 +2165,17 @@ export function personAccountSummaries(data: FinanceData): PersonAccountSummary[
       key: b.key,
       ...(b.personId ? { personId: b.personId } : {}),
       name: b.name,
-      lentEntries: [...b.lentEntries].sort((a, z) => z.date.localeCompare(a.date)),
+      lentEntries: [...b.lentEntries].sort((a, z) => {
+        const txA = txById.get(a.txId);
+        const txZ = txById.get(z.txId);
+        if (txA && txZ) {
+          const cmp = compareTransactionsDesc(txA, txZ, txIndexMap);
+          if (cmp !== 0) return cmp;
+        }
+        const dateCmp = z.date.localeCompare(a.date);
+        if (dateCmp !== 0) return dateCmp;
+        return (z.splitIndex ?? -1) - (a.splitIndex ?? -1);
+      }),
       payables: b.payables,
       lentTotal: lentTotalCents / 100,
       collectedTotal: collectedCents / 100,

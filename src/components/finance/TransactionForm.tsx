@@ -14,6 +14,7 @@ import {
   KIND_LABEL,
   legacyPersonKey,
   money,
+  nowTime,
   personAccountOptions,
   splitLentId,
   splitRemaining,
@@ -31,7 +32,7 @@ import {
   type TxKind,
 } from "@/lib/finance";
 import { borrowingTransactions } from "@/lib/transaction-links";
-import { useFinance } from "@/lib/finance-store";
+import { today, useFinance } from "@/lib/finance-store";
 import { useT } from "@/lib/i18n";
 import { MoneyInput, formatMoneyInput } from "./MoneyInput";
 import { NativeSelect } from "./NativeSelect";
@@ -115,7 +116,8 @@ function TxForm({
     initial?.accountId ?? defaultAccountId ?? shownAccounts[0]?.id ?? data.accounts[0]?.id ?? "";
   const initialAcc = data.accounts.find((a) => a.id === initialAccId);
   const [accountId, setAccountId] = useState(initialAccId);
-  const [date, setDate] = useState(initial?.date ?? new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(initial?.date ?? today());
+  const [time, setTime] = useState(initial ? (initial.time ?? "") : nowTime());
   const [description, setDescription] = useState(initial?.description ?? "");
   const [kind, setKind] = useState<TxKind>(
     initial?.kind ?? defaultKind ?? initialAcc?.defaultMode ?? "expense",
@@ -267,6 +269,7 @@ function TxForm({
       id: initial?.id ?? uid(),
       accountId,
       date,
+      ...(time ? { time } : {}),
       description: description.trim(),
       kind,
       amount: Math.round(total * 100) / 100,
@@ -287,11 +290,12 @@ function TxForm({
         ]),
       ],
       ...(kind === "expense" && debtId ? { debtId } : {}),
+      createdAt: initial?.createdAt ?? new Date().toISOString(),
     };
     const rule: Recurring | null =
       !initial && repeat
         ? (() => {
-            const { id: _i, date: _d, ...template } = tx;
+            const { id: _i, date: _d, time: _t, createdAt: _c, ...template } = tx;
             return { id: uid(), frequency: repeat, nextDate: advance(date, repeat), template };
           })()
         : null;
@@ -494,11 +498,29 @@ function TxForm({
             )}
           </div>
         )}
-        <div className="space-y-1.5">
-          <FieldLabel htmlFor="tx-date" required>
-            {t("date")}
-          </FieldLabel>
-          <Input id="tx-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        <div className="grid grid-cols-[1fr_auto] gap-2">
+          <div className="space-y-1.5">
+            <FieldLabel htmlFor="tx-date" required>
+              {t("date")}
+            </FieldLabel>
+            <Input
+              id="tx-date"
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="tx-time">Time</Label>
+            <Input
+              id="tx-time"
+              type="time"
+              step={60}
+              value={time}
+              onChange={(e) => setTime(e.target.value)}
+              className="num w-[8.5rem]"
+            />
+          </div>
         </div>
         <div className="space-y-1.5">
           <FieldLabel htmlFor="tx-desc" required>

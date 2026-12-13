@@ -8,6 +8,7 @@ import {
   isLongTermDebt,
   lentRemaining,
   money,
+  nowTime,
   uid,
   validateCollection,
   visibleAccounts,
@@ -82,7 +83,8 @@ function CollectionForm({ loan, onClose }: { loan: CollectTarget; onClose: () =>
   const target = normalizeCollectTarget(loan);
   const pending = lentRemaining(data, target.id);
   const [to, setTo] = useState(target.accountId);
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(today());
+  const [time, setTime] = useState(nowTime());
   const [amount, setAmount] = useState(formatMoneyInput(pending));
   const [comment, setComment] = useState("");
   const error = !date ? "Choose a date." : validateCollection(data, target.id, to, Number(amount));
@@ -91,16 +93,29 @@ function CollectionForm({ loan, onClose }: { loan: CollectTarget; onClose: () =>
       <p className="font-medium">
         {target.borrower} · <span className="num">{money(pending)}</span> pending
       </p>
-      <div className="space-y-1.5">
-        <FieldLabel htmlFor="collection-date" required>
-          {t("date")}
-        </FieldLabel>
-        <Input
-          id="collection-date"
-          type="date"
-          value={date}
-          onChange={(e) => setDate(e.target.value)}
-        />
+      <div className="grid grid-cols-[1fr_auto] gap-2">
+        <div className="space-y-1.5">
+          <FieldLabel htmlFor="collection-date" required>
+            {t("date")}
+          </FieldLabel>
+          <Input
+            id="collection-date"
+            type="date"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="collection-time">Time</Label>
+          <Input
+            id="collection-time"
+            type="time"
+            step={60}
+            value={time}
+            onChange={(e) => setTime(e.target.value)}
+            className="num w-[8.5rem]"
+          />
+        </div>
       </div>
       <div className="space-y-1.5">
         <FieldLabel htmlFor="collection-amount" required>
@@ -150,6 +165,7 @@ function CollectionForm({ loan, onClose }: { loan: CollectTarget; onClose: () =>
                   id: uid(),
                   accountId: to,
                   date,
+                  ...(time ? { time } : {}),
                   description: `Collection — ${target.borrower}`,
                   kind: "collection",
                   amount: Math.round(Number(amount) * 100) / 100,
@@ -160,6 +176,7 @@ function CollectionForm({ loan, onClose }: { loan: CollectTarget; onClose: () =>
                   ...(target.personId ? { personId: target.personId } : {}),
                   ...(comment.trim() ? { comment: comment.trim() } : {}),
                   includeInTotal: target.includeInTotal,
+                  createdAt: new Date().toISOString(),
                 },
               ],
             }));
@@ -215,6 +232,7 @@ function CollectTotalForm({
   const defaultTo = unsettled[0]?.entry.accountId || liquid[0]?.id || shownAccounts[0]?.id || "";
   const [to, setTo] = useState(defaultTo);
   const [date, setDate] = useState(today());
+  const [time, setTime] = useState(nowTime());
   const [comment, setComment] = useState("");
   const totalRemaining = person.lentRemaining;
   const error = !date
@@ -246,16 +264,29 @@ function CollectTotalForm({
           ))}
         </ul>
       </div>
-      <div className="space-y-1.5">
-        <FieldLabel htmlFor="collect-all-date" required>
-          {t("date")}
-        </FieldLabel>
-        <Input
-          id="collect-all-date"
-          type="date"
-          value={date}
-          onChange={(e) => setDate(e.target.value)}
-        />
+      <div className="grid grid-cols-[1fr_auto] gap-2">
+        <div className="space-y-1.5">
+          <FieldLabel htmlFor="collect-all-date" required>
+            {t("date")}
+          </FieldLabel>
+          <Input
+            id="collect-all-date"
+            type="date"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="collect-all-time">Time</Label>
+          <Input
+            id="collect-all-time"
+            type="time"
+            step={60}
+            value={time}
+            onChange={(e) => setTime(e.target.value)}
+            className="num w-[8.5rem]"
+          />
+        </div>
       </div>
       <div className="space-y-1.5">
         <FieldLabel htmlFor="collect-all-to" required>
@@ -300,6 +331,7 @@ function CollectTotalForm({
                   id: uid(),
                   accountId: to,
                   date,
+                  ...(time ? { time } : {}),
                   description: `Collection — ${person.name}`,
                   kind: "collection" as const,
                   amount: remaining,
@@ -310,6 +342,7 @@ function CollectTotalForm({
                   ...(person.personId ? { personId: person.personId } : {}),
                   ...(trimmedComment ? { comment: trimmedComment } : {}),
                   includeInTotal: entry.includeInTotal,
+                  createdAt: new Date().toISOString(),
                 })),
               ],
             }));

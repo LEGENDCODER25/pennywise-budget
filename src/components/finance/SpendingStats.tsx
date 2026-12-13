@@ -3,6 +3,7 @@ import { ArrowLeft, ChevronDown, ChevronRight, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CategoryIcon } from "@/lib/account-icons";
 import {
+  formatTxDateTime,
   money,
   spendingBreakdown,
   subcategoryTransactions,
@@ -164,7 +165,7 @@ export function SpendingStats({
                                 <div className="min-w-0">
                                   <div className="flex items-baseline gap-1.5">
                                     <span className="num shrink-0 text-muted-foreground">
-                                      {tx.date}
+                                      {formatTxDateTime(tx.date, tx.time)}
                                     </span>
                                     <span className="truncate font-medium">{tx.description}</span>
                                   </div>

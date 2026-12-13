@@ -19,6 +19,7 @@ import {
   bulkDeleteTransactions,
   categoryLabel,
   filterTransactions,
+  formatTxDateTime,
   KIND_LABEL,
   moveToTrash,
   previewBulkDeleteTransactions,
@@ -296,7 +297,7 @@ function Ledger() {
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <span className="num shrink-0 text-xs text-muted-foreground">
-                            {tx.date}
+                            {formatTxDateTime(tx.date, tx.time)}
                           </span>
                           {splitCat && (
                             <CategoryIcon
@@ -327,7 +328,7 @@ function Ledger() {
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <span className="num shrink-0 text-xs text-muted-foreground">
-                            {tx.date}
+                            {formatTxDateTime(tx.date, tx.time)}
                           </span>
                           {splitCat && (
                             <CategoryIcon

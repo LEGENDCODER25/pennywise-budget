@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import {
   canReturn,
   categoryLabel,
+  formatTxDateTime,
   KIND_LABEL,
   lentEntries,
   lentRemaining,
@@ -72,7 +73,9 @@ export function TransactionDetailDialog({
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-paper p-3">
             <div>
               <p className="text-xs text-muted-foreground">{t("transactionDetails")}</p>
-              <p className="num text-xs text-muted-foreground">{tx.date}</p>
+              <p className="num text-xs text-muted-foreground">
+                {formatTxDateTime(tx.date, tx.time)}
+              </p>
             </div>
             <Amount
               value={signed(tx)}
@@ -128,8 +131,8 @@ export function TransactionDetailDialog({
                     className="h-auto max-w-full whitespace-normal p-0 text-left"
                     onClick={() => setLinkedId(original.id)}
                   >
-                    {original.date} · {original.description} ({money(original.amount)}){" "}
-                    <ArrowUpRight className="size-4 shrink-0" />
+                    {formatTxDateTime(original.date, original.time)} · {original.description} (
+                    {money(original.amount)}) <ArrowUpRight className="size-4 shrink-0" />
                   </Button>
                 </dd>
               </div>
@@ -183,8 +186,8 @@ export function TransactionDetailDialog({
                       className="h-auto w-full justify-start whitespace-normal px-0 py-2 text-left"
                       onClick={() => setLinkedId(entry.id)}
                     >
-                      {entry.date} · {entry.description} · {money(entry.amount)}{" "}
-                      <ArrowUpRight className="size-4 shrink-0" />
+                      {formatTxDateTime(entry.date, entry.time)} · {entry.description} ·{" "}
+                      {money(entry.amount)} <ArrowUpRight className="size-4 shrink-0" />
                     </Button>
                   </li>
                 ))}

@@ -9,7 +9,16 @@ import { useConfirm } from "@/components/finance/ConfirmDialog";
 import { InlineRename } from "@/components/finance/InlineRename";
 import { MoneyInput, formatMoneyInput } from "@/components/finance/MoneyInput";
 import { FieldLabel } from "@/components/finance/RequiredLabel";
-import { debtPaid, debtRemaining, money, moveToTrash, uid, type Debt } from "@/lib/finance";
+import {
+  debtPaid,
+  debtRemaining,
+  formatTxDateTime,
+  money,
+  moveToTrash,
+  sortTransactionsDesc,
+  uid,
+  type Debt,
+} from "@/lib/finance";
 import { useFinance } from "@/lib/finance-store";
 import { useT } from "@/lib/i18n";
 
@@ -97,9 +106,10 @@ function Debts() {
             const remaining = debtRemaining(data, d.id);
             const paidPct = d.principal > 0 ? ((d.principal - remaining) / d.principal) * 100 : 0;
             const monthlyInterest = (remaining * d.interestRate) / 100 / 12;
-            const payments = data.transactions
-              .filter((tx) => tx.debtId === d.id)
-              .sort((a, b) => b.date.localeCompare(a.date));
+            const payments = sortTransactionsDesc(
+              data.transactions.filter((tx) => tx.debtId === d.id),
+              data.transactions,
+            );
             return (
               <Panel key={d.id}>
                 <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
@@ -173,7 +183,9 @@ function Debts() {
                       {payments.slice(0, 5).map((tx) => (
                         <li key={tx.id} className="flex justify-between gap-2">
                           <span>
-                            <span className="num text-xs text-muted-foreground">{tx.date}</span>{" "}
+                            <span className="num text-xs text-muted-foreground">
+                              {formatTxDateTime(tx.date, tx.time)}
+                            </span>{" "}
                             {tx.description}
                           </span>
                           <span className="num">{money(tx.amount)}</span>

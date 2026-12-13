@@ -16,6 +16,7 @@ import { PaybackDialog } from "@/components/finance/PaybackDialog";
 import { TransactionDetailDialog } from "@/components/finance/TransactionDetailDialog";
 import { TransactionDialog } from "@/components/finance/TransactionForm";
 import {
+  formatTxDateTime,
   lentCollected,
   lentRemaining,
   money,
@@ -24,6 +25,7 @@ import {
   payableOwed,
   paybacks,
   personAccountSummaries,
+  sortTransactionsDesc,
   type Account,
   type Transaction,
 } from "@/lib/finance";
@@ -206,8 +208,11 @@ function PersonAccountPage() {
                     const sourceTx = data.transactions.find((tx) => tx.id === l.txId);
                     const pending = lentRemaining(data, l.id);
                     const collected = lentCollected(data, l.id);
-                    const collections = data.transactions.filter(
-                      (tx) => tx.kind === "collection" && tx.lentId === l.id,
+                    const collections = sortTransactionsDesc(
+                      data.transactions.filter(
+                        (tx) => tx.kind === "collection" && tx.lentId === l.id,
+                      ),
+                      data.transactions,
                     );
                     return (
                       <li key={l.id} className="py-3">
@@ -220,7 +225,9 @@ function PersonAccountPage() {
                             }}
                           >
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="num text-xs text-muted-foreground">{l.date}</span>
+                              <span className="num text-xs text-muted-foreground">
+                                {formatTxDateTime(l.date, l.time)}
+                              </span>
                               <span className="truncate font-medium">{l.description}</span>
                               {l.fromSplit && <Badge variant="outline">Split</Badge>}
                             </div>
@@ -278,7 +285,7 @@ function PersonAccountPage() {
                                   className="text-left hover:underline"
                                   onClick={() => setDetailTx(c)}
                                 >
-                                  <span className="num">{c.date}</span> ·{" "}
+                                  <span className="num">{formatTxDateTime(c.date, c.time)}</span> ·{" "}
                                   <span className="num">{money(c.amount)}</span> into{" "}
                                   {accName(c.accountId)}
                                   {c.comment ? ` — ${c.comment}` : ""}
@@ -305,9 +312,12 @@ function PersonAccountPage() {
                   {summary.payables.map((p) => {
                     const owed = payableOwed(data, p.id);
                     const paid = paybacks(data, p.id);
-                    const borrows = data.transactions
-                      .filter((tx) => tx.kind === "transfer" && tx.accountId === p.id)
-                      .sort((a, b) => b.date.localeCompare(a.date));
+                    const borrows = sortTransactionsDesc(
+                      data.transactions.filter(
+                        (tx) => tx.kind === "transfer" && tx.accountId === p.id,
+                      ),
+                      data.transactions,
+                    );
                     const borrowedTotal =
                       Math.abs(p.openingBalance) + borrows.reduce((s, tx) => s + tx.amount, 0);
                     return (
@@ -375,8 +385,8 @@ function PersonAccountPage() {
                                   className="text-left hover:underline"
                                   onClick={() => setDetailTx(tx)}
                                 >
-                                  <span className="num">{tx.date}</span> · Borrowed{" "}
-                                  <span className="num">{money(tx.amount)}</span> into{" "}
+                                  <span className="num">{formatTxDateTime(tx.date, tx.time)}</span>{" "}
+                                  · Borrowed <span className="num">{money(tx.amount)}</span> into{" "}
                                   {accName(tx.toAccountId)}
                                   {tx.comment ? ` — ${tx.comment}` : ""}
                                 </button>
@@ -389,8 +399,8 @@ function PersonAccountPage() {
                                   className="text-left hover:underline"
                                   onClick={() => setDetailTx(tx)}
                                 >
-                                  <span className="num">{tx.date}</span> · Paid back{" "}
-                                  <span className="num">{money(tx.amount)}</span> from{" "}
+                                  <span className="num">{formatTxDateTime(tx.date, tx.time)}</span>{" "}
+                                  · Paid back <span className="num">{money(tx.amount)}</span> from{" "}
                                   {accName(tx.accountId)}
                                   {tx.comment ? ` — ${tx.comment}` : ""}
                                 </button>

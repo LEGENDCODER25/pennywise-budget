@@ -35,6 +35,7 @@ import {
   categoryLabel,
   cents,
   daysBetween,
+  formatTxDateTime,
   hashPin,
   isPin,
   KIND_LABEL,
@@ -43,6 +44,7 @@ import {
   nextDueDate,
   previewBulkDeleteTransactions,
   runningBalances,
+  sortTransactionsDesc,
   type Transaction,
   type TxKind,
 } from "@/lib/finance";
@@ -106,11 +108,10 @@ function AccountLedger() {
       </>
     );
 
-  const txs = data.transactions
-    .map((tx, idx) => ({ tx, idx }))
-    .filter(({ tx }) => tx.accountId === acc.id || tx.toAccountId === acc.id)
-    .sort((a, b) => b.tx.date.localeCompare(a.tx.date) || b.idx - a.idx)
-    .map(({ tx }) => tx);
+  const txs = sortTransactionsDesc(
+    data.transactions.filter((tx) => tx.accountId === acc.id || tx.toAccountId === acc.id),
+    data.transactions,
+  );
   const activeSelectedIds = txs.filter((tx) => selectedIds.has(tx.id)).map((tx) => tx.id);
   const toggleSelected = (id: string) =>
     setSelectedIds((prev) => {
@@ -434,7 +435,9 @@ function AccountLedger() {
                 <>
                   <div className="min-w-0">
                     <div className="flex items-baseline gap-2">
-                      <span className="num shrink-0 text-xs text-muted-foreground">{tx.date}</span>
+                      <span className="num shrink-0 text-xs text-muted-foreground">
+                        {formatTxDateTime(tx.date, tx.time)}
+                      </span>
                       <span className="truncate font-medium">{tx.description}</span>
                     </div>
                     <p className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
