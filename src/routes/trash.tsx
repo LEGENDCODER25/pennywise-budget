@@ -19,6 +19,7 @@ import {
   restoreFromTrash,
   trashDaysLeft,
   type Account,
+  type ArhtiyaLoan,
   type Category,
   type CropLimit,
   type Debt,
@@ -164,6 +165,13 @@ function TrashPage() {
         return {
           title: cl.name,
           sub: `${cl.lender ? `${cl.lender} · ` : ""}${cl.cycleMonths}-mo Crop Limit · ${money(cropLimitSanctionedLimit(cl))}`,
+        };
+      }
+      case "arhtiyaLoan": {
+        const al = entry.item as ArhtiyaLoan;
+        return {
+          title: al.name,
+          sub: `${al.merchantName ? `${al.merchantName} · ` : ""}Merchant / Arhtiya Loan · ${money(al.principal)}`,
         };
       }
     }

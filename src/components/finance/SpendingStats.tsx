@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowLeft, ChevronDown, ChevronRight, Pencil } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, Pencil, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CategoryIcon } from "@/lib/account-icons";
 import {
@@ -11,6 +11,7 @@ import {
   type FinanceData,
   type Transaction,
 } from "@/lib/finance";
+import { downloadCategoryPdf } from "@/lib/pdf";
 import { TransactionDialog } from "./TransactionForm";
 
 export function SpendingStats({
@@ -64,6 +65,22 @@ export function SpendingStats({
         <span className="min-w-0 break-words font-medium">
           {cat ? `${cat.name}${sub ? ` › ${sub.name}` : ""} · ${level}` : level}
         </span>
+        {cat &&
+          (() => {
+            const fullCat = data.categories.find((c) => c.id === cat.categoryId);
+            if (!fullCat) return null;
+            return (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="ml-auto shrink-0"
+                onClick={() => void downloadCategoryPdf(data, fullCat)}
+              >
+                <Printer className="size-3.5" /> Print / Download PDF
+              </Button>
+            );
+          })()}
       </div>
       {!rows.length ? (
         <p className="text-sm text-muted-foreground">No spending in this period.</p>

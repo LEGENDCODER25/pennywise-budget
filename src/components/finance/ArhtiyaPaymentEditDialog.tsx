@@ -1,0 +1,456 @@
+import { useRef, useState } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { MoneyInput, formatMoneyInput } from "@/components/finance/MoneyInput";
+import { NativeSelect } from "@/components/finance/NativeSelect";
+import { FieldLabel } from "@/components/finance/RequiredLabel";
+import {
+  arhtiyaInterestRemaining,
+  arhtiyaLoanDays,
+  arhtiyaPrincipalRemaining,
+  cents,
+  isLongTermDebt,
+  money,
+  nowTime,
+  recordArhtiyaPayment,
+  updateArhtiyaPayment,
+  visibleAccounts,
+  type ArhtiyaLoan,
+  type ArhtiyaLoanPayment,
+} from "@/lib/finance";
+import { today, useFinance } from "@/lib/finance-store";
+import { useT } from "@/lib/i18n";
+
+export interface ArhtiyaPaymentEditTarget {
+  loanId: string;
+  paymentId: string;
+}
+
+export function ArhtiyaRecordPaymentDialog({
+  loan,
+  onClose,
+}: {
+  loan: ArhtiyaLoan | null;
+  onClose: () => void;
+}) {
+  return (
+    <Dialog
+      open={!!loan}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DialogContent className="block max-h-[85vh] supports-[height:100dvh]:max-h-[85dvh] w-[calc(100vw-1.5rem)] max-w-lg overflow-y-auto overscroll-contain p-0">
+        <DialogHeader className="border-b border-border px-5 py-4 pr-12 text-left">
+          <DialogTitle>Record Arhtiya Loan Payment</DialogTitle>
+        </DialogHeader>
+        {loan && <ArhtiyaRecordPaymentForm key={loan.id} loan={loan} onClose={onClose} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ArhtiyaRecordPaymentForm({ loan, onClose }: { loan: ArhtiyaLoan; onClose: () => void }) {
+  const { data, update } = useFinance();
+  const { t } = useT();
+  const submittedRef = useRef(false);
+
+  const paymentAccounts = visibleAccounts(data).filter(
+    (a) => !isLongTermDebt(a) && a.type !== "receivable",
+  );
+  const defaultAccountId = paymentAccounts.some((a) => a.id === loan.accountId)
+    ? loan.accountId
+    : "";
+
+  const remPrincipal = arhtiyaPrincipalRemaining(loan);
+  const remInterest = arhtiyaInterestRemaining(loan);
+  const days = arhtiyaLoanDays(loan.startDate, loan.endDate);
+
+  const [paymentDate, setPaymentDate] = useState(today());
+  const [paymentTime, setPaymentTime] = useState(() => nowTime());
+  const [accountId, setAccountId] = useState(defaultAccountId);
+  const [principalAmount, setPrincipalAmount] = useState(() => formatMoneyInput(remPrincipal));
+  const [interestAmount, setInterestAmount] = useState(() => formatMoneyInput(remInterest));
+  const [note, setNote] = useState("");
+
+  const parsedPrincipal = Math.max(0, Math.round((Number(principalAmount) || 0) * 100) / 100);
+  const parsedInterest = Math.max(0, Math.round((Number(interestAmount) || 0) * 100) / 100);
+  const principalCents = cents(parsedPrincipal);
+  const remPrincipalCents = cents(remPrincipal);
+  const totalPay = (principalCents + cents(parsedInterest)) / 100;
+
+  const principalValid = principalCents <= remPrincipalCents;
+  const totalValid = totalPay > 0;
+  const accountValid = !!accountId && data.accounts.some((a) => a.id === accountId);
+  const canSave = !!paymentDate && principalValid && totalValid && accountValid;
+
+  const handleSave = () => {
+    if (submittedRef.current || !canSave) return;
+    submittedRef.current = true;
+    update((d) =>
+      recordArhtiyaPayment(d, {
+        loanId: loan.id,
+        date: paymentDate,
+        ...(paymentTime ? { time: paymentTime } : {}),
+        principalAmount: parsedPrincipal,
+        interestAmount: parsedInterest,
+        accountId,
+        ...(note.trim() ? { note: note.trim() } : {}),
+      }),
+    );
+    toast.success(`Recorded ${money(totalPay)} payment for ${loan.name}`);
+    onClose();
+  };
+
+  return (
+    <div>
+      <div className="space-y-4 px-5 py-4">
+        <div className="rounded-lg border border-border bg-muted/30 p-3 text-sm">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-medium">{loan.name}</span>
+            <span className="num font-semibold">
+              {money((remPrincipalCents + cents(remInterest)) / 100)} due
+            </span>
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {loan.startDate} to {loan.endDate} ({days} days) · Remaining principal{" "}
+            <span className="num">{money(remPrincipal)}</span> · Remaining interest{" "}
+            <span className="num">{money(remInterest)}</span>
+          </p>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <FieldLabel htmlFor="arhtiya-pay-date" required>
+              Payment Date
+            </FieldLabel>
+            <Input
+              id="arhtiya-pay-date"
+              type="date"
+              value={paymentDate}
+              onChange={(e) => setPaymentDate(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="arhtiya-pay-time">Payment Time</Label>
+            <Input
+              id="arhtiya-pay-time"
+              type="time"
+              className="num"
+              value={paymentTime}
+              onChange={(e) => setPaymentTime(e.target.value)}
+            />
+          </div>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="arhtiya-pay-principal">Principal Payment</Label>
+            <MoneyInput
+              id="arhtiya-pay-principal"
+              min="0"
+              max={formatMoneyInput(remPrincipal)}
+              value={principalAmount}
+              onValueChange={setPrincipalAmount}
+            />
+            {!principalValid && (
+              <p className="text-xs text-loss">
+                Principal cannot exceed remaining {money(remPrincipal)}.
+              </p>
+            )}
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="arhtiya-pay-interest">Interest Payment</Label>
+            <MoneyInput
+              id="arhtiya-pay-interest"
+              min="0"
+              value={interestAmount}
+              onValueChange={setInterestAmount}
+            />
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <FieldLabel htmlFor="arhtiya-pay-account" required>
+            Pay From Account
+          </FieldLabel>
+          <NativeSelect
+            id="arhtiya-pay-account"
+            required
+            aria-required="true"
+            value={accountId}
+            onChange={(e) => setAccountId(e.target.value)}
+          >
+            <option value="">Select account…</option>
+            {paymentAccounts.map((acc) => (
+              <option key={acc.id} value={acc.id}>
+                {acc.name}
+              </option>
+            ))}
+          </NativeSelect>
+          {!accountValid && <p className="text-xs text-loss">Pay From Account is required.</p>}
+        </div>
+
+        <div className="rounded-lg border border-primary/25 bg-primary/5 p-3 text-sm">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-muted-foreground">Payment Total</span>
+            <span className="num text-base font-semibold text-primary">{money(totalPay)}</span>
+          </div>
+          {!totalValid && (
+            <p className="mt-1 text-xs text-loss">
+              Enter a principal or interest amount above zero.
+            </p>
+          )}
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="arhtiya-pay-note">Note (optional)</Label>
+          <Input
+            id="arhtiya-pay-note"
+            placeholder="Mandi receipt, crop sale adjustment, or transfer ref"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
+        </div>
+      </div>
+
+      <div className="sticky bottom-0 z-10 border-t border-border bg-background/95 px-5 py-3.5 backdrop-blur">
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button type="button" variant="outline" onClick={onClose}>
+            {t("cancel")}
+          </Button>
+          <Button type="button" disabled={!canSave} onClick={handleSave}>
+            Record Payment
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function ArhtiyaPaymentEditDialog({
+  target,
+  onClose,
+}: {
+  target: ArhtiyaPaymentEditTarget | null;
+  onClose: () => void;
+}) {
+  const { data } = useFinance();
+  const loan = target ? (data.arhtiyaLoans ?? []).find((l) => l.id === target.loanId) : undefined;
+  const payment = loan && target ? loan.payments.find((p) => p.id === target.paymentId) : undefined;
+
+  return (
+    <Dialog
+      open={!!target && !!loan && !!payment}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DialogContent className="block max-h-[85vh] supports-[height:100dvh]:max-h-[85dvh] w-[calc(100vw-1.5rem)] max-w-lg overflow-y-auto overscroll-contain p-0">
+        <DialogHeader className="border-b border-border px-5 py-4 pr-12 text-left">
+          <DialogTitle>Edit Arhtiya Loan Payment</DialogTitle>
+        </DialogHeader>
+        {loan && payment && (
+          <ArhtiyaPaymentEditForm
+            key={`${loan.id}-${payment.id}`}
+            loan={loan}
+            payment={payment}
+            onClose={onClose}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ArhtiyaPaymentEditForm({
+  loan,
+  payment,
+  onClose,
+}: {
+  loan: ArhtiyaLoan;
+  payment: ArhtiyaLoanPayment;
+  onClose: () => void;
+}) {
+  const { data, update } = useFinance();
+  const { t } = useT();
+
+  const paymentAccounts = visibleAccounts(data).filter(
+    (a) => !isLongTermDebt(a) && a.type !== "receivable",
+  );
+  const existingLinked = payment.accountId
+    ? data.accounts.find((a) => a.id === payment.accountId)
+    : undefined;
+  const selectableAccounts =
+    existingLinked && !paymentAccounts.some((a) => a.id === existingLinked.id)
+      ? [existingLinked, ...paymentAccounts]
+      : paymentAccounts;
+
+  const otherPrincipalCents = loan.payments
+    .filter((p) => p.id !== payment.id)
+    .reduce((s, p) => s + cents(p.principalPaid), 0);
+  const maxAllowedPrincipalCents = Math.max(0, cents(loan.principal) - otherPrincipalCents);
+  const maxAllowedPrincipal = maxAllowedPrincipalCents / 100;
+
+  const linkedTx =
+    (payment.transactionId
+      ? data.transactions.find((tx) => tx.id === payment.transactionId)
+      : undefined) ?? data.transactions.find((tx) => tx.arhtiyaPaymentId === payment.id);
+
+  const [paymentDate, setPaymentDate] = useState(payment.date);
+  const [paymentTime, setPaymentTime] = useState(payment.time ?? linkedTx?.time ?? "");
+  const [accountId, setAccountId] = useState(
+    existingLinked ? existingLinked.id : (linkedTx?.accountId ?? loan.accountId),
+  );
+  const [principalAmount, setPrincipalAmount] = useState(formatMoneyInput(payment.principalPaid));
+  const [interestAmount, setInterestAmount] = useState(formatMoneyInput(payment.interestPaid));
+  const [note, setNote] = useState(payment.note ?? "");
+
+  const parsedPrincipal = Math.max(0, Math.round((Number(principalAmount) || 0) * 100) / 100);
+  const parsedInterest = Math.max(0, Math.round((Number(interestAmount) || 0) * 100) / 100);
+  const principalCents = cents(parsedPrincipal);
+  const totalPay = (principalCents + cents(parsedInterest)) / 100;
+
+  const principalValid = principalCents <= maxAllowedPrincipalCents;
+  const totalValid = totalPay > 0;
+  const accountValid = !!accountId && data.accounts.some((a) => a.id === accountId);
+  const canSave = !!paymentDate && principalValid && totalValid && accountValid;
+
+  const handleSave = () => {
+    if (!canSave) return;
+    update((d) =>
+      updateArhtiyaPayment(d, {
+        loanId: loan.id,
+        paymentId: payment.id,
+        date: paymentDate,
+        ...(paymentTime ? { time: paymentTime } : {}),
+        principalPaid: parsedPrincipal,
+        interestPaid: parsedInterest,
+        accountId,
+        ...(note.trim() ? { note: note.trim() } : {}),
+      }),
+    );
+    toast.success("Arhtiya loan payment updated — balances recalculated");
+    onClose();
+  };
+
+  return (
+    <div>
+      <div className="space-y-4 px-5 py-4">
+        <div className="rounded-lg border border-border bg-muted/30 p-3 text-sm">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-medium">{loan.name}</span>
+            <span className="num font-semibold">Max principal: {money(maxAllowedPrincipal)}</span>
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {loan.merchantName ? `${loan.merchantName} · ` : ""}Loan principal{" "}
+            {money(loan.principal)}
+          </p>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <FieldLabel htmlFor="arhtiya-edit-date" required>
+              Payment Date
+            </FieldLabel>
+            <Input
+              id="arhtiya-edit-date"
+              type="date"
+              value={paymentDate}
+              onChange={(e) => setPaymentDate(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="arhtiya-edit-time">Payment Time</Label>
+            <Input
+              id="arhtiya-edit-time"
+              type="time"
+              className="num"
+              value={paymentTime}
+              onChange={(e) => setPaymentTime(e.target.value)}
+            />
+          </div>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="arhtiya-edit-principal">Principal Paid</Label>
+            <MoneyInput
+              id="arhtiya-edit-principal"
+              min="0"
+              max={formatMoneyInput(maxAllowedPrincipal)}
+              value={principalAmount}
+              onValueChange={setPrincipalAmount}
+            />
+            {!principalValid && (
+              <p className="text-xs text-loss">
+                Principal cannot exceed {money(maxAllowedPrincipal)}.
+              </p>
+            )}
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="arhtiya-edit-interest">Interest Paid</Label>
+            <MoneyInput
+              id="arhtiya-edit-interest"
+              min="0"
+              value={interestAmount}
+              onValueChange={setInterestAmount}
+            />
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <FieldLabel htmlFor="arhtiya-edit-account" required>
+            Pay From Account
+          </FieldLabel>
+          <NativeSelect
+            id="arhtiya-edit-account"
+            required
+            aria-required="true"
+            value={accountId}
+            onChange={(e) => setAccountId(e.target.value)}
+          >
+            <option value="">Select account…</option>
+            {selectableAccounts.map((acc) => (
+              <option key={acc.id} value={acc.id}>
+                {acc.name}
+              </option>
+            ))}
+          </NativeSelect>
+          {!accountValid && <p className="text-xs text-loss">Pay From Account is required.</p>}
+        </div>
+
+        <div className="rounded-lg border border-primary/25 bg-primary/5 p-3 text-sm">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-muted-foreground">Updated Payment Total</span>
+            <span className="num text-base font-semibold text-primary">{money(totalPay)}</span>
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="arhtiya-edit-note">Note (optional)</Label>
+          <Input
+            id="arhtiya-edit-note"
+            placeholder="Mandi receipt, crop sale adjustment, or transfer ref"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
+        </div>
+      </div>
+
+      <div className="sticky bottom-0 z-10 border-t border-border bg-background/95 px-5 py-3.5 backdrop-blur">
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button type="button" variant="outline" onClick={onClose}>
+            {t("cancel")}
+          </Button>
+          <Button type="button" disabled={!canSave} onClick={handleSave}>
+            Save Changes
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}

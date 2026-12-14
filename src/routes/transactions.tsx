@@ -12,6 +12,14 @@ import { NativeSelect } from "@/components/finance/NativeSelect";
 import { CollectionDialog, type CollectTarget } from "@/components/finance/CollectionDialog";
 import { PinVerifyDialog } from "@/components/finance/PinVerifyDialog";
 import { QuickReturnDialog, type QuickReturn } from "@/components/finance/QuickReturnDialog";
+import {
+  ArhtiyaPaymentEditDialog,
+  type ArhtiyaPaymentEditTarget,
+} from "@/components/finance/ArhtiyaPaymentEditDialog";
+import {
+  CropLimitPaymentEditDialog,
+  type CropLimitPaymentEditTarget,
+} from "@/components/finance/CropLimitPaymentEditDialog";
 import { TransactionDetailDialog } from "@/components/finance/TransactionDetailDialog";
 import { TransactionDialog } from "@/components/finance/TransactionForm";
 import { CategoryIcon } from "@/lib/account-icons";
@@ -68,6 +76,8 @@ function Ledger() {
   const navigate = Route.useNavigate();
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Transaction | undefined>();
+  const [cropEditTarget, setCropEditTarget] = useState<CropLimitPaymentEditTarget | null>(null);
+  const [arhtiyaEditTarget, setArhtiyaEditTarget] = useState<ArhtiyaPaymentEditTarget | null>(null);
   const [detailTx, setDetailTx] = useState<Transaction | null>(null);
   const [quick, setQuick] = useState<QuickReturn | null>(null);
   const [collect, setCollect] = useState<CollectTarget | null>(null);
@@ -262,6 +272,10 @@ function Ledger() {
                 ? ((data.cropLimits ?? []).find((c) => c.id === tx.cropLimitId)?.name ??
                   tx.cropLimitName)
                 : tx.cropLimitName;
+              const arhtiyaLoanName = tx.arhtiyaLoanId
+                ? ((data.arhtiyaLoans ?? []).find((l) => l.id === tx.arhtiyaLoanId)?.name ??
+                  tx.arhtiyaLoanName)
+                : tx.arhtiyaLoanName;
 
               const categoryText =
                 tx.kind === "transfer"
@@ -272,11 +286,13 @@ function Ledger() {
                       ? `Collection ← ${tx.borrower ?? "—"}`
                       : tx.cropPaymentType
                         ? cropLoanName || tx.description
-                        : tx.splits.length > 1
-                          ? `Split: ${tx.splits.map((s) => categoryLabel(data, s)).join(", ")}`
-                          : tx.splits[0]
-                            ? categoryLabel(data, tx.splits[0])
-                            : kindLabel(tx.kind, KIND_LABEL[tx.kind]);
+                        : tx.arhtiyaPaymentType
+                          ? arhtiyaLoanName || tx.description
+                          : tx.splits.length > 1
+                            ? `Split: ${tx.splits.map((s) => categoryLabel(data, s)).join(", ")}`
+                            : tx.splits[0]
+                              ? categoryLabel(data, tx.splits[0])
+                              : kindLabel(tx.kind, KIND_LABEL[tx.kind]);
 
               const titleContent = (
                 <div className="min-w-0">
@@ -296,9 +312,9 @@ function Ledger() {
                       )
                     )}
                     <span className="truncate font-medium">{categoryText}</span>
-                    {tx.cropPaymentType && (
+                    {(tx.cropPaymentType || tx.arhtiyaPaymentType) && (
                       <Badge variant="outline" className="shrink-0 text-[10px]">
-                        {tx.cropPaymentType}
+                        {tx.cropPaymentType ?? tx.arhtiyaPaymentType}
                       </Badge>
                     )}
                   </div>
@@ -378,6 +394,34 @@ function Ledger() {
         tx={detailTx}
         onClose={() => setDetailTx(null)}
         onEdit={(tx) => {
+          if (
+            tx.cropLimitId &&
+            tx.cropLimitPaymentId &&
+            (data.cropLimits ?? []).some(
+              (c) =>
+                c.id === tx.cropLimitId && c.payments.some((p) => p.id === tx.cropLimitPaymentId),
+            )
+          ) {
+            setCropEditTarget({
+              limitId: tx.cropLimitId,
+              paymentId: tx.cropLimitPaymentId,
+            });
+            return;
+          }
+          if (
+            tx.arhtiyaLoanId &&
+            tx.arhtiyaPaymentId &&
+            (data.arhtiyaLoans ?? []).some(
+              (l) =>
+                l.id === tx.arhtiyaLoanId && l.payments.some((p) => p.id === tx.arhtiyaPaymentId),
+            )
+          ) {
+            setArhtiyaEditTarget({
+              loanId: tx.arhtiyaLoanId,
+              paymentId: tx.arhtiyaPaymentId,
+            });
+            return;
+          }
           setEditing(tx);
           setOpen(true);
         }}
@@ -394,6 +438,11 @@ function Ledger() {
           if (!o) setEditing(undefined);
         }}
         initial={editing}
+      />
+      <CropLimitPaymentEditDialog target={cropEditTarget} onClose={() => setCropEditTarget(null)} />
+      <ArhtiyaPaymentEditDialog
+        target={arhtiyaEditTarget}
+        onClose={() => setArhtiyaEditTarget(null)}
       />
     </>
   );

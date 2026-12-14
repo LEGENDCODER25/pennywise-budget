@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { Plus, Trash2, X } from "lucide-react";
+import { Plus, Printer, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -27,6 +27,7 @@ import {
 } from "@/lib/finance";
 import { useFinance } from "@/lib/finance-store";
 import { useT } from "@/lib/i18n";
+import { downloadCategoryPdf } from "@/lib/pdf";
 
 export const Route = createFileRoute("/categories")({
   head: () => ({
@@ -385,6 +386,7 @@ function Categories() {
                 key={c.id}
                 onReorderSub={(subcategories) => setCat(c.id, (x) => ({ ...x, subcategories }))}
                 cat={c}
+                onPrintPdf={() => void downloadCategoryPdf(data, c)}
                 onRename={(n) => setCat(c.id, (x) => ({ ...x, name: n }))}
                 onSetIcon={(ic) => setCat(c.id, (x) => ({ ...x, icon: ic }))}
                 onRenameSub={(sid, n) =>
@@ -453,6 +455,7 @@ function Categories() {
 
 function CategoryCard({
   cat,
+  onPrintPdf,
   onReorderSub,
   onRename,
   onSetIcon,
@@ -463,6 +466,7 @@ function CategoryCard({
   onDelete,
 }: {
   cat: Category;
+  onPrintPdf: () => void;
   onReorderSub: (items: Category["subcategories"]) => void;
   onRename: (n: string) => void;
   onSetIcon: (ic: string) => void;
@@ -519,7 +523,10 @@ function CategoryCard({
           />
         </div>
       )}
-      <div className="mb-3 flex justify-end">
+      <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
+        <Button type="button" variant="outline" size="sm" onClick={onPrintPdf}>
+          <Printer className="size-4" /> Print / Download PDF
+        </Button>
         <Button variant="outline" size="sm" onClick={() => setReordering((value) => !value)}>
           {reordering ? "Done" : "Reorder"}
         </Button>

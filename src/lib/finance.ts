@@ -150,6 +150,14 @@ export interface Transaction {
   cropPaymentType?: "Crop Limit Interest" | "Crop Limit Settlement";
   /** ISO timestamp recorded when the transaction is created, used to break same-day ties. */
   createdAt?: string;
+  /** Linked Merchant / Commission Agent (Arhtiya) loan id. */
+  arhtiyaLoanId?: string;
+  /** Merchant / Commission Agent loan name snapshot. */
+  arhtiyaLoanName?: string;
+  /** Specific Arhtiya payment record id. */
+  arhtiyaPaymentId?: string;
+  /** Display payment type label for Arhtiya loan transactions. */
+  arhtiyaPaymentType?: "Arhtiya Loan Repayment" | "Arhtiya Loan Disbursement";
 }
 export interface Debt {
   id: string;
@@ -165,6 +173,8 @@ export type CropCycleMonths = 6 | 12;
 export interface CropLimitPayment {
   id: string;
   date: string;
+  time?: string;
+  cycleNumber?: number;
   type: "interest_only" | "settle";
   principalPaid: number;
   interestPaid: number;
@@ -197,6 +207,35 @@ export interface CropLimit {
   renewedFromId?: string;
   payments: CropLimitPayment[];
 }
+export interface ArhtiyaLoanPayment {
+  id: string;
+  date: string;
+  time?: string;
+  principalPaid: number;
+  interestPaid: number;
+  totalPaid: number;
+  accountId: string;
+  transactionId?: string;
+  note?: string;
+}
+export interface ArhtiyaLoan {
+  id: string;
+  name: string;
+  merchantName?: string;
+  principal: number;
+  startDate: string;
+  endDate: string;
+  /** Optional annual simple interest rate (% p.a.). */
+  annualInterestRate?: number;
+  /** Pro-rata simple interest strictly for exact days between startDate and endDate on full principal. */
+  interestAmount: number;
+  /** Mandatory linked Pay From / Deposit To account id. */
+  accountId: string;
+  /** Whether principal was deposited into accountId on disbursement. */
+  depositPrincipal?: boolean;
+  disbursementTxId?: string;
+  payments: ArhtiyaLoanPayment[];
+}
 export interface StockItem {
   id: string;
   name: string;
@@ -210,6 +249,7 @@ export interface FinanceData {
   transactions: Transaction[];
   debts: Debt[];
   cropLimits: CropLimit[];
+  arhtiyaLoans?: ArhtiyaLoan[];
   stock: StockItem[];
   /** Options for the transaction Purpose dropdown, edited in Settings. */
   purposes: string[];
@@ -264,6 +304,7 @@ export type TrashType =
   | "subcategory"
   | "debt"
   | "cropLimit"
+  | "arhtiyaLoan"
   | "budget"
   | "stock"
   | "recurring"
@@ -294,6 +335,7 @@ export interface TrashItem {
     | TrashedSubcategory
     | Debt
     | CropLimit
+    | ArhtiyaLoan
     | TrashedBudget
     | StockItem
     | Recurring
@@ -429,6 +471,7 @@ export function netWorth(data: FinanceData) {
   for (const entry of lentEntries(data))
     if (entry.includeInTotal) assets += cents(lentRemaining(data, entry.id));
   for (const d of data.debts) liabilities += cents(debtRemaining(data, d.id, true));
+  for (const al of data.arhtiyaLoans ?? []) liabilities += cents(arhtiyaTotalDueRemaining(al));
   return {
     assets: assets / 100,
     liabilities: liabilities / 100,
@@ -1185,6 +1228,7 @@ export function emptyData(): FinanceData {
     transactions: [],
     debts: [],
     cropLimits: [],
+    arhtiyaLoans: [],
     stock: [],
     purposes: [...DEFAULT_PURPOSES],
     budgets: [],
@@ -1286,6 +1330,7 @@ export function sampleData(): FinanceData {
     categories: [food, home, trans, income, debtCat],
     debts: [car],
     cropLimits: [],
+    arhtiyaLoans: [],
     stock: [],
     budgets: [{ categoryId: food.id, amount: 400 }],
     recurring: [],
@@ -1318,6 +1363,7 @@ const COLLECTIONS = ["accounts", "categories", "transactions", "debts", "stock"]
 const FILLED = [
   ...COLLECTIONS,
   "cropLimits",
+  "arhtiyaLoans",
   "personAccounts",
   "purposes",
   "budgets",
@@ -1341,12 +1387,29 @@ export function normalizeData(raw: unknown): FinanceData {
   out["settings"] = settings;
   out["cropLimits"] = (out["cropLimits"] as CropLimit[]).map((c) => {
     const sanctioned = c.sanctionedLimit ?? c.principalLimit;
+    const cycleNumber = c.cycleNumber ?? 1;
+    let walkedCycle = 1;
+    const payments = Array.isArray(c.payments)
+      ? c.payments.map((p) => {
+          const pCycle = p.cycleNumber ?? Math.min(walkedCycle, cycleNumber);
+          if (p.cycleNumber === undefined && p.type === "settle" && p.nextInterestStartDate) {
+            walkedCycle = Math.min(cycleNumber, walkedCycle + 1);
+          }
+          return { ...p, cycleNumber: pCycle };
+        })
+      : [];
     return {
       ...c,
       sanctionedLimit: sanctioned,
+      cycleNumber,
       principalLimit: c.status === "settled" ? 0 : c.principalLimit,
+      payments,
     };
   });
+  out["arhtiyaLoans"] = (out["arhtiyaLoans"] as ArhtiyaLoan[]).map((al) => ({
+    ...al,
+    payments: Array.isArray(al.payments) ? al.payments : [],
+  }));
   // Backfill `source: "default"` on untagged default items saved before 3-way setupMode existed.
   if (settings.setupMode === "default" || settings.setupMode === "both") {
     out["accounts"] = (out["accounts"] as Account[]).map((a) =>
@@ -1424,6 +1487,11 @@ export function addMonth(date: string, anchor = parse(date).getUTCDate()) {
   const y = d.getUTCFullYear() + (d.getUTCMonth() === 11 ? 1 : 0);
   const m = (d.getUTCMonth() + 1) % 12;
   return ymd(new Date(Date.UTC(y, m, Math.min(anchor, daysIn(y, m)))));
+}
+export function addDaysYmd(date: string, days: number): string {
+  const d = parse(date);
+  d.setUTCDate(d.getUTCDate() + days);
+  return ymd(d);
 }
 export function advance(date: string, f: Frequency, anchor?: number) {
   if (f === "monthly") return addMonth(date, anchor);
@@ -1604,7 +1672,14 @@ export function moveItem<T>(list: T[], index: number, dir: -1 | 1): T[] {
 const TRASH_ARRAY_KEY: Partial<
   Record<
     TrashType,
-    "transactions" | "accounts" | "categories" | "debts" | "cropLimits" | "stock" | "recurring"
+    | "transactions"
+    | "accounts"
+    | "categories"
+    | "debts"
+    | "cropLimits"
+    | "arhtiyaLoans"
+    | "stock"
+    | "recurring"
   >
 > = {
   transaction: "transactions",
@@ -1612,6 +1687,7 @@ const TRASH_ARRAY_KEY: Partial<
   category: "categories",
   debt: "debts",
   cropLimit: "cropLimits",
+  arhtiyaLoan: "arhtiyaLoans",
   stock: "stock",
   recurring: "recurring",
 };
@@ -1684,6 +1760,7 @@ export function moveAllToTrash(data: FinanceData, now = new Date()): FinanceData
   for (const r of data.recurring) next = moveToTrash(next, "recurring", r.id, now);
   for (const d of data.debts) next = moveToTrash(next, "debt", d.id, now);
   for (const cl of data.cropLimits ?? []) next = moveToTrash(next, "cropLimit", cl.id, now);
+  for (const al of data.arhtiyaLoans ?? []) next = moveToTrash(next, "arhtiyaLoan", al.id, now);
   for (const s of data.stock) next = moveToTrash(next, "stock", s.id, now);
   for (const c of data.categories) next = moveToTrash(next, "category", c.id, now);
   for (const a of data.accounts) next = moveToTrash(next, "account", a.id, now);
@@ -1887,6 +1964,8 @@ export function searchAll(data: FinanceData, q: string) {
           has(t.comment) ||
           has(t.cropLimitName) ||
           has(t.cropPaymentType) ||
+          has(t.arhtiyaLoanName) ||
+          has(t.arhtiyaPaymentType) ||
           has(t.borrower) ||
           has(t.purpose) ||
           has(accName(t.accountId)) ||
@@ -2168,6 +2247,7 @@ export function mergeBackup(data: FinanceData, other: FinanceData): FinanceData 
     transactions: add(data.transactions, other.transactions),
     debts: add(data.debts, other.debts),
     cropLimits: add(data.cropLimits ?? [], other.cropLimits ?? []),
+    arhtiyaLoans: add(data.arhtiyaLoans ?? [], other.arhtiyaLoans ?? []),
     stock: add(data.stock, other.stock),
     recurring: add(data.recurring, other.recurring),
     purposes: [...new Set([...data.purposes, ...other.purposes])],
@@ -2488,7 +2568,7 @@ export function payCropLimitInterest(
     date: string;
     time?: string;
     interestAmount: number;
-    accountId?: string;
+    accountId: string;
     overrideMonths?: number;
     note?: string;
   },
@@ -2499,10 +2579,9 @@ export function payCropLimitInterest(
   if (!limit || limit.status !== "active" || !(activePrincipal > 0)) return data;
   const interestPaid = Math.round(params.interestAmount * 100) / 100;
   if (!(interestPaid > 0)) return data;
-  const linkedAccountId =
-    params.accountId && data.accounts.some((a) => a.id === params.accountId)
-      ? params.accountId
-      : "";
+  if (!params.accountId || !data.accounts.some((a) => a.id === params.accountId)) return data;
+  const linkedAccountId = params.accountId;
+  const cycleNumber = limit.cycleNumber ?? 1;
   const tf = cropLimitTimeframe(limit.interestStartDate, params.date, 6);
   const effectiveMonths = params.overrideMonths ?? tf.months;
   const impliedAnnualRate = calculateImpliedAnnualRate({
@@ -2524,6 +2603,8 @@ export function payCropLimitInterest(
   const payment: CropLimitPayment = {
     id: paymentId,
     date: params.date,
+    time,
+    cycleNumber,
     type: "interest_only",
     principalPaid: 0,
     interestPaid,
@@ -2533,7 +2614,7 @@ export function payCropLimitInterest(
     ...(impliedAnnualRate !== null ? { impliedAnnualRate } : {}),
     previousInterestStartDate: limit.interestStartDate,
     nextInterestStartDate: params.date,
-    ...(linkedAccountId ? { accountId: linkedAccountId } : {}),
+    accountId: linkedAccountId,
     transactionId: txId,
     ...(cleanNote ? { note: cleanNote } : {}),
   };
@@ -2563,6 +2644,7 @@ export function payCropLimitInterest(
         ? {
             ...c,
             sanctionedLimit: cropLimitSanctionedLimit(c),
+            cycleNumber,
             interestStartDate: params.date,
             payments: [...c.payments, payment],
           }
@@ -2577,9 +2659,10 @@ export function settleCropLimit(
     limitId: string;
     date: string;
     time?: string;
+    principalAmount?: number;
     interestAmount: number;
-    renew: boolean;
-    accountId?: string;
+    renew?: boolean;
+    accountId: string;
     overrideMonths?: number;
     note?: string;
   },
@@ -2588,20 +2671,31 @@ export function settleCropLimit(
   const limit = limits.find((c) => c.id === params.limitId);
   const activePrincipal = limit ? cropLimitActiveBalance(limit) : 0;
   if (!limit || limit.status !== "active" || !(activePrincipal > 0)) return data;
+  if (!params.accountId || !data.accounts.some((a) => a.id === params.accountId)) return data;
+
   const sanctioned = cropLimitSanctionedLimit(limit);
-  const principalPaid = Math.round(activePrincipal * 100) / 100;
+  const activeCents = cents(activePrincipal);
+  const requestedPrincipal =
+    params.principalAmount !== undefined ? params.principalAmount : activePrincipal;
+  const principalCents = Math.round(requestedPrincipal * 100);
+  if (!(principalCents > 0) || principalCents > activeCents) return data;
+
+  const principalPaid = principalCents / 100;
   const interestPaid = Math.max(0, Math.round(params.interestAmount * 100) / 100);
-  const totalPaid = (cents(principalPaid) + cents(interestPaid)) / 100;
-  const linkedAccountId =
-    params.accountId && data.accounts.some((a) => a.id === params.accountId)
-      ? params.accountId
-      : "";
+  const totalPaid = (principalCents + cents(interestPaid)) / 100;
+  const remainingCents = activeCents - principalCents;
+  const remainingPrincipal = remainingCents / 100;
+  const isFullySettled = remainingCents === 0;
+  const shouldRenew = !!params.renew && isFullySettled;
+  const linkedAccountId = params.accountId;
+  const cycleNumber = limit.cycleNumber ?? 1;
+
   const tf = cropLimitTimeframe(limit.interestStartDate, params.date, limit.cycleMonths);
   const effectiveMonths = params.overrideMonths ?? tf.months;
   const impliedAnnualRate =
     interestPaid > 0
       ? calculateImpliedAnnualRate({
-          principalLimit: principalPaid,
+          principalLimit: activePrincipal,
           interestAmount: interestPaid,
           startDate: limit.interestStartDate,
           endDate: params.date,
@@ -2618,9 +2712,12 @@ export function settleCropLimit(
     new Date(),
     params.time?.trim() || undefined,
   );
+  const resetInterestDate = interestPaid > 0 || shouldRenew;
   const payment: CropLimitPayment = {
     id: paymentId,
     date: params.date,
+    time,
+    cycleNumber,
     type: "settle",
     principalPaid,
     interestPaid,
@@ -2629,8 +2726,8 @@ export function settleCropLimit(
     timeframeMonths: effectiveMonths,
     ...(impliedAnnualRate !== null ? { impliedAnnualRate } : {}),
     previousInterestStartDate: limit.interestStartDate,
-    ...(params.renew ? { nextInterestStartDate: params.date } : {}),
-    ...(linkedAccountId ? { accountId: linkedAccountId } : {}),
+    ...(resetInterestDate ? { nextInterestStartDate: params.date } : {}),
+    accountId: linkedAccountId,
     transactionId: txId,
     ...(cleanNote ? { note: cleanNote } : {}),
   };
@@ -2658,7 +2755,7 @@ export function settleCropLimit(
     transactions: [...data.transactions, tx],
     cropLimits: limits.map((c) => {
       if (c.id !== limit.id) return c;
-      if (params.renew) {
+      if (shouldRenew) {
         const { settledDate: _sd, ...rest } = c;
         return {
           ...rest,
@@ -2667,17 +2764,196 @@ export function settleCropLimit(
           status: "active" as const,
           startDate: params.date,
           interestStartDate: params.date,
-          cycleNumber: (c.cycleNumber ?? 1) + 1,
+          cycleNumber: cycleNumber + 1,
           payments: [...c.payments, payment],
         };
       }
+      if (isFullySettled) {
+        return {
+          ...c,
+          sanctionedLimit: sanctioned,
+          cycleNumber,
+          principalLimit: 0,
+          status: "settled" as const,
+          settledDate: params.date,
+          payments: [...c.payments, payment],
+        };
+      }
+      const { settledDate: _sd, ...rest } = c;
       return {
-        ...c,
+        ...rest,
         sanctionedLimit: sanctioned,
-        principalLimit: 0,
-        status: "settled" as const,
-        settledDate: params.date,
+        cycleNumber,
+        principalLimit: remainingPrincipal,
+        status: "active" as const,
+        interestStartDate: interestPaid > 0 ? params.date : c.interestStartDate,
         payments: [...c.payments, payment],
+      };
+    }),
+  };
+}
+
+export function updateCropLimitPayment(
+  data: FinanceData,
+  params: {
+    limitId: string;
+    paymentId: string;
+    date: string;
+    time?: string;
+    principalPaid?: number;
+    interestPaid: number;
+    accountId: string;
+    overrideMonths?: number;
+    note?: string;
+  },
+): FinanceData {
+  const limits = data.cropLimits ?? [];
+  const limit = limits.find((c) => c.id === params.limitId);
+  if (!limit || !params.date) return data;
+  if (!params.accountId || !data.accounts.some((a) => a.id === params.accountId)) return data;
+  const target = limit.payments.find((p) => p.id === params.paymentId);
+  if (!target) return data;
+
+  const sanctioned = cropLimitSanctionedLimit(limit);
+  const currentCycle = limit.cycleNumber ?? 1;
+  const paymentCycle = target.cycleNumber ?? currentCycle;
+
+  let nextPrincipalPaid = 0;
+  let nextInterestPaid = Math.max(0, Math.round(params.interestPaid * 100) / 100);
+
+  if (target.type === "interest_only") {
+    nextInterestPaid = Math.round(params.interestPaid * 100) / 100;
+    if (!(nextInterestPaid > 0)) return data;
+  } else {
+    const requestedPrincipal =
+      params.principalPaid !== undefined ? params.principalPaid : target.principalPaid;
+    const nextPrincipalCents = Math.round(requestedPrincipal * 100);
+    const otherSettledCents = limit.payments
+      .filter(
+        (p) =>
+          p.id !== target.id &&
+          p.type === "settle" &&
+          (p.cycleNumber ?? currentCycle) === paymentCycle,
+      )
+      .reduce((s, p) => s + cents(p.principalPaid), 0);
+    const maxAllowedCents = Math.max(0, cents(sanctioned) - otherSettledCents);
+    if (!(nextPrincipalCents > 0) || nextPrincipalCents > maxAllowedCents) return data;
+    nextPrincipalPaid = nextPrincipalCents / 100;
+  }
+
+  const nextTotalPaid = (cents(nextPrincipalPaid) + cents(nextInterestPaid)) / 100;
+  const fallbackMonths = target.type === "interest_only" ? 6 : limit.cycleMonths;
+  const tf = cropLimitTimeframe(target.previousInterestStartDate, params.date, fallbackMonths);
+  const effectiveMonths = params.overrideMonths ?? tf.months;
+
+  let ratePrincipalBase = sanctioned;
+  if (target.type === "interest_only") {
+    ratePrincipalBase = limit.principalLimit > 0 ? limit.principalLimit : sanctioned;
+  } else {
+    const priorSettledBeforeTargetCents = limit.payments
+      .slice(
+        0,
+        limit.payments.findIndex((p) => p.id === target.id),
+      )
+      .filter((p) => p.type === "settle" && (p.cycleNumber ?? currentCycle) === paymentCycle)
+      .reduce((s, p) => s + cents(p.principalPaid), 0);
+    ratePrincipalBase = Math.max(
+      nextPrincipalPaid,
+      Math.max(0, cents(sanctioned) - priorSettledBeforeTargetCents) / 100,
+    );
+  }
+
+  const impliedAnnualRate =
+    nextInterestPaid > 0
+      ? calculateImpliedAnnualRate({
+          principalLimit: ratePrincipalBase,
+          interestAmount: nextInterestPaid,
+          startDate: target.previousInterestStartDate,
+          endDate: params.date,
+          fallbackMonths,
+          ...(params.overrideMonths ? { overrideMonths: params.overrideMonths } : {}),
+        })
+      : null;
+
+  const cleanNote = params.note?.trim() || undefined;
+  const nextTime = params.time?.trim() || target.time;
+  const resetInterestDate = target.type === "interest_only" || nextInterestPaid > 0;
+
+  const nextPayments = limit.payments.map((p) => {
+    if (p.id !== target.id) return p;
+    const {
+      impliedAnnualRate: _oldRate,
+      nextInterestStartDate: _oldNext,
+      note: _oldNote,
+      time: _oldTime,
+      ...rest
+    } = p;
+    return {
+      ...rest,
+      cycleNumber: paymentCycle,
+      date: params.date,
+      ...(nextTime ? { time: nextTime } : {}),
+      principalPaid: nextPrincipalPaid,
+      interestPaid: nextInterestPaid,
+      totalPaid: nextTotalPaid,
+      timeframeDays: params.overrideMonths ? Math.round(params.overrideMonths * 30.4375) : tf.days,
+      timeframeMonths: effectiveMonths,
+      ...(impliedAnnualRate !== null ? { impliedAnnualRate } : {}),
+      ...(resetInterestDate ? { nextInterestStartDate: params.date } : {}),
+      accountId: params.accountId,
+      ...(cleanNote ? { note: cleanNote } : {}),
+    };
+  });
+
+  const currentCycleSettlePayments = nextPayments.filter(
+    (p) => p.type === "settle" && (p.cycleNumber ?? currentCycle) === currentCycle,
+  );
+  const currentCycleSettledCents = currentCycleSettlePayments.reduce(
+    (s, p) => s + cents(p.principalPaid),
+    0,
+  );
+  const nextRemainingCents = Math.max(0, cents(sanctioned) - currentCycleSettledCents);
+  const nextRemaining = nextRemainingCents / 100;
+  const nextStatus = nextRemainingCents === 0 ? ("settled" as const) : ("active" as const);
+  const latestSettleDate =
+    [...currentCycleSettlePayments].sort((a, b) => a.date.localeCompare(b.date)).at(-1)?.date ??
+    params.date;
+  const latestInterestReset =
+    nextPayments
+      .filter((p) => (p.cycleNumber ?? currentCycle) === currentCycle && p.nextInterestStartDate)
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .at(-1)?.nextInterestStartDate ?? limit.startDate;
+
+  const nextTransactions = data.transactions.map((t) => {
+    const isMatch =
+      (target.transactionId && t.id === target.transactionId) || t.cropLimitPaymentId === target.id;
+    if (!isMatch) return t;
+    const { comment: _oldComment, ...txRest } = t;
+    return {
+      ...txRest,
+      accountId: params.accountId,
+      date: params.date,
+      ...(nextTime ? { time: nextTime } : {}),
+      amount: nextTotalPaid,
+      ...(cleanNote ? { comment: cleanNote } : {}),
+    };
+  });
+
+  return {
+    ...data,
+    transactions: nextTransactions,
+    cropLimits: limits.map((c) => {
+      if (c.id !== limit.id) return c;
+      const { settledDate: _sd, ...rest } = c;
+      return {
+        ...rest,
+        sanctionedLimit: sanctioned,
+        cycleNumber: currentCycle,
+        principalLimit: nextRemaining,
+        status: nextStatus,
+        ...(nextStatus === "settled" ? { settledDate: latestSettleDate } : {}),
+        interestStartDate: latestInterestReset,
+        payments: nextPayments,
       };
     }),
   };
@@ -2706,4 +2982,424 @@ export function renewCropLimit(data: FinanceData, limitId: string, startDate: st
       };
     }),
   };
+}
+
+export function deleteCropLimitPayment(
+  data: FinanceData,
+  limitId: string,
+  paymentId: string,
+): FinanceData {
+  const limits = data.cropLimits ?? [];
+  const limit = limits.find((c) => c.id === limitId);
+  if (!limit) return data;
+  const target = limit.payments.find((p) => p.id === paymentId);
+  if (!target) return data;
+
+  const sanctioned = cropLimitSanctionedLimit(limit);
+  const currentCycle = limit.cycleNumber ?? 1;
+  const nextPayments = limit.payments.filter((p) => p.id !== paymentId);
+
+  const nextTransactions = data.transactions.filter((t) => {
+    const isMatch =
+      (target.transactionId && t.id === target.transactionId) || t.cropLimitPaymentId === target.id;
+    return !isMatch;
+  });
+
+  const currentCycleSettlePayments = nextPayments.filter(
+    (p) => p.type === "settle" && (p.cycleNumber ?? currentCycle) === currentCycle,
+  );
+  const currentCycleSettledCents = currentCycleSettlePayments.reduce(
+    (s, p) => s + cents(p.principalPaid),
+    0,
+  );
+  const nextRemainingCents = Math.max(0, cents(sanctioned) - currentCycleSettledCents);
+  const nextRemaining = nextRemainingCents / 100;
+  const nextStatus = nextRemainingCents === 0 ? ("settled" as const) : ("active" as const);
+  const latestSettleDate = [...currentCycleSettlePayments]
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .at(-1)?.date;
+  const latestInterestReset =
+    nextPayments
+      .filter((p) => (p.cycleNumber ?? currentCycle) === currentCycle && p.nextInterestStartDate)
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .at(-1)?.nextInterestStartDate ?? limit.startDate;
+
+  return {
+    ...data,
+    transactions: nextTransactions,
+    cropLimits: limits.map((c) => {
+      if (c.id !== limit.id) return c;
+      const { settledDate: _sd, ...rest } = c;
+      return {
+        ...rest,
+        sanctionedLimit: sanctioned,
+        cycleNumber: currentCycle,
+        principalLimit: nextRemaining,
+        status: nextStatus,
+        ...(nextStatus === "settled" && latestSettleDate ? { settledDate: latestSettleDate } : {}),
+        interestStartDate: latestInterestReset,
+        payments: nextPayments,
+      };
+    }),
+  };
+}
+
+// ---------- Merchant / Commission Agent Loan (Arhtiya Loan) ----------
+export function arhtiyaLoanDays(startDate: string, endDate: string): number {
+  if (!startDate || !endDate || endDate <= startDate) return 0;
+  return Math.max(0, daysBetween(startDate, endDate));
+}
+
+export function calculateArhtiyaInterest(
+  principal: number,
+  annualInterestRate: number | undefined,
+  startDate: string,
+  endDate: string,
+): number {
+  const days = arhtiyaLoanDays(startDate, endDate);
+  if (!(principal > 0) || !annualInterestRate || !(annualInterestRate > 0) || days <= 0) return 0;
+  return Math.round(principal * (annualInterestRate / 100) * (days / 365) * 100) / 100;
+}
+
+export function calculateArhtiyaRateFromInterest(
+  principal: number,
+  interestAmount: number,
+  startDate: string,
+  endDate: string,
+): number | null {
+  const days = arhtiyaLoanDays(startDate, endDate);
+  if (!(principal > 0) || !(interestAmount > 0) || days <= 0) return null;
+  const rate = (interestAmount / principal) * (365 / days) * 100;
+  return Number.isFinite(rate) ? Math.round(rate * 100) / 100 : null;
+}
+
+export const arhtiyaPrincipalPaid = (loan: Pick<ArhtiyaLoan, "payments">) =>
+  loan.payments.reduce((s, p) => s + cents(p.principalPaid), 0) / 100;
+
+export const arhtiyaInterestPaid = (loan: Pick<ArhtiyaLoan, "payments">) =>
+  loan.payments.reduce((s, p) => s + cents(p.interestPaid), 0) / 100;
+
+export const arhtiyaTotalPaid = (loan: Pick<ArhtiyaLoan, "payments">) =>
+  loan.payments.reduce((s, p) => s + cents(p.totalPaid), 0) / 100;
+
+export const arhtiyaPrincipalRemaining = (loan: Pick<ArhtiyaLoan, "principal" | "payments">) =>
+  Math.max(0, cents(loan.principal) - cents(arhtiyaPrincipalPaid(loan))) / 100;
+
+export const arhtiyaInterestRemaining = (loan: Pick<ArhtiyaLoan, "interestAmount" | "payments">) =>
+  Math.max(0, cents(loan.interestAmount) - cents(arhtiyaInterestPaid(loan))) / 100;
+
+export const arhtiyaTotalDueRemaining = (
+  loan: Pick<ArhtiyaLoan, "principal" | "interestAmount" | "payments">,
+) => (cents(arhtiyaPrincipalRemaining(loan)) + cents(arhtiyaInterestRemaining(loan))) / 100;
+
+export function saveArhtiyaLoan(
+  data: FinanceData,
+  params: {
+    id?: string | undefined;
+    name: string;
+    merchantName?: string | undefined;
+    principal: number;
+    startDate: string;
+    endDate: string;
+    annualInterestRate?: number | undefined;
+    interestAmount?: number | undefined;
+    accountId: string;
+    depositPrincipal?: boolean | undefined;
+  },
+): FinanceData {
+  const principal = Math.round(params.principal * 100) / 100;
+  if (!(principal > 0) || !params.startDate || !params.endDate) return data;
+  if (!params.accountId || !data.accounts.some((a) => a.id === params.accountId)) return data;
+
+  const loans = data.arhtiyaLoans ?? [];
+  const existing = params.id ? loans.find((l) => l.id === params.id) : undefined;
+  const loanId = existing?.id ?? uid();
+  const cleanName = params.name.trim() || "Merchant / Arhtiya Loan";
+  const cleanMerchant = params.merchantName?.trim() || undefined;
+
+  let annualRate =
+    params.annualInterestRate !== undefined &&
+    Number.isFinite(params.annualInterestRate) &&
+    params.annualInterestRate >= 0
+      ? Math.round(params.annualInterestRate * 100) / 100
+      : undefined;
+
+  let interestAmount =
+    params.interestAmount !== undefined &&
+    Number.isFinite(params.interestAmount) &&
+    params.interestAmount >= 0
+      ? Math.round(params.interestAmount * 100) / 100
+      : undefined;
+
+  if (annualRate !== undefined && annualRate > 0) {
+    interestAmount = calculateArhtiyaInterest(
+      principal,
+      annualRate,
+      params.startDate,
+      params.endDate,
+    );
+  } else if (interestAmount !== undefined && interestAmount > 0) {
+    const derivedRate = calculateArhtiyaRateFromInterest(
+      principal,
+      interestAmount,
+      params.startDate,
+      params.endDate,
+    );
+    annualRate = derivedRate ?? annualRate;
+  } else {
+    interestAmount = 0;
+  }
+
+  const shouldDeposit = !!params.depositPrincipal;
+  let nextTransactions = data.transactions;
+  let disbursementTxId = existing?.disbursementTxId;
+
+  if (shouldDeposit) {
+    const txId = disbursementTxId || uid();
+    disbursementTxId = txId;
+    const existingTx = data.transactions.find((t) => t.id === txId);
+    const txPayload: Transaction = {
+      id: txId,
+      accountId: params.accountId,
+      date: params.startDate,
+      ...(existingTx?.time ? { time: existingTx.time } : { time: nowTime() }),
+      description: `${cleanName} — Arhtiya Loan Disbursement`,
+      kind: "income",
+      amount: principal,
+      splits: [],
+      tags: [],
+      includeInTotal: true,
+      arhtiyaLoanId: loanId,
+      arhtiyaLoanName: cleanName,
+      arhtiyaPaymentType: "Arhtiya Loan Disbursement",
+      createdAt: existingTx?.createdAt ?? new Date().toISOString(),
+    };
+    nextTransactions = existingTx
+      ? nextTransactions.map((t) => (t.id === txId ? txPayload : t))
+      : [...nextTransactions, txPayload];
+  } else if (disbursementTxId) {
+    nextTransactions = nextTransactions.filter((t) => t.id !== disbursementTxId);
+    disbursementTxId = undefined;
+  }
+
+  // Keep existing repayment transaction descriptions synced with updated loan name.
+  nextTransactions = nextTransactions.map((t) =>
+    t.arhtiyaLoanId === loanId && t.arhtiyaPaymentType === "Arhtiya Loan Repayment"
+      ? {
+          ...t,
+          description: `${cleanName} — Arhtiya Loan Repayment`,
+          arhtiyaLoanName: cleanName,
+        }
+      : t,
+  );
+
+  const nextLoan: ArhtiyaLoan = {
+    id: loanId,
+    name: cleanName,
+    ...(cleanMerchant ? { merchantName: cleanMerchant } : {}),
+    principal,
+    startDate: params.startDate,
+    endDate: params.endDate,
+    ...(annualRate !== undefined ? { annualInterestRate: annualRate } : {}),
+    interestAmount: interestAmount ?? 0,
+    accountId: params.accountId,
+    depositPrincipal: shouldDeposit,
+    ...(disbursementTxId ? { disbursementTxId } : {}),
+    payments: existing?.payments ?? [],
+  };
+
+  return {
+    ...data,
+    transactions: nextTransactions,
+    arhtiyaLoans: existing
+      ? loans.map((l) => (l.id === loanId ? nextLoan : l))
+      : [...loans, nextLoan],
+  };
+}
+
+export function recordArhtiyaPayment(
+  data: FinanceData,
+  params: {
+    loanId: string;
+    date: string;
+    time?: string;
+    principalAmount: number;
+    interestAmount: number;
+    accountId: string;
+    note?: string;
+  },
+): FinanceData {
+  const loans = data.arhtiyaLoans ?? [];
+  const loan = loans.find((l) => l.id === params.loanId);
+  if (!loan || !params.date) return data;
+  if (!params.accountId || !data.accounts.some((a) => a.id === params.accountId)) return data;
+
+  const remPrincipalCents = cents(arhtiyaPrincipalRemaining(loan));
+  const principalCents = Math.max(0, Math.round(params.principalAmount * 100));
+  const interestCents = Math.max(0, Math.round(params.interestAmount * 100));
+  const totalCents = principalCents + interestCents;
+  if (!(totalCents > 0) || principalCents > remPrincipalCents) return data;
+
+  const principalPaid = principalCents / 100;
+  const interestPaid = interestCents / 100;
+  const totalPaid = totalCents / 100;
+  const paymentId = uid();
+  const txId = uid();
+  const cleanNote = params.note?.trim() || undefined;
+  const { time, createdAt } = nextDistinctTimestamp(
+    data.transactions,
+    new Date(),
+    params.time?.trim() || undefined,
+  );
+
+  const payment: ArhtiyaLoanPayment = {
+    id: paymentId,
+    date: params.date,
+    time,
+    principalPaid,
+    interestPaid,
+    totalPaid,
+    accountId: params.accountId,
+    transactionId: txId,
+    ...(cleanNote ? { note: cleanNote } : {}),
+  };
+
+  const tx: Transaction = {
+    id: txId,
+    accountId: params.accountId,
+    date: params.date,
+    time,
+    description: `${loan.name} — Arhtiya Loan Repayment`,
+    kind: "expense",
+    amount: totalPaid,
+    splits: [],
+    tags: [],
+    includeInTotal: true,
+    arhtiyaLoanId: loan.id,
+    arhtiyaLoanName: loan.name,
+    arhtiyaPaymentId: paymentId,
+    arhtiyaPaymentType: "Arhtiya Loan Repayment",
+    ...(cleanNote ? { comment: cleanNote } : {}),
+    createdAt,
+  };
+
+  return {
+    ...data,
+    transactions: [...data.transactions, tx],
+    arhtiyaLoans: loans.map((l) =>
+      l.id === loan.id ? { ...l, payments: [...l.payments, payment] } : l,
+    ),
+  };
+}
+
+export function updateArhtiyaPayment(
+  data: FinanceData,
+  params: {
+    loanId: string;
+    paymentId: string;
+    date: string;
+    time?: string;
+    principalPaid: number;
+    interestPaid: number;
+    accountId: string;
+    note?: string;
+  },
+): FinanceData {
+  const loans = data.arhtiyaLoans ?? [];
+  const loan = loans.find((l) => l.id === params.loanId);
+  if (!loan || !params.date) return data;
+  if (!params.accountId || !data.accounts.some((a) => a.id === params.accountId)) return data;
+  const target = loan.payments.find((p) => p.id === params.paymentId);
+  if (!target) return data;
+
+  const otherPrincipalCents = loan.payments
+    .filter((p) => p.id !== target.id)
+    .reduce((s, p) => s + cents(p.principalPaid), 0);
+  const maxPrincipalCents = Math.max(0, cents(loan.principal) - otherPrincipalCents);
+
+  const nextPrincipalCents = Math.max(0, Math.round(params.principalPaid * 100));
+  const nextInterestCents = Math.max(0, Math.round(params.interestPaid * 100));
+  const nextTotalCents = nextPrincipalCents + nextInterestCents;
+  if (!(nextTotalCents > 0) || nextPrincipalCents > maxPrincipalCents) return data;
+
+  const nextPrincipalPaid = nextPrincipalCents / 100;
+  const nextInterestPaid = nextInterestCents / 100;
+  const nextTotalPaid = nextTotalCents / 100;
+  const cleanNote = params.note?.trim() || undefined;
+  const nextTime = params.time?.trim() || target.time;
+
+  const nextPayments = loan.payments.map((p) => {
+    if (p.id !== target.id) return p;
+    const { note: _oldNote, time: _oldTime, ...rest } = p;
+    return {
+      ...rest,
+      date: params.date,
+      ...(nextTime ? { time: nextTime } : {}),
+      principalPaid: nextPrincipalPaid,
+      interestPaid: nextInterestPaid,
+      totalPaid: nextTotalPaid,
+      accountId: params.accountId,
+      ...(cleanNote ? { note: cleanNote } : {}),
+    };
+  });
+
+  const nextTransactions = data.transactions.map((t) => {
+    const isMatch =
+      (target.transactionId && t.id === target.transactionId) || t.arhtiyaPaymentId === target.id;
+    if (!isMatch) return t;
+    const { comment: _oldComment, ...txRest } = t;
+    return {
+      ...txRest,
+      accountId: params.accountId,
+      date: params.date,
+      ...(nextTime ? { time: nextTime } : {}),
+      amount: nextTotalPaid,
+      ...(cleanNote ? { comment: cleanNote } : {}),
+    };
+  });
+
+  return {
+    ...data,
+    transactions: nextTransactions,
+    arhtiyaLoans: loans.map((l) => (l.id === loan.id ? { ...l, payments: nextPayments } : l)),
+  };
+}
+
+export function deleteArhtiyaPayment(
+  data: FinanceData,
+  loanId: string,
+  paymentId: string,
+): FinanceData {
+  const loans = data.arhtiyaLoans ?? [];
+  const loan = loans.find((l) => l.id === loanId);
+  if (!loan) return data;
+  const target = loan.payments.find((p) => p.id === paymentId);
+  if (!target) return data;
+
+  const nextPayments = loan.payments.filter((p) => p.id !== paymentId);
+  const nextTransactions = data.transactions.filter((t) => {
+    const isMatch =
+      (target.transactionId && t.id === target.transactionId) || t.arhtiyaPaymentId === target.id;
+    return !isMatch;
+  });
+
+  return {
+    ...data,
+    transactions: nextTransactions,
+    arhtiyaLoans: loans.map((l) => (l.id === loan.id ? { ...l, payments: nextPayments } : l)),
+  };
+}
+
+export function deleteArhtiyaLoan(data: FinanceData, loanId: string): FinanceData {
+  const loans = data.arhtiyaLoans ?? [];
+  const loan = loans.find((l) => l.id === loanId);
+  if (!loan || loan.payments.length > 0) return data;
+  const next = moveToTrash(data, "arhtiyaLoan", loanId);
+  if (loan.disbursementTxId) {
+    return {
+      ...next,
+      transactions: next.transactions.filter((t) => t.id !== loan.disbursementTxId),
+    };
+  }
+  return next;
 }

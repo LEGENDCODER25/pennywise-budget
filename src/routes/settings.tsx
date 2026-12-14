@@ -22,6 +22,7 @@ import { NativeSelect } from "@/components/finance/NativeSelect";
 import { FieldLabel } from "@/components/finance/RequiredLabel";
 import { clearBackupFolderHandle, pickBackupFolder, supportsFolderPicker } from "@/lib/auto-backup";
 import { exportExcel } from "@/lib/excel";
+import { downloadFullReportBundle } from "@/lib/pdf";
 import {
   applyDefaultSetup,
   buildBackupPayload,
@@ -591,6 +592,13 @@ function Settings() {
           </Button>
           <Button variant="outline" onClick={() => void exportExcel(data)}>
             <FileSpreadsheet className="size-4" /> {t("exportExcel")}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => void downloadFullReportBundle(data)}
+          >
+            <Download className="size-4" /> Download Full Report (PDF &amp; Excel)
           </Button>
           <Button variant="outline" onClick={() => fileRef.current?.click()}>
             <Upload className="size-4" /> Restore From Backup (.json)

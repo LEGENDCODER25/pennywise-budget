@@ -5,6 +5,7 @@ import {
   ArrowLeftRight,
   Plus,
   Pencil,
+  Printer,
   Trash2,
   CalendarPlus,
   ShieldCheck,
@@ -23,6 +24,14 @@ import { MoneyInput, formatMoneyInput } from "@/components/finance/MoneyInput";
 import { PinVerifyDialog } from "@/components/finance/PinVerifyDialog";
 import { QuickReturnDialog, type QuickReturn } from "@/components/finance/QuickReturnDialog";
 import { FieldLabel } from "@/components/finance/RequiredLabel";
+import {
+  ArhtiyaPaymentEditDialog,
+  type ArhtiyaPaymentEditTarget,
+} from "@/components/finance/ArhtiyaPaymentEditDialog";
+import {
+  CropLimitPaymentEditDialog,
+  type CropLimitPaymentEditTarget,
+} from "@/components/finance/CropLimitPaymentEditDialog";
 import { TransactionDetailDialog } from "@/components/finance/TransactionDetailDialog";
 import { TransactionDialog } from "@/components/finance/TransactionForm";
 import { AccountIcon, CategoryIcon } from "@/lib/account-icons";
@@ -48,6 +57,7 @@ import {
   type Transaction,
   type TxKind,
 } from "@/lib/finance";
+import { downloadAccountPdf } from "@/lib/pdf";
 import { downloadFile } from "@/lib/sounds";
 import { today, useFinance } from "@/lib/finance-store";
 import { useT } from "@/lib/i18n";
@@ -80,6 +90,8 @@ function AccountLedger() {
   const [txOpen, setTxOpen] = useState(false);
   const [defaultKind, setDefaultKind] = useState<TxKind | undefined>();
   const [editing, setEditing] = useState<Transaction | undefined>();
+  const [cropEditTarget, setCropEditTarget] = useState<CropLimitPaymentEditTarget | null>(null);
+  const [arhtiyaEditTarget, setArhtiyaEditTarget] = useState<ArhtiyaPaymentEditTarget | null>(null);
   const [detailTx, setDetailTx] = useState<Transaction | null>(null);
   const [quick, setQuick] = useState<QuickReturn | null>(null);
   const [collect, setCollect] = useState<CollectTarget | null>(null);
@@ -217,6 +229,14 @@ function AccountLedger() {
         sub={`${accountType(acc.type, accountTypeLabel(acc.type))} · ${txs.length} transaction${txs.length === 1 ? "" : "s"}`}
         action={
           <>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => void downloadAccountPdf(data, acc)}
+            >
+              <Printer className="size-4" /> Print / Download PDF
+            </Button>
             <Button size="sm" variant="outline" asChild>
               <Link to="/accounts" search={{ edit: acc.id }}>
                 <Pencil className="size-4" /> {t("edit")}
@@ -460,12 +480,18 @@ function AccountLedger() {
                               ? `Collected from ${tx.borrower ?? "—"}`
                               : tx.cropPaymentType
                                 ? tx.cropPaymentType
-                                : tx.splits.map((s) => categoryLabel(data, s)).join(", ")}
+                                : tx.arhtiyaPaymentType
+                                  ? tx.arhtiyaPaymentType
+                                  : tx.splits.map((s) => categoryLabel(data, s)).join(", ")}
                       </span>
                     </p>
                     <div className="mt-1 flex flex-wrap gap-1">
                       <Badge variant="secondary">{kindLabel(tx.kind, KIND_LABEL[tx.kind])}</Badge>
-                      {tx.cropPaymentType && <Badge variant="outline">{tx.cropPaymentType}</Badge>}
+                      {(tx.cropPaymentType || tx.arhtiyaPaymentType) && (
+                        <Badge variant="outline">
+                          {tx.cropPaymentType ?? tx.arhtiyaPaymentType}
+                        </Badge>
+                      )}
                       {tx.purpose && <Badge variant="outline">{tx.purpose}</Badge>}
                       {tx.includeInTotal === false && (
                         <Badge variant="outline">{t("excluded")}</Badge>
@@ -693,6 +719,34 @@ function AccountLedger() {
         tx={detailTx}
         onClose={() => setDetailTx(null)}
         onEdit={(tx) => {
+          if (
+            tx.cropLimitId &&
+            tx.cropLimitPaymentId &&
+            (data.cropLimits ?? []).some(
+              (c) =>
+                c.id === tx.cropLimitId && c.payments.some((p) => p.id === tx.cropLimitPaymentId),
+            )
+          ) {
+            setCropEditTarget({
+              limitId: tx.cropLimitId,
+              paymentId: tx.cropLimitPaymentId,
+            });
+            return;
+          }
+          if (
+            tx.arhtiyaLoanId &&
+            tx.arhtiyaPaymentId &&
+            (data.arhtiyaLoans ?? []).some(
+              (l) =>
+                l.id === tx.arhtiyaLoanId && l.payments.some((p) => p.id === tx.arhtiyaPaymentId),
+            )
+          ) {
+            setArhtiyaEditTarget({
+              loanId: tx.arhtiyaLoanId,
+              paymentId: tx.arhtiyaPaymentId,
+            });
+            return;
+          }
           setEditing(tx);
           setTxOpen(true);
         }}
@@ -712,6 +766,11 @@ function AccountLedger() {
       />
       <QuickReturnDialog value={quick} onClose={() => setQuick(null)} />
       <CollectionDialog loan={collect} onClose={() => setCollect(null)} />
+      <CropLimitPaymentEditDialog target={cropEditTarget} onClose={() => setCropEditTarget(null)} />
+      <ArhtiyaPaymentEditDialog
+        target={arhtiyaEditTarget}
+        onClose={() => setArhtiyaEditTarget(null)}
+      />
     </>
   );
 }

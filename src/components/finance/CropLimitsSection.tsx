@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { CalendarClock, Percent, RefreshCw, Sprout } from "lucide-react";
+import { CalendarClock, Pencil, Percent, Printer, RefreshCw, Sprout, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,10 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Panel } from "@/components/finance/AppShell";
 import { useConfirm } from "@/components/finance/ConfirmDialog";
+import {
+  CropLimitPaymentEditDialog,
+  type CropLimitPaymentEditTarget,
+} from "@/components/finance/CropLimitPaymentEditDialog";
 import { InlineRename } from "@/components/finance/InlineRename";
 import { MoneyInput, formatMoneyInput } from "@/components/finance/MoneyInput";
 import { NativeSelect } from "@/components/finance/NativeSelect";
@@ -16,6 +20,7 @@ import { FieldLabel } from "@/components/finance/RequiredLabel";
 import {
   calculateCropAccruedInterest,
   calculateImpliedAnnualRate,
+  cents,
   cropLimitActiveBalance,
   cropLimitDisplayRate,
   cropLimitIncludedTotal,
@@ -23,6 +28,9 @@ import {
   cropLimitNextInterestDueDate,
   cropLimitSanctionedLimit,
   cropLimitTimeframe,
+  deleteCropLimitPayment,
+  formatTxDateTime,
+  isLongTermDebt,
   money,
   moveToTrash,
   nowTime,
@@ -34,6 +42,7 @@ import {
   type CropCycleMonths,
   type CropLimit,
 } from "@/lib/finance";
+import { downloadCropLimitPdf } from "@/lib/pdf";
 import { today, useFinance } from "@/lib/finance-store";
 import { useT } from "@/lib/i18n";
 
@@ -67,6 +76,7 @@ export function CropLimitsSection() {
   const [form, setForm] = useState<CropForm>(() => makeBlankForm());
   const [editId, setEditId] = useState<string | null>(null);
   const [modal, setModal] = useState<ActionModal>(null);
+  const [editPayment, setEditPayment] = useState<CropLimitPaymentEditTarget | null>(null);
   const formRef = useRef<HTMLDivElement>(null);
 
   const limits = data.cropLimits ?? [];
@@ -88,12 +98,17 @@ export function CropLimitsSection() {
     const cleanLender = form.lender.trim();
     const existing = editId ? limits.find((c) => c.id === editId) : undefined;
     const isSettledExisting = existing?.status === "settled";
+    const prevSanctioned = existing ? cropLimitSanctionedLimit(existing) : parsedPrincipal;
+    const settledSoFarCents = existing
+      ? Math.max(0, cents(prevSanctioned) - cents(existing.principalLimit))
+      : 0;
+    const nextActivePrincipal = Math.max(0, (cents(parsedPrincipal) - settledSoFarCents) / 100);
     const nextItem: CropLimit = {
       id: existing?.id ?? uid(),
       name: cleanName,
       ...(cleanLender ? { lender: cleanLender } : {}),
       sanctionedLimit: parsedPrincipal,
-      principalLimit: isSettledExisting ? 0 : parsedPrincipal,
+      principalLimit: isSettledExisting ? 0 : nextActivePrincipal,
       cycleMonths: form.cycleMonths,
       startDate: form.startDate,
       interestStartDate: existing
@@ -177,11 +192,12 @@ export function CropLimitsSection() {
           {orderedLimits.map((cl) => {
             const activeBal = cropLimitActiveBalance(cl);
             const sanctioned = cropLimitSanctionedLimit(cl);
+            const isSettled = activeBal <= 0 || cl.status === "settled";
             const maturityDate = cropLimitMaturityDate(cl);
             const nextInterestDue = cropLimitNextInterestDueDate(cl);
             const rateInfo = cropLimitDisplayRate(cl);
             const estAccrued =
-              cl.status === "active" && rateInfo
+              !isSettled && rateInfo
                 ? calculateCropAccruedInterest(
                     activeBal,
                     rateInfo.rate,
@@ -215,15 +231,15 @@ export function CropLimitsSection() {
                         <Badge variant="outline">Cycle #{cl.cycleNumber}</Badge>
                       )}
                       <Badge
-                        variant={cl.status === "active" ? "default" : "secondary"}
-                        className={cl.status === "settled" ? "opacity-80" : ""}
+                        variant={!isSettled ? "default" : "secondary"}
+                        className={isSettled ? "opacity-80" : ""}
                       >
-                        {cl.status === "active" ? "Active" : "Settled"}
+                        {!isSettled ? "Active" : "Settled"}
                       </Badge>
                     </div>
                     <p className="mt-0.5 text-xs text-muted-foreground">
                       {cl.lender ? `${cl.lender} · ` : ""}
-                      {cl.status === "settled" && cl.settledDate ? (
+                      {isSettled && cl.settledDate ? (
                         <>
                           Settled <span className="num">{cl.settledDate}</span> · Sanctioned{" "}
                           <span className="num">{money(sanctioned)}</span>
@@ -238,16 +254,16 @@ export function CropLimitsSection() {
                   </div>
                   <div className="text-right">
                     <p className="text-xs uppercase tracking-widest text-muted-foreground">
-                      {cl.status === "active" ? "Principal Limit" : "Remaining Balance"}
+                      {!isSettled ? "Principal Limit" : "Remaining Balance"}
                     </p>
                     <p
                       className={`num text-2xl font-semibold ${
-                        cl.status === "settled" ? "text-muted-foreground" : ""
+                        isSettled ? "text-muted-foreground" : ""
                       }`}
                     >
                       {money(activeBal)}
                     </p>
-                    {cl.status === "settled" && (
+                    {(isSettled || activeBal < sanctioned) && (
                       <p className="num text-[11px] text-muted-foreground">
                         Sanctioned {money(sanctioned)}
                       </p>
@@ -279,23 +295,19 @@ export function CropLimitsSection() {
                   </div>
                   <div>
                     <dt className="text-xs text-muted-foreground">Next 6-Mo Due</dt>
-                    <dd className="num font-medium">
-                      {cl.status === "active" ? nextInterestDue : "—"}
-                    </dd>
+                    <dd className="num font-medium">{!isSettled ? nextInterestDue : "—"}</dd>
                   </div>
                   <div>
                     <dt className="text-xs text-muted-foreground">
-                      {cl.status === "active" && rateInfo ? "Est. Accrued Int." : "Interest Paid"}
+                      {!isSettled && rateInfo ? "Est. Accrued Int." : "Interest Paid"}
                     </dt>
                     <dd className="num font-medium">
-                      {cl.status === "active" && rateInfo
-                        ? money(estAccrued)
-                        : money(totalInterestPaid)}
+                      {!isSettled && rateInfo ? money(estAccrued) : money(totalInterestPaid)}
                     </dd>
                   </div>
                 </dl>
 
-                {cl.status === "active" && (
+                {!isSettled && (
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/80 px-3 py-2 text-xs">
                     <div className="flex items-center gap-2">
                       <Switch
@@ -334,10 +346,12 @@ export function CropLimitsSection() {
                       {[...cl.payments].reverse().map((p) => (
                         <li
                           key={p.id}
-                          className="flex flex-wrap items-center justify-between gap-2 rounded px-2 py-1 odd:bg-muted/30"
+                          className="flex flex-wrap items-center justify-between gap-2 rounded px-2 py-1.5 odd:bg-muted/30"
                         >
                           <span className="min-w-0">
-                            <span className="num text-muted-foreground">{p.date}</span>{" "}
+                            <span className="num text-muted-foreground">
+                              {formatTxDateTime(p.date, p.time)}
+                            </span>{" "}
                             <Badge variant="outline" className="mx-1 text-[10px]">
                               {p.type === "interest_only" ? "Interest Only" : "Settled"}
                             </Badge>
@@ -362,10 +376,44 @@ export function CropLimitsSection() {
                             )}
                             {p.note && <span className="text-muted-foreground"> · {p.note}</span>}
                           </span>
-                          <span className="num shrink-0 font-medium">
-                            {p.principalPaid > 0
-                              ? `${money(p.totalPaid)} (${money(p.principalPaid)} + ${money(p.interestPaid)} int)`
-                              : `${money(p.interestPaid)} int`}
+                          <span className="flex shrink-0 items-center gap-2">
+                            <span className="num font-medium">
+                              {p.principalPaid > 0
+                                ? `${money(p.totalPaid)} (${money(p.principalPaid)} + ${money(p.interestPaid)} int)`
+                                : `${money(p.interestPaid)} int`}
+                            </span>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="h-6 px-2 text-xs"
+                              aria-label={`Edit payment ${p.date}`}
+                              onClick={() => setEditPayment({ limitId: cl.id, paymentId: p.id })}
+                            >
+                              <Pencil className="size-3" /> Edit
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="h-6 px-2 text-xs text-destructive"
+                              aria-label={`Delete payment ${p.date}`}
+                              onClick={async () => {
+                                if (
+                                  !(await ask({
+                                    title: "Delete crop loan payment?",
+                                    description: `This removes the payment from ${cl.name}, deletes its linked transaction from Transactions, and restores ${money(p.totalPaid)} to the linked account.`,
+                                  }))
+                                )
+                                  return;
+                                update((d) => deleteCropLimitPayment(d, cl.id, p.id));
+                                toast.success(
+                                  "Crop loan payment deleted and account balance restored",
+                                );
+                              }}
+                            >
+                              <Trash2 className="size-3" /> Delete
+                            </Button>
                           </span>
                         </li>
                       ))}
@@ -374,21 +422,27 @@ export function CropLimitsSection() {
                 )}
 
                 <div className="mt-4 flex flex-wrap gap-2">
-                  {cl.status === "active" ? (
-                    <>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setModal({ kind: "interest", limit: cl })}
-                      >
-                        <CalendarClock className="size-4" /> Pay Interest Only
-                      </Button>
-                      <Button size="sm" onClick={() => setModal({ kind: "settle", limit: cl })}>
-                        <RefreshCw className="size-4" /> Settle &amp; Renew Limit
-                      </Button>
-                    </>
-                  ) : (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={isSettled}
+                    onClick={() => setModal({ kind: "interest", limit: cl })}
+                  >
+                    <CalendarClock className="size-4" /> Pay Interest Only
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={isSettled ? "outline" : "default"}
+                    disabled={isSettled}
+                    onClick={() => setModal({ kind: "settle", limit: cl })}
+                  >
+                    Settle Limit
+                  </Button>
+                  {isSettled && (
                     <Button
+                      type="button"
                       size="sm"
                       onClick={() => {
                         update((d) => renewCropLimit(d, cl.id, todayStr));
@@ -397,10 +451,19 @@ export function CropLimitsSection() {
                         );
                       }}
                     >
-                      <RefreshCw className="size-4" /> Re-issue Limit
+                      <RefreshCw className="size-4" /> Re-issue
                     </Button>
                   )}
                   <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void downloadCropLimitPdf(data, cl)}
+                  >
+                    <Printer className="size-4" /> Print / Download PDF
+                  </Button>
+                  <Button
+                    type="button"
                     variant="ghost"
                     size="sm"
                     onClick={() => {
@@ -421,6 +484,7 @@ export function CropLimitsSection() {
                     {t("edit")}
                   </Button>
                   <Button
+                    type="button"
                     variant="ghost"
                     size="sm"
                     className="text-destructive"
@@ -570,6 +634,7 @@ export function CropLimitsSection() {
       </div>
 
       <CropLimitActionDialog modal={modal} onClose={() => setModal(null)} />
+      <CropLimitPaymentEditDialog target={editPayment} onClose={() => setEditPayment(null)} />
     </>
   );
 }
@@ -585,7 +650,7 @@ function CropLimitActionDialog({ modal, onClose }: { modal: ActionModal; onClose
       <DialogContent className="block max-h-[85vh] supports-[height:100dvh]:max-h-[85dvh] w-[calc(100vw-1.5rem)] max-w-lg overflow-y-auto overscroll-contain p-0">
         <DialogHeader className="border-b border-border px-5 py-4 pr-12 text-left">
           <DialogTitle>
-            {modal?.kind === "interest" ? "Pay Interest Only" : "Settle & Renew Limit"}
+            {modal?.kind === "interest" ? "Pay Interest Only" : "Settle Limit"}
           </DialogTitle>
         </DialogHeader>
         {modal && (
@@ -613,34 +678,38 @@ function CropLimitActionForm({
   const { data, update } = useFinance();
   const { t } = useT();
   const initDate = today();
-  const cashBankAccounts = visibleAccounts(data).filter((a) =>
-    ["checking", "savings", "cash"].includes(a.type),
+  const paymentAccounts = visibleAccounts(data).filter(
+    (a) => !isLongTermDebt(a) && a.type !== "receivable",
   );
+  const remainingPrincipal = cropLimitActiveBalance(limit);
   const knownRate = cropLimitDisplayRate(limit)?.rate;
   const defaultInterest = knownRate
-    ? calculateCropAccruedInterest(
-        limit.principalLimit,
-        knownRate,
-        limit.interestStartDate,
-        initDate,
-      )
+    ? calculateCropAccruedInterest(remainingPrincipal, knownRate, limit.interestStartDate, initDate)
     : 0;
 
   const [paymentDate, setPaymentDate] = useState(initDate);
   const [paymentTime, setPaymentTime] = useState(() => nowTime());
   const [accountId, setAccountId] = useState("");
+  const [principalAmount, setPrincipalAmount] = useState(() =>
+    formatMoneyInput(remainingPrincipal),
+  );
   const [interestAmount, setInterestAmount] = useState(
     defaultInterest > 0 ? formatMoneyInput(defaultInterest) : "0.00",
   );
   const [timeframeMode, setTimeframeMode] = useState<"auto" | "6" | "12">("auto");
   const [note, setNote] = useState("");
+  const submittedRef = useRef(false);
 
+  const parsedPrincipal = Math.round((Number(principalAmount) || 0) * 100) / 100;
   const parsedInterest = Math.round((Number(interestAmount) || 0) * 100) / 100;
+  const parsedPrincipalCents = cents(parsedPrincipal);
+  const remainingPrincipalCents = cents(remainingPrincipal);
+
   const fallbackMonths = kind === "interest" ? 6 : limit.cycleMonths;
   const overrideMonths = timeframeMode === "auto" ? undefined : Number(timeframeMode);
   const tf = cropLimitTimeframe(limit.interestStartDate, paymentDate, fallbackMonths);
   const impliedRate = calculateImpliedAnnualRate({
-    principalLimit: limit.principalLimit,
+    principalLimit: remainingPrincipal,
     interestAmount: parsedInterest,
     startDate: limit.interestStartDate,
     endDate: paymentDate,
@@ -652,7 +721,7 @@ function CropLimitActionForm({
     setPaymentDate(nextDate);
     if (knownRate && nextDate) {
       const recalc = calculateCropAccruedInterest(
-        limit.principalLimit,
+        remainingPrincipal,
         knownRate,
         limit.interestStartDate,
         nextDate,
@@ -664,7 +733,15 @@ function CropLimitActionForm({
   const nextCycleDue = paymentDate
     ? cropLimitNextInterestDueDate({ interestStartDate: paymentDate })
     : "—";
-  const totalSettleAmount = limit.principalLimit + Math.max(0, parsedInterest);
+
+  const principalAmountValid =
+    kind === "interest" ||
+    (parsedPrincipalCents > 0 && parsedPrincipalCents <= remainingPrincipalCents);
+  const accountValid = !!accountId && data.accounts.some((a) => a.id === accountId);
+  const totalSettleAmount =
+    (Math.max(0, parsedPrincipalCents) + cents(Math.max(0, parsedInterest))) / 100;
+  const remainingAfterSettle =
+    Math.max(0, remainingPrincipalCents - Math.max(0, parsedPrincipalCents)) / 100;
 
   return (
     <div>
@@ -672,7 +749,7 @@ function CropLimitActionForm({
         <div className="rounded-lg border border-border bg-muted/30 p-3 text-sm">
           <div className="flex items-center justify-between gap-2">
             <span className="font-medium">{limit.name}</span>
-            <span className="num font-semibold">{money(limit.principalLimit)}</span>
+            <span className="num font-semibold">{money(remainingPrincipal)}</span>
           </div>
           <p className="mt-1 text-xs text-muted-foreground">
             Interest cycle started <span className="num">{limit.interestStartDate}</span> ·{" "}
@@ -721,6 +798,30 @@ function CropLimitActionForm({
           </div>
         </div>
 
+        {kind === "settle" && (
+          <div className="space-y-1.5">
+            <FieldLabel htmlFor="crop-action-principal" required>
+              Settle Principal Amount
+            </FieldLabel>
+            <MoneyInput
+              id="crop-action-principal"
+              min="0.01"
+              max={formatMoneyInput(remainingPrincipal)}
+              value={principalAmount}
+              onValueChange={setPrincipalAmount}
+            />
+            <p className="text-xs text-muted-foreground">
+              Enter a partial installment or full remaining principal (max{" "}
+              <span className="num font-medium">{money(remainingPrincipal)}</span>).
+            </p>
+            {!principalAmountValid && (
+              <p className="text-xs text-loss">
+                Amount must be greater than zero and cannot exceed {money(remainingPrincipal)}.
+              </p>
+            )}
+          </div>
+        )}
+
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
             <FieldLabel htmlFor="crop-action-interest" required={kind === "interest"}>
@@ -734,19 +835,30 @@ function CropLimitActionForm({
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="crop-action-account">Linked Cash / Bank Account (optional)</Label>
+            <FieldLabel htmlFor="crop-action-account" required>
+              Pay From Account
+            </FieldLabel>
             <NativeSelect
               id="crop-action-account"
+              required
+              aria-required="true"
               value={accountId}
               onChange={(e) => setAccountId(e.target.value)}
             >
-              <option value="">No linked account</option>
-              {cashBankAccounts.map((acc) => (
+              <option value="">Select account…</option>
+              {paymentAccounts.map((acc) => (
                 <option key={acc.id} value={acc.id}>
                   {acc.name}
                 </option>
               ))}
             </NativeSelect>
+            {!accountValid && (
+              <p className="text-xs text-loss">
+                {paymentAccounts.length === 0
+                  ? "Add a bank, cash, or card account first."
+                  : "Pay From Account is required."}
+              </p>
+            )}
           </div>
         </div>
 
@@ -762,18 +874,20 @@ function CropLimitActionForm({
           </div>
           {kind === "interest" ? (
             <p className="mt-1 text-xs text-muted-foreground">
-              Principal remains{" "}
-              <span className="num font-medium">{money(limit.principalLimit)}</span>. Interest start
-              date resets to <span className="num font-medium">{paymentDate || "—"}</span> (next
-              6-month due: <span className="num font-medium">{nextCycleDue}</span>).
+              Principal remains <span className="num font-medium">{money(remainingPrincipal)}</span>
+              . Interest start date resets to{" "}
+              <span className="num font-medium">{paymentDate || "—"}</span> (next 6-month due:{" "}
+              <span className="num font-medium">{nextCycleDue}</span>).
             </p>
           ) : (
             <p className="mt-1 text-xs text-muted-foreground">
-              Total settlement:{" "}
+              Payment total:{" "}
               <span className="num font-medium">
-                {money(limit.principalLimit)} principal + {money(Math.max(0, parsedInterest))}{" "}
-                interest = {money(totalSettleAmount)}
-              </span>
+                {money(Math.max(0, parsedPrincipal))} principal +{" "}
+                {money(Math.max(0, parsedInterest))} interest = {money(totalSettleAmount)}
+              </span>{" "}
+              · Remaining principal after payment:{" "}
+              <span className="num font-medium">{money(remainingAfterSettle)}</span>
             </p>
           )}
         </div>
@@ -795,19 +909,23 @@ function CropLimitActionForm({
       >
         {kind === "interest" ? (
           <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="outline" onClick={onClose}>
+            <Button type="button" variant="outline" onClick={onClose}>
               {t("cancel")}
             </Button>
             <Button
-              disabled={!paymentDate || !(parsedInterest > 0)}
+              type="button"
+              disabled={!paymentDate || !(parsedInterest > 0) || !accountValid}
               onClick={() => {
+                if (submittedRef.current) return;
+                if (!paymentDate || !(parsedInterest > 0) || !accountValid) return;
+                submittedRef.current = true;
                 update((d) =>
                   payCropLimitInterest(d, {
                     limitId: limit.id,
                     date: paymentDate,
                     ...(paymentTime ? { time: paymentTime } : {}),
                     interestAmount: parsedInterest,
-                    ...(accountId ? { accountId } : {}),
+                    accountId,
                     ...(overrideMonths ? { overrideMonths } : {}),
                     ...(note.trim() ? { note: note.trim() } : {}),
                   }),
@@ -823,55 +941,40 @@ function CropLimitActionForm({
           </div>
         ) : (
           <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="outline" onClick={onClose}>
+            <Button type="button" variant="outline" onClick={onClose}>
               {t("cancel")}
             </Button>
             <Button
-              variant="secondary"
-              disabled={!paymentDate || parsedInterest < 0}
+              type="button"
+              disabled={
+                !paymentDate || !principalAmountValid || parsedInterest < 0 || !accountValid
+              }
               onClick={() => {
+                if (submittedRef.current) return;
+                if (!paymentDate || !principalAmountValid || parsedInterest < 0 || !accountValid)
+                  return;
+                submittedRef.current = true;
                 update((d) =>
                   settleCropLimit(d, {
                     limitId: limit.id,
                     date: paymentDate,
                     ...(paymentTime ? { time: paymentTime } : {}),
+                    principalAmount: parsedPrincipal,
                     interestAmount: Math.max(0, parsedInterest),
-                    renew: false,
-                    ...(accountId ? { accountId } : {}),
+                    accountId,
                     ...(overrideMonths ? { overrideMonths } : {}),
                     ...(note.trim() ? { note: note.trim() } : {}),
                   }),
                 );
                 toast.success(
-                  `Settled ${limit.name} (${money(totalSettleAmount)}) — transaction logged and balance cleared to ${money(0)}`,
+                  remainingAfterSettle === 0
+                    ? `Settled ${limit.name} (${money(totalSettleAmount)}) — balance cleared to ${money(0)}`
+                    : `Recorded ${money(totalSettleAmount)} installment on ${limit.name} (${money(remainingAfterSettle)} remaining)`,
                 );
                 onClose();
               }}
             >
               Settle Limit
-            </Button>
-            <Button
-              disabled={!paymentDate || parsedInterest < 0}
-              onClick={() => {
-                update((d) =>
-                  settleCropLimit(d, {
-                    limitId: limit.id,
-                    date: paymentDate,
-                    ...(paymentTime ? { time: paymentTime } : {}),
-                    interestAmount: Math.max(0, parsedInterest),
-                    renew: true,
-                    ...(accountId ? { accountId } : {}),
-                    ...(overrideMonths ? { overrideMonths } : {}),
-                    ...(note.trim() ? { note: note.trim() } : {}),
-                  }),
-                );
-                toast.success(
-                  `Settled ${money(totalSettleAmount)}, logged transaction, & renewed ${limit.name} for next ${limit.cycleMonths}-month cycle`,
-                );
-                onClose();
-              }}
-            >
-              <RefreshCw className="size-4" /> Settle &amp; Renew Limit
             </Button>
           </div>
         )}

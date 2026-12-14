@@ -1,7 +1,13 @@
 import {
   accountBalance,
   accountTypeLabel,
+  arhtiyaLoanDays,
+  arhtiyaTotalDueRemaining,
+  arhtiyaTotalPaid,
   categoryLabel,
+  cropLimitActiveBalance,
+  cropLimitDisplayRate,
+  cropLimitSanctionedLimit,
   type FinanceData,
   type Transaction,
 } from "./finance";
@@ -33,12 +39,13 @@ export async function exportExcel(
     txs.flatMap((t) =>
       (t.splits.length ? t.splits : [null]).map((s) => ({
         Date: t.date,
+        Time: t.time ?? "",
         Description: t.description,
         Type: t.kind,
         Account: acc(t.accountId),
         "To Account": acc(t.toAccountId),
         Total: t.amount,
-        Category: s ? categoryLabel(data, s) : "",
+        Category: s ? categoryLabel(data, s) : (t.cropPaymentType ?? t.arhtiyaPaymentType ?? ""),
         "Split amount": s?.amount ?? t.amount,
         Tags: t.tags.join(", "),
         Purpose: t.purpose ?? "",
@@ -55,6 +62,38 @@ export async function exportExcel(
       "Interest %": d.interestRate,
       "Minimum payment": d.minimumPayment,
       "Starting balance": d.startingBalance,
+    })),
+  );
+  add(
+    "Crop Limits",
+    (data.cropLimits ?? []).map((c) => ({
+      Name: c.name,
+      Lender: c.lender ?? "",
+      Cycle: `${c.cycleMonths} Months`,
+      "Cycle #": c.cycleNumber ?? 1,
+      Status: c.status,
+      "Sanctioned Limit": cropLimitSanctionedLimit(c),
+      "Remaining Principal": cropLimitActiveBalance(c),
+      "Annual Rate %": cropLimitDisplayRate(c)?.rate ?? "",
+      "Start Date": c.startDate,
+      "Interest Start Date": c.interestStartDate,
+      "Include in Cash Total": c.includeInTotal ? "Yes" : "No",
+    })),
+  );
+  add(
+    "Arhtiya Loans",
+    (data.arhtiyaLoans ?? []).map((al) => ({
+      Name: al.name,
+      Agent: al.merchantName ?? "",
+      "Start Date": al.startDate,
+      "End Date": al.endDate,
+      Days: arhtiyaLoanDays(al.startDate, al.endDate),
+      Principal: al.principal,
+      "Annual Rate %": al.annualInterestRate ?? "",
+      "Pro-rata Interest": al.interestAmount,
+      "Total Paid": arhtiyaTotalPaid(al),
+      "Due Remaining": arhtiyaTotalDueRemaining(al),
+      Account: acc(al.accountId),
     })),
   );
   add(

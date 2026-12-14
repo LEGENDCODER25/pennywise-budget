@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { HandCoins, Trash2, Volume2 } from "lucide-react";
+import { Download, HandCoins, Trash2, Volume2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -35,6 +35,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { ReorderItems } from "@/components/finance/ReorderItems";
 import { today, useFinance } from "@/lib/finance-store";
 import { useT } from "@/lib/i18n";
+import { downloadFullReportBundle } from "@/lib/pdf";
 import { SOUNDS, playSound } from "@/lib/sounds";
 
 export const Route = createFileRoute("/accounts")({
@@ -405,6 +406,16 @@ function Accounts() {
       <PageTitle
         title={t("accountsTitle")}
         sub="Opening balance is what the account held when you started tracking. Enter money owed (cards, loans) as a negative number."
+        action={
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void downloadFullReportBundle(data)}
+          >
+            <Download className="size-4" /> Download Full Report (PDF &amp; Excel)
+          </Button>
+        }
       />
       <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
         <Panel>

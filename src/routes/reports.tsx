@@ -9,6 +9,7 @@ import { CategoryPie, IncomeExpenseChart } from "@/components/finance/DashboardC
 import { SpendingStats } from "@/components/finance/SpendingStats";
 import { TransactionDialog } from "@/components/finance/TransactionForm";
 import { exportExcel } from "@/lib/excel";
+import { downloadFullReportBundle } from "@/lib/pdf";
 import {
   cents,
   filterTransactionsByDateRange,
@@ -116,6 +117,16 @@ function Reports() {
               onClick={() => void exportExcel(data, periodTxs, `ledgerly-report-${stamp}.xlsx`)}
             >
               <FileSpreadsheet className="size-4" /> {t("exportExcel")}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                void downloadFullReportBundle(data, periodTxs, `ledgerly-report-${stamp}`)
+              }
+            >
+              <Download className="size-4" /> Download Full Report (PDF &amp; Excel)
             </Button>
             <Button
               variant="outline"

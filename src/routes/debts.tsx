@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { Sprout } from "lucide-react";
+import { Printer, Sprout } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,6 +8,13 @@ import { Progress } from "@/components/ui/progress";
 import { PageTitle, Panel } from "@/components/finance/AppShell";
 import { useConfirm } from "@/components/finance/ConfirmDialog";
 import { CropLimitsSection } from "@/components/finance/CropLimitsSection";
+import {
+  ArhtiyaLoanCards,
+  ArhtiyaLoanFormFields,
+  arhtiyaFormFromLoan,
+  makeBlankArhtiyaForm,
+  type ArhtiyaFormState,
+} from "@/components/finance/ArhtiyaLoansSection";
 import { InlineRename } from "@/components/finance/InlineRename";
 import { MoneyInput, formatMoneyInput } from "@/components/finance/MoneyInput";
 import { FieldLabel } from "@/components/finance/RequiredLabel";
@@ -23,6 +30,7 @@ import {
 } from "@/lib/finance";
 import { useFinance } from "@/lib/finance-store";
 import { useT } from "@/lib/i18n";
+import { downloadDebtPdf } from "@/lib/pdf";
 
 export const Route = createFileRoute("/debts")({
   head: () => ({
@@ -68,8 +76,12 @@ function Debts() {
   const ask = useConfirm();
   const [form, setForm] = useState<Form>(blank);
   const [editId, setEditId] = useState<string | null>(null);
+  const [loanFormKind, setLoanFormKind] = useState<"standard" | "arhtiya">("standard");
+  const [arhtiyaForm, setArhtiyaForm] = useState<ArhtiyaFormState>(() => makeBlankArhtiyaForm());
+  const [editArhtiyaId, setEditArhtiyaId] = useState<string | null>(null);
   const [section, setSection] = useState<"debts" | "crop">("debts");
   const activeCropCount = (data.cropLimits ?? []).filter((c) => c.status === "active").length;
+  const standardAndArhtiyaCount = data.debts.length + (data.arhtiyaLoans ?? []).length;
 
   const save = () => {
     if (!form.name.trim()) return;
@@ -130,7 +142,7 @@ function Debts() {
               : "text-muted-foreground hover:text-foreground"
           }`}
         >
-          Debts &amp; Loans ({data.debts.length})
+          Debts &amp; Loans ({standardAndArhtiyaCount})
         </button>
         <button
           type="button"
@@ -151,11 +163,20 @@ function Debts() {
       ) : (
         <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
           <div className="space-y-4">
-            {data.debts.length === 0 && (
+            {standardAndArhtiyaCount === 0 && (
               <Panel>
                 <p className="text-sm text-muted-foreground">No debts tracked.</p>
               </Panel>
             )}
+            <ArhtiyaLoanCards
+              onEditLoan={(loan) => {
+                setEditId(null);
+                setForm(blank);
+                setLoanFormKind("arhtiya");
+                setEditArhtiyaId(loan.id);
+                setArhtiyaForm(arhtiyaFormFromLoan(loan));
+              }}
+            />
             {data.debts.map((d) => {
               const remaining = debtRemaining(data, d.id);
               const paidPct = d.principal > 0 ? ((d.principal - remaining) / d.principal) * 100 : 0;
@@ -248,16 +269,26 @@ function Debts() {
                       </ul>
                     )}
                   </div>
-                  <div className="mt-3 flex gap-2">
+                  <div className="mt-3 flex flex-wrap gap-2">
                     <Button variant="outline" size="sm" asChild>
                       <Link to="/transactions" search={{ account: "", category: "", tag: "" }}>
                         Record payment
                       </Link>
                     </Button>
                     <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void downloadDebtPdf(data, d)}
+                    >
+                      <Printer className="size-4" /> Print / Download PDF
+                    </Button>
+                    <Button
                       variant="ghost"
                       size="sm"
                       onClick={() => {
+                        setEditArhtiyaId(null);
+                        setLoanFormKind("standard");
                         setEditId(d.id);
                         setForm({
                           name: d.name,
@@ -298,48 +329,106 @@ function Debts() {
               );
             })}
           </div>
-          <Panel title={editId ? "Edit debt" : "New debt or loan"}>
-            <div className="space-y-3">
-              {FIELDS.map(([k, label, kind, req]) => (
-                <div key={k} className="space-y-1.5">
-                  <FieldLabel htmlFor={`debt-${k}`} required={req}>
-                    {label}
-                  </FieldLabel>
-                  {kind === "money" ? (
-                    <MoneyInput
-                      id={`debt-${k}`}
-                      value={form[k]}
-                      onValueChange={(val) => setForm({ ...form, [k]: val })}
-                    />
-                  ) : (
-                    <Input
-                      id={`debt-${k}`}
-                      type={kind}
-                      step="0.01"
-                      className={kind === "number" ? "num" : ""}
-                      value={form[k]}
-                      onChange={(e) => setForm({ ...form, [k]: e.target.value })}
-                    />
+          <Panel
+            title={
+              loanFormKind === "arhtiya"
+                ? editArhtiyaId
+                  ? "Edit Arhtiya loan"
+                  : "New Arhtiya loan"
+                : editId
+                  ? "Edit debt"
+                  : "New debt or loan"
+            }
+          >
+            <div
+              role="group"
+              aria-label="Loan type"
+              className="mb-4 grid grid-cols-2 gap-1 rounded-lg border border-border bg-muted/40 p-1"
+            >
+              <button
+                type="button"
+                aria-pressed={loanFormKind === "standard"}
+                onClick={() => {
+                  setLoanFormKind("standard");
+                  setEditArhtiyaId(null);
+                }}
+                className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition ${
+                  loanFormKind === "standard"
+                    ? "bg-gradient-to-r from-slate-800 via-blue-900 to-sky-900 text-white shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                Standard Debt / Loan
+              </button>
+              <button
+                type="button"
+                aria-pressed={loanFormKind === "arhtiya"}
+                onClick={() => {
+                  setLoanFormKind("arhtiya");
+                  setEditId(null);
+                }}
+                className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition ${
+                  loanFormKind === "arhtiya"
+                    ? "bg-gradient-to-r from-slate-800 via-blue-900 to-sky-900 text-white shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                Merchant / Arhtiya Loan
+              </button>
+            </div>
+            {loanFormKind === "arhtiya" ? (
+              <ArhtiyaLoanFormFields
+                form={arhtiyaForm}
+                onChange={setArhtiyaForm}
+                editId={editArhtiyaId}
+                onCancel={() => {
+                  setEditArhtiyaId(null);
+                  setArhtiyaForm(makeBlankArhtiyaForm());
+                }}
+              />
+            ) : (
+              <div className="space-y-3">
+                {FIELDS.map(([k, label, kind, req]) => (
+                  <div key={k} className="space-y-1.5">
+                    <FieldLabel htmlFor={`debt-${k}`} required={req}>
+                      {label}
+                    </FieldLabel>
+                    {kind === "money" ? (
+                      <MoneyInput
+                        id={`debt-${k}`}
+                        value={form[k]}
+                        onValueChange={(val) => setForm({ ...form, [k]: val })}
+                      />
+                    ) : (
+                      <Input
+                        id={`debt-${k}`}
+                        type={kind}
+                        step="0.01"
+                        className={kind === "number" ? "num" : ""}
+                        value={form[k]}
+                        onChange={(e) => setForm({ ...form, [k]: e.target.value })}
+                      />
+                    )}
+                  </div>
+                ))}
+                <div className="flex gap-2">
+                  <Button onClick={save} disabled={!form.name.trim()}>
+                    {editId ? t("save") : "Add debt"}
+                  </Button>
+                  {editId && (
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        setEditId(null);
+                        setForm(blank);
+                      }}
+                    >
+                      {t("cancel")}
+                    </Button>
                   )}
                 </div>
-              ))}
-              <div className="flex gap-2">
-                <Button onClick={save} disabled={!form.name.trim()}>
-                  {editId ? t("save") : "Add debt"}
-                </Button>
-                {editId && (
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      setEditId(null);
-                      setForm(blank);
-                    }}
-                  >
-                    {t("cancel")}
-                  </Button>
-                )}
               </div>
-            </div>
+            )}
           </Panel>
         </div>
       )}
