@@ -2180,7 +2180,7 @@ describe("Merchant / Commission Agent Loan (Arhtiya Loan)", () => {
     // Create Arhtiya loan with direct interest entry (reverse-calculates rate -> 10%)
     const created = saveArhtiyaLoan(base, {
       name: "Mandi Advance",
-      merchantName: "Sharma Traders",
+      merchantName: "Singh Traders",
       principal: 20000,
       startDate: "2026-01-01",
       endDate: "2026-03-15", // 73 days

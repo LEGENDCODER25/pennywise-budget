@@ -440,6 +440,7 @@ describe("DebtsPage Crop Limit / Revolving Loan & PDF/Excel Export UI", () => {
         <ConfirmProvider>
           <DebtsPage />
           <TransactionsPage />
+          <AccountDetailPage />
         </ConfirmProvider>
       </FinanceProvider>,
     );
@@ -455,7 +456,18 @@ describe("DebtsPage Crop Limit / Revolving Loan & PDF/Excel Export UI", () => {
     const afterSettle = JSON.parse(localStorage.getItem("ledgerly:data:v1") ?? "{}") as FinanceData;
     expect(accountBalance(afterSettle, "bank-1")).toBe(4000);
     expect(afterSettle.transactions).toHaveLength(1);
+    expect(screen.getAllByText("$4,000.00").length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: /^Settle Limit$/i })).toBeDisabled();
+
+    // Edit settlement principal 1000 -> 500: account balance adjusts by 500 once (4000 -> 4500)
+    fireEvent.click(screen.getByRole("button", { name: /Edit payment/i }));
+    fireEvent.change(screen.getByLabelText(/Settle Principal Amount/i), {
+      target: { value: "50000" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Save Changes/i }));
+    const afterEdit = JSON.parse(localStorage.getItem("ledgerly:data:v1") ?? "{}") as FinanceData;
+    expect(accountBalance(afterEdit, "bank-1")).toBe(4500);
+    expect(screen.getAllByText("$4,500.00").length).toBeGreaterThan(0);
 
     // Click Delete button right next to Edit on the payment row, confirm in-app modal
     const delBtn = screen.getByRole("button", { name: /Delete payment/i });

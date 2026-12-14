@@ -447,7 +447,7 @@ export function ArhtiyaLoanFormFields({
         <Label htmlFor="arhtiya-merchant">Merchant / Commission Agent (optional)</Label>
         <Input
           id="arhtiya-merchant"
-          placeholder="e.g. Sharma Commission Agency"
+          placeholder="e.g. Singh Traders"
           value={form.merchantName}
           onChange={(e) => onChange({ ...form, merchantName: e.target.value })}
         />
