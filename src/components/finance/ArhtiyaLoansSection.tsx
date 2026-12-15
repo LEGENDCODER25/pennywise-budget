@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
-import { Switch } from "@/components/ui/switch";
 import { Panel } from "@/components/finance/AppShell";
 import { useConfirm } from "@/components/finance/ConfirmDialog";
 import {
@@ -50,7 +49,6 @@ export interface ArhtiyaFormState {
   annualInterestRate: string;
   interestAmount: string;
   accountId: string;
-  depositPrincipal: boolean;
 }
 
 export const makeBlankArhtiyaForm = (): ArhtiyaFormState => {
@@ -64,7 +62,6 @@ export const makeBlankArhtiyaForm = (): ArhtiyaFormState => {
     annualInterestRate: "",
     interestAmount: "0.00",
     accountId: "",
-    depositPrincipal: false,
   };
 };
 
@@ -77,7 +74,6 @@ export const arhtiyaFormFromLoan = (loan: ArhtiyaLoan): ArhtiyaFormState => ({
   annualInterestRate: loan.annualInterestRate !== undefined ? String(loan.annualInterestRate) : "",
   interestAmount: formatMoneyInput(loan.interestAmount),
   accountId: loan.accountId,
-  depositPrincipal: !!loan.depositPrincipal,
 });
 
 export function ArhtiyaLoanCards({ onEditLoan }: { onEditLoan: (loan: ArhtiyaLoan) => void }) {
@@ -421,7 +417,6 @@ export function ArhtiyaLoanFormFields({
           : {}),
         interestAmount: parsedInterest,
         accountId: form.accountId,
-        depositPrincipal: form.depositPrincipal,
       }),
     );
     toast.success(editId ? "Arhtiya loan updated" : "Arhtiya loan added");
@@ -533,7 +528,7 @@ export function ArhtiyaLoanFormFields({
 
       <div className="space-y-1.5">
         <FieldLabel htmlFor="arhtiya-account" required>
-          Pay From / Deposit To Account
+          Deposit To / Pay From Account
         </FieldLabel>
         <NativeSelect
           id="arhtiya-account"
@@ -549,20 +544,12 @@ export function ArhtiyaLoanFormFields({
             </option>
           ))}
         </NativeSelect>
+        <p className="text-xs text-muted-foreground">
+          Principal is automatically deposited into this account when creating the loan.
+        </p>
         {!accountValid && (
-          <p className="text-xs text-loss">Pay From / Deposit To Account is required.</p>
+          <p className="text-xs text-loss">Deposit To / Pay From Account is required.</p>
         )}
-      </div>
-
-      <div className="flex items-center justify-between gap-2 rounded-lg border border-border p-2.5">
-        <Label htmlFor="arhtiya-deposit" className="cursor-pointer text-xs leading-snug">
-          Deposit loan principal into selected account
-        </Label>
-        <Switch
-          id="arhtiya-deposit"
-          checked={form.depositPrincipal}
-          onCheckedChange={(checked) => onChange({ ...form, depositPrincipal: checked })}
-        />
       </div>
 
       <div className="flex flex-wrap gap-2 pt-1">

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   accountBalance,
+  addYearsYmd,
   applyAtmMoneyInput,
   applyDefaultSetup,
   arhtiyaInterestRemaining,
@@ -20,6 +21,7 @@ import {
   cropLimitActiveBalance,
   cropLimitAvailableLimit,
   cropLimitDisplayRate,
+  cropLimitExpiryDate,
   cropLimitIncludedTotal,
   cropLimitMaturityDate,
   cropLimitNextInterestDueDate,
@@ -29,6 +31,7 @@ import {
   debtRemaining,
   DEFAULT_ACCOUNTS,
   DEFAULT_CATEGORIES,
+  DEFAULT_CROP_REVOLVING_YEARS,
   deleteArhtiyaLoan,
   deleteArhtiyaPayment,
   deleteCropLimitPayment,
@@ -1690,7 +1693,11 @@ describe("descending chronological transaction sorting", () => {
 });
 
 describe("crop limit / revolving agricultural loan", () => {
-  it("tracks Sanctioned, Used, and Available limits and adds ONLY Available Remaining Limit to Total Cash when enabled", () => {
+  it("tracks Sanctioned, Used, Available limits, and 10-year revolving expiry without adding Crop Limit to Total Cash", () => {
+    expect(DEFAULT_CROP_REVOLVING_YEARS).toBe(10);
+    expect(addYearsYmd("2026-01-01", 10)).toBe("2036-01-01");
+    expect(addYearsYmd("2024-02-29", 10)).toBe("2034-02-28");
+
     const base = data();
     const baseTotal = totalBalance(base);
     const baseNet = netWorth(base);
@@ -1717,23 +1724,24 @@ describe("crop limit / revolving agricultural loan", () => {
       ],
     };
     expect(cropLimitIncludedTotal(excluded)).toBe(0);
+    expect(cropLimitExpiryDate(excluded.cropLimits[0]!)).toBe("2036-01-01");
     expect(totalBalance(excluded)).toBe(baseTotal);
     expect(netWorth(excluded)).toEqual(baseNet);
     expect(debtRemaining(excluded, "loan")).toBe(baseDebt);
 
+    // Even if a legacy record had includeInTotal: true, Crop Limits are never added to Total Cash
     const included: FinanceData = {
       ...excluded,
       cropLimits: excluded.cropLimits.map((c) => ({ ...c, includeInTotal: true })),
     };
     expect(cropLimitAvailableLimit(included.cropLimits[0]!)).toBe(10000);
     expect(cropLimitUsedPrincipal(included.cropLimits[0]!)).toBe(0);
-    expect(cropLimitIncludedTotal(included)).toBe(10000);
-    expect(totalBalance(included)).toBe(baseTotal + 10000);
+    expect(cropLimitIncludedTotal(included)).toBe(0);
+    expect(totalBalance(included)).toBe(baseTotal);
     expect(netWorth(included)).toEqual(baseNet);
     expect(debtRemaining(included, "loan")).toBe(baseDebt);
 
-    // Drawing $4,000 into Checking adds +$4,000 to Checking and drops Available Limit from $10,000 -> $6,000,
-    // conserving Total Cash (no double counting).
+    // Drawing $4,000 into Checking adds +$4,000 to Checking and drops Available Limit from $10,000 -> $6,000
     const bankAcc = included.accounts.find((a) => a.type === "checking")!;
     const afterDraw = transferCropLimitToAccount(included, {
       limitId: "cl-1",
@@ -1744,11 +1752,10 @@ describe("crop limit / revolving agricultural loan", () => {
     });
     expect(cropLimitUsedPrincipal(afterDraw.cropLimits[0]!)).toBe(4000);
     expect(cropLimitAvailableLimit(afterDraw.cropLimits[0]!)).toBe(6000);
-    expect(cropLimitIncludedTotal(afterDraw)).toBe(6000);
-    expect(totalBalance(afterDraw)).toBe(baseTotal + 10000);
+    expect(cropLimitIncludedTotal(afterDraw)).toBe(0);
+    expect(totalBalance(afterDraw)).toBe(baseTotal + 4000);
 
-    // Settling $4,000 used principal (0 interest) reduces bank by $4,000 and restores Available Limit to $10,000,
-    // so Total Cash never drops twice.
+    // Settling $4,000 used principal (0 interest) reduces bank by $4,000 and restores Available Limit to $10,000
     const afterSettle = settleCropLimit(afterDraw, {
       limitId: "cl-1",
       date: "2026-03-01",
@@ -1758,8 +1765,8 @@ describe("crop limit / revolving agricultural loan", () => {
     });
     expect(cropLimitUsedPrincipal(afterSettle.cropLimits[0]!)).toBe(0);
     expect(cropLimitAvailableLimit(afterSettle.cropLimits[0]!)).toBe(10000);
-    expect(cropLimitIncludedTotal(afterSettle)).toBe(10000);
-    expect(totalBalance(afterSettle)).toBe(baseTotal + 10000);
+    expect(cropLimitIncludedTotal(afterSettle)).toBe(0);
+    expect(totalBalance(afterSettle)).toBe(baseTotal);
   });
 
   it("requires drawing principal before Pay Interest Only / Settle Limit and auto-calculates implied annual rate", () => {
@@ -1942,7 +1949,7 @@ describe("crop limit / revolving agricultural loan", () => {
     expect(accountBalance(startState, "bank-1")).toBe(20000);
     expect(cropLimitUsedPrincipal(startState.cropLimits[0]!)).toBe(5000);
     expect(cropLimitAvailableLimit(startState.cropLimits[0]!)).toBe(3000);
-    expect(totalBalance(startState)).toBe(20000 + 10000 + 3000);
+    expect(totalBalance(startState)).toBe(20000 + 10000);
 
     // Reject settlement exceeding used principal ($5,000) or missing account
     expect(
@@ -1979,7 +1986,7 @@ describe("crop limit / revolving agricultural loan", () => {
     expect(cropLimitAvailableLimit(partial.cropLimits[0]!)).toBe(5000);
     expect(cropLimitSanctionedLimit(partial.cropLimits[0]!)).toBe(8000);
     expect(accountBalance(partial, "bank-1")).toBe(17900);
-    expect(totalBalance(partial)).toBe(17900 + 10000 + 5000);
+    expect(totalBalance(partial)).toBe(17900 + 10000);
     // Cannot Re-issue before used principal hits 0
     expect(renewCropLimit(partial, "cl-r", "2026-04-02")).toBe(partial);
     // Cannot delete the transfer while $2,000 settlement depends on it
@@ -2052,7 +2059,7 @@ describe("crop limit / revolving agricultural loan", () => {
     expect(cropLimitSanctionedLimit(settledCard)).toBe(8000);
     expect(settledCard.settledDate).toBe("2026-07-01");
     expect(accountBalance(settledOnly, "bank-1")).toBe(17400);
-    expect(cropLimitIncludedTotal(settledOnly)).toBe(8000);
+    expect(cropLimitIncludedTotal(settledOnly)).toBe(0);
 
     // 5) Edit final settlement principal down ($2,500 -> $2,000) -> status returns to active with $500 used!
     const finalPaymentId = settledCard.payments[2]!.id;
@@ -2086,6 +2093,7 @@ describe("crop limit / revolving agricultural loan", () => {
     expect(cropLimitSanctionedLimit(reissuedCard)).toBe(8000);
     expect(reissuedCard.startDate).toBe("2026-07-10");
     expect(reissuedCard.interestStartDate).toBe("2026-07-10");
+    expect(reissuedCard.expiryDate).toBe("2036-07-10");
     expect(reissuedCard.cycleNumber).toBe(2);
     expect(reissuedCard.payments).toHaveLength(3);
 
@@ -2118,8 +2126,12 @@ describe("crop limit / revolving agricultural loan", () => {
     });
     expect(legacyNorm.cropLimits[0]?.usedPrincipal).toBe(0);
     expect(legacyNorm.cropLimits[0]?.sanctionedLimit).toBe(8000);
+    expect(legacyNorm.cropLimits[0]?.revolvingYears).toBe(10);
+    expect(legacyNorm.cropLimits[0]?.expiryDate).toBe("2035-01-01");
+    expect(legacyNorm.cropLimits[0]?.includeInTotal).toBe(false);
     expect(legacyNorm.cropLimits[1]?.usedPrincipal).toBe(6000);
     expect(legacyNorm.cropLimits[1]?.legacyOpeningUsed).toBe(6000);
+    expect(legacyNorm.cropLimits[1]?.expiryDate).toBe("2035-06-01");
     expect(cropLimitAvailableLimit(legacyNorm.cropLimits[1]!)).toBe(0);
 
     // Trash & restore preserves cropLimits
@@ -2448,5 +2460,54 @@ describe("Merchant / Commission Agent Loan (Arhtiya Loan)", () => {
     const trashedLoan = deleteArhtiyaLoan(afterDelPay, loan.id);
     expect(trashedLoan.arhtiyaLoans).toHaveLength(0);
     expect(trashedLoan.trash).toHaveLength(1);
+  });
+
+  it("automatically deposits Arhtiya loan principal once on creation and updates or removes that disbursement on edit/delete", () => {
+    const base: FinanceData = {
+      ...emptyData(),
+      accounts: [
+        { id: "bank-1", name: "Checking", type: "checking", openingBalance: 50000 },
+        { id: "cash-1", name: "Wallet", type: "cash", openingBalance: 10000 },
+      ],
+    };
+
+    const created = saveArhtiyaLoan(base, {
+      name: "Auto Deposit Advance",
+      merchantName: "Singh Traders",
+      principal: 20000,
+      startDate: "2026-01-01",
+      endDate: "2026-03-15",
+      annualInterestRate: 10,
+      accountId: "bank-1",
+    });
+    const loan = created.arhtiyaLoans![0]!;
+    expect(loan.depositPrincipal).toBe(true);
+    expect(loan.disbursementTxId).toBeTruthy();
+    expect(created.transactions).toHaveLength(1);
+    expect(created.transactions[0]?.arhtiyaPaymentType).toBe("Arhtiya Loan Disbursement");
+    expect(created.transactions[0]?.kind).toBe("income");
+    expect(accountBalance(created, "bank-1")).toBe(70000);
+
+    // Edit principal & switch deposit account without duplicating disbursement
+    const edited = saveArhtiyaLoan(created, {
+      id: loan.id,
+      name: "Auto Deposit Advance",
+      merchantName: "Singh Traders",
+      principal: 25000,
+      startDate: "2026-01-01",
+      endDate: "2026-03-15",
+      annualInterestRate: 10,
+      accountId: "cash-1",
+    });
+    expect(edited.transactions).toHaveLength(1);
+    expect(edited.transactions[0]?.id).toBe(loan.disbursementTxId);
+    expect(accountBalance(edited, "bank-1")).toBe(50000);
+    expect(accountBalance(edited, "cash-1")).toBe(35000);
+
+    // Deleting loan removes its linked disbursement transaction and restores cash-1
+    const deleted = deleteArhtiyaLoan(edited, loan.id);
+    expect(deleted.arhtiyaLoans).toHaveLength(0);
+    expect(deleted.transactions).toHaveLength(0);
+    expect(accountBalance(deleted, "cash-1")).toBe(10000);
   });
 });

@@ -125,14 +125,14 @@ function Debts() {
         sub={
           section === "debts"
             ? "Link a payment by choosing the debt when you add an expense transaction — it reduces the balance here."
-            : "Track 6-month and 12-month revolving agricultural crop limits, implied interest rates, and cycle renewals."
+            : "Track 10-year revolving agricultural crop limits, transfers to bank accounts, implied interest rates, and cycle renewals."
         }
         action={
           section === "debts" ? (
             <Button
               variant="outline"
               size="sm"
-              className="border-slate-300 bg-slate-100 text-slate-900 hover:bg-slate-200 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+              className="border-2 border-slate-600 bg-slate-200 font-semibold text-slate-900 hover:bg-slate-300 dark:border-slate-400 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
               onClick={() => setSection("crop")}
             >
               <Sprout className="size-4" /> Crop Limit / Revolving Loan ({activeCropCount})
@@ -141,7 +141,7 @@ function Debts() {
             <Button
               variant="outline"
               size="sm"
-              className="border-slate-300 bg-slate-100 text-slate-900 hover:bg-slate-200 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+              className="border-2 border-slate-600 bg-slate-200 font-semibold text-slate-900 hover:bg-slate-300 dark:border-slate-400 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
               onClick={() => setSection("debts")}
             >
               Back to Debts &amp; Loans
@@ -152,17 +152,17 @@ function Debts() {
       <div
         role="tablist"
         aria-label="Debts & Loans sections"
-        className="mb-5 inline-flex flex-wrap gap-1.5 rounded-lg border border-slate-300 bg-slate-100/90 p-1.5 dark:border-slate-700 dark:bg-slate-900/70"
+        className="mb-5 inline-flex flex-wrap gap-2 rounded-lg border border-slate-300 bg-slate-100 p-1.5 dark:border-slate-700 dark:bg-slate-900/70"
       >
         <button
           type="button"
           role="tab"
           aria-selected={section === "debts"}
           onClick={() => setSection("debts")}
-          className={`rounded-md border px-3.5 py-1.5 text-sm font-medium transition ${
+          className={`rounded-md border-2 px-3.5 py-1.5 text-sm font-semibold transition ${
             section === "debts"
               ? "border-transparent bg-gradient-to-r from-slate-800 via-blue-900 to-sky-900 text-white shadow-sm"
-              : "border-slate-300 bg-slate-200/80 text-slate-900 hover:bg-slate-200 dark:border-slate-600 dark:bg-slate-800/80 dark:text-slate-100 dark:hover:bg-slate-700/80"
+              : "border-slate-600 bg-slate-200 text-slate-900 hover:bg-slate-300 dark:border-slate-400 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
           }`}
         >
           Debts &amp; Loans ({standardAndArhtiyaCount})
@@ -172,10 +172,10 @@ function Debts() {
           role="tab"
           aria-selected={section === "crop"}
           onClick={() => setSection("crop")}
-          className={`inline-flex items-center gap-1.5 rounded-md border px-3.5 py-1.5 text-sm font-medium transition ${
+          className={`inline-flex items-center gap-1.5 rounded-md border-2 px-3.5 py-1.5 text-sm font-semibold transition ${
             section === "crop"
               ? "border-transparent bg-gradient-to-r from-slate-800 via-blue-900 to-sky-900 text-white shadow-sm"
-              : "border-slate-300 bg-slate-200/80 text-slate-900 hover:bg-slate-200 dark:border-slate-600 dark:bg-slate-800/80 dark:text-slate-100 dark:hover:bg-slate-700/80"
+              : "border-slate-600 bg-slate-200 text-slate-900 hover:bg-slate-300 dark:border-slate-400 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
           }`}
         >
           <Sprout className="size-4" /> Crop Limit / Revolving Loan ({activeCropCount})
@@ -369,7 +369,7 @@ function Debts() {
               <div
                 role="group"
                 aria-label="Loan type"
-                className="mb-4 grid grid-cols-2 gap-1.5 rounded-lg border border-slate-300 bg-slate-100/90 p-1.5 dark:border-slate-700 dark:bg-slate-900/70"
+                className="mb-4 grid grid-cols-2 gap-2 rounded-lg border border-slate-300 bg-slate-100 p-1.5 dark:border-slate-700 dark:bg-slate-900/70"
               >
                 <button
                   type="button"
@@ -378,10 +378,10 @@ function Debts() {
                     setLoanFormKind("standard");
                     setEditArhtiyaId(null);
                   }}
-                  className={`rounded-md border px-2.5 py-1.5 text-xs font-medium transition ${
+                  className={`rounded-md border-2 px-2.5 py-1.5 text-xs font-semibold transition ${
                     loanFormKind === "standard"
                       ? "border-transparent bg-gradient-to-r from-slate-800 via-blue-900 to-sky-900 text-white shadow-sm"
-                      : "border-slate-300 bg-slate-200/80 text-slate-900 hover:bg-slate-200 dark:border-slate-600 dark:bg-slate-800/80 dark:text-slate-100 dark:hover:bg-slate-700/80"
+                      : "border-slate-600 bg-slate-200 text-slate-900 hover:bg-slate-300 dark:border-slate-400 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
                   }`}
                 >
                   Standard Debt / Loan
@@ -393,10 +393,10 @@ function Debts() {
                     setLoanFormKind("arhtiya");
                     setEditId(null);
                   }}
-                  className={`rounded-md border px-2.5 py-1.5 text-xs font-medium transition ${
+                  className={`rounded-md border-2 px-2.5 py-1.5 text-xs font-semibold transition ${
                     loanFormKind === "arhtiya"
                       ? "border-transparent bg-gradient-to-r from-slate-800 via-blue-900 to-sky-900 text-white shadow-sm"
-                      : "border-slate-300 bg-slate-200/80 text-slate-900 hover:bg-slate-200 dark:border-slate-600 dark:bg-slate-800/80 dark:text-slate-100 dark:hover:bg-slate-700/80"
+                      : "border-slate-600 bg-slate-200 text-slate-900 hover:bg-slate-300 dark:border-slate-400 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
                   }`}
                 >
                   Merchant / Arhtiya Loan

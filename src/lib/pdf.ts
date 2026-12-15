@@ -14,11 +14,11 @@ import {
   categoryLabel,
   cropLimitAvailableLimit,
   cropLimitDisplayRate,
-  cropLimitIncludedTotal,
-  cropLimitMaturityDate,
+  cropLimitExpiryDate,
   cropLimitNextInterestDueDate,
   cropLimitSanctionedLimit,
   cropLimitUsedPrincipal,
+  DEFAULT_CROP_REVOLVING_YEARS,
   debtPaid,
   debtRemaining,
   formatTxDateTime,
@@ -161,9 +161,10 @@ export async function downloadCropLimitPdf(data: FinanceData, limit: CropLimit) 
   const availableBal = cropLimitAvailableLimit(limit);
   const sanctioned = cropLimitSanctionedLimit(limit);
   const rateInfo = cropLimitDisplayRate(limit);
+  const revolvingYears = limit.revolvingYears ?? DEFAULT_CROP_REVOLVING_YEARS;
   const { doc, autoTable, nextY } = await createPdf(
     `Crop Limit Loan Statement — ${limit.name}`,
-    `${limit.cycleMonths}-Month Revolving Cycle #${limit.cycleNumber ?? 1} · Status: ${
+    `${revolvingYears}-Year Revolving Term · ${limit.cycleMonths}-Mo Interest Cycle #${limit.cycleNumber ?? 1} · Status: ${
       limit.status === "settled" ? "Settled" : "Active"
     } · Exported ${stamp}`,
   );
@@ -177,15 +178,15 @@ export async function downloadCropLimitPdf(data: FinanceData, limit: CropLimit) 
       ["Total Sanctioned Limit", pdfMoney(sanctioned)],
       ["Used Principal", pdfMoney(usedBal)],
       ["Available Remaining Limit", pdfMoney(availableBal)],
-      ["Cycle Start Date", limit.startDate],
+      ["Revolving Term", `${revolvingYears} Years`],
+      ["Start Date", limit.startDate],
+      ["Expiry / Renewal Date", cropLimitExpiryDate(limit)],
       ["Interest Start Date", limit.interestStartDate],
-      ["Maturity Date", cropLimitMaturityDate(limit)],
       ["Next 6-Month Interest Due", usedBal > 0 ? cropLimitNextInterestDueDate(limit) : "—"],
       [
         "Annual Interest Rate",
         rateInfo ? `${rateInfo.rate.toFixed(2)}% (${rateInfo.source})` : "Auto on payment",
       ],
-      ["Include Available Limit in Total Cash", limit.includeInTotal ? "Yes" : "No"],
     ],
     theme: "grid",
     headStyles: { fillColor: [30, 58, 138] },
@@ -449,7 +450,6 @@ export async function downloadFullReportPdf(
   const stamp = todayStamp();
   const nw = netWorth(data);
   const cash = totalBalance(data);
-  const cropIncluded = cropLimitIncludedTotal(data);
   const sortedTxs = sortTransactionsDesc(txs, data.transactions);
   const accName = (id?: string) =>
     id ? (data.accounts.find((a) => a.id === id)?.name ?? "Deleted account") : "No linked account";
@@ -467,7 +467,6 @@ export async function downloadFullReportPdf(
       ["Total Assets", pdfMoney(nw.assets)],
       ["Total Debt & Liabilities", pdfMoney(nw.liabilities)],
       ["Net Worth", pdfMoney(nw.net)],
-      ["Crop Limits Included in Cash", pdfMoney(cropIncluded)],
       ["Transactions Included", String(sortedTxs.length)],
     ],
     theme: "grid",

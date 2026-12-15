@@ -7,8 +7,10 @@ import {
   categoryLabel,
   cropLimitAvailableLimit,
   cropLimitDisplayRate,
+  cropLimitExpiryDate,
   cropLimitSanctionedLimit,
   cropLimitUsedPrincipal,
+  DEFAULT_CROP_REVOLVING_YEARS,
   type FinanceData,
   type Transaction,
 } from "./finance";
@@ -70,7 +72,8 @@ export async function exportExcel(
     (data.cropLimits ?? []).map((c) => ({
       Name: c.name,
       Lender: c.lender ?? "",
-      Cycle: `${c.cycleMonths} Months`,
+      "Revolving Term": `${c.revolvingYears ?? DEFAULT_CROP_REVOLVING_YEARS} Years`,
+      "Interest Cycle": `${c.cycleMonths} Months`,
       "Cycle #": c.cycleNumber ?? 1,
       Status: c.status,
       "Total Sanctioned Limit": cropLimitSanctionedLimit(c),
@@ -78,8 +81,8 @@ export async function exportExcel(
       "Available Remaining Limit": cropLimitAvailableLimit(c),
       "Annual Rate %": cropLimitDisplayRate(c)?.rate ?? "",
       "Start Date": c.startDate,
+      "Expiry / Renewal Date": cropLimitExpiryDate(c),
       "Interest Start Date": c.interestStartDate,
-      "Include Available in Cash Total": c.includeInTotal ? "Yes" : "No",
     })),
   );
   add(

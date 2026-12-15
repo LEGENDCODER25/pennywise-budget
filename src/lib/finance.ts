@@ -200,11 +200,15 @@ export interface CropLimit {
   usedPrincipal?: number;
   /** Legacy opening drawn balance preserved for pre-transfer records. */
   legacyOpeningUsed?: number;
+  /** Optional revolving period in years (defaults to 10 years). */
+  revolvingYears?: number;
+  /** Editable revolving limit expiry / renewal date (defaults to startDate + 10 years). */
+  expiryDate?: string;
   cycleMonths: CropCycleMonths;
   startDate: string;
   interestStartDate: string;
   annualInterestRate?: number;
-  includeInTotal: boolean;
+  includeInTotal?: boolean;
   status: "active" | "settled";
   settledDate?: string;
   cycleNumber?: number;
@@ -1427,9 +1431,22 @@ export function normalizeData(raw: unknown): FinanceData {
               Math.max(0, (cents(usedPrincipal) + currentCycleSettledCents) / 100),
             )
           : 0;
+    const revolvingYears =
+      c.revolvingYears !== undefined && Number.isFinite(c.revolvingYears) && c.revolvingYears > 0
+        ? c.revolvingYears
+        : DEFAULT_CROP_REVOLVING_YEARS;
+    const expiryDate =
+      c.expiryDate && /^\d{4}-\d{2}-\d{2}$/.test(c.expiryDate)
+        ? c.expiryDate
+        : c.startDate && /^\d{4}-\d{2}-\d{2}$/.test(c.startDate)
+          ? addYearsYmd(c.startDate, revolvingYears)
+          : undefined;
     return {
       ...c,
       sanctionedLimit: sanctioned,
+      revolvingYears,
+      ...(expiryDate ? { expiryDate } : {}),
+      includeInTotal: false,
       cycleNumber,
       usedPrincipal,
       principalLimit: usedPrincipal,
@@ -1676,12 +1693,9 @@ export const cropLimitActiveBalance = (
   limit: Pick<CropLimit, "status" | "principalLimit" | "usedPrincipal" | "sanctionedLimit">,
 ) => cropLimitUsedPrincipal(limit);
 
-export function cropLimitIncludedTotal(data: FinanceData) {
-  return (
-    (data.cropLimits ?? [])
-      .filter((c) => c.includeInTotal)
-      .reduce((s, c) => s + cents(cropLimitAvailableLimit(c)), 0) / 100
-  );
+export function cropLimitIncludedTotal(_data: FinanceData) {
+  // Crop Limit / Revolving Credit balances are tracked separately and never added to Total Cash/Balance.
+  return 0;
 }
 
 /** Sum of included non-debt account balances: drops when you lend or pay back, rises when you collect or borrow. */
@@ -2498,6 +2512,25 @@ export function addMonthsYmd(date: string, months: number): string {
   return cur;
 }
 
+export const DEFAULT_CROP_REVOLVING_YEARS = 10;
+
+export function addYearsYmd(date: string, years: number): string {
+  const d = parse(date);
+  const y = d.getUTCFullYear() + Math.round(years);
+  const m = d.getUTCMonth();
+  const day = d.getUTCDate();
+  return ymd(new Date(Date.UTC(y, m, Math.min(day, daysIn(y, m)))));
+}
+
+export const cropLimitExpiryDate = (
+  limit: Pick<CropLimit, "startDate" | "revolvingYears" | "expiryDate">,
+) => {
+  if (limit.expiryDate && /^\d{4}-\d{2}-\d{2}$/.test(limit.expiryDate)) {
+    return limit.expiryDate;
+  }
+  return addYearsYmd(limit.startDate, limit.revolvingYears ?? DEFAULT_CROP_REVOLVING_YEARS);
+};
+
 export const cropLimitMaturityDate = (limit: Pick<CropLimit, "startDate" | "cycleMonths">) =>
   addMonthsYmd(limit.startDate, limit.cycleMonths);
 
@@ -2921,9 +2954,12 @@ export function settleCropLimit(
       if (c.id !== limit.id) return c;
       if (shouldRenew) {
         const { settledDate: _sd, legacyOpeningUsed: _lo, ...rest } = c;
+        const years = c.revolvingYears ?? DEFAULT_CROP_REVOLVING_YEARS;
         return {
           ...rest,
           sanctionedLimit: sanctioned,
+          revolvingYears: years,
+          expiryDate: addYearsYmd(params.date, years),
           usedPrincipal: 0,
           principalLimit: 0,
           status: "active" as const,
@@ -3193,9 +3229,12 @@ export function renewCropLimit(data: FinanceData, limitId: string, startDate: st
     cropLimits: limits.map((c) => {
       if (c.id !== limit.id) return c;
       const { settledDate: _sd, legacyOpeningUsed: _lo, ...rest } = c;
+      const years = c.revolvingYears ?? DEFAULT_CROP_REVOLVING_YEARS;
       return {
         ...rest,
         sanctionedLimit: sanctioned,
+        revolvingYears: years,
+        expiryDate: addYearsYmd(startDate, years),
         usedPrincipal: 0,
         principalLimit: 0,
         status: "active" as const,
@@ -3402,7 +3441,12 @@ export function saveArhtiyaLoan(
     interestAmount = 0;
   }
 
-  const shouldDeposit = !!params.depositPrincipal;
+  const shouldDeposit =
+    params.depositPrincipal !== undefined
+      ? params.depositPrincipal
+      : existing
+        ? existing.depositPrincipal !== false
+        : true;
   let nextTransactions = data.transactions;
   let disbursementTxId = existing?.disbursementTxId;
 

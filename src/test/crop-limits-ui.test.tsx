@@ -79,6 +79,12 @@ describe("DebtsPage Crop Limit / Revolving Loan & PDF/Excel Export UI", () => {
     const cropTab = await screen.findByRole("tab", { name: /Crop Limit \/ Revolving Loan/i });
     fireEvent.click(cropTab);
 
+    // Verify Cash toggle was removed and 10-year revolving term defaults automatically
+    expect(screen.queryByLabelText(/Include available limit in Total Cash\/Balance/i)).toBeNull();
+    expect((screen.getByLabelText(/Revolving Term \(Years\)/i) as HTMLInputElement).value).toBe(
+      "10",
+    );
+
     // Add a Crop Limit
     fireEvent.change(screen.getByLabelText(/Limit Name/i), {
       target: { value: "Rabi KCC" },
@@ -89,10 +95,18 @@ describe("DebtsPage Crop Limit / Revolving Loan & PDF/Excel Export UI", () => {
     fireEvent.change(screen.getByLabelText(/Start Date/i), {
       target: { value: "2026-01-01" },
     });
-    fireEvent.click(screen.getByLabelText(/Include available limit in Total Cash\/Balance/i));
+    expect((screen.getByLabelText(/Expiry \/ Renewal Date/i) as HTMLInputElement).value).toBe(
+      "2036-01-01",
+    );
     fireEvent.click(screen.getByRole("button", { name: /Add Crop Limit/i }));
 
     expect(await screen.findByText("Rabi KCC")).toBeInTheDocument();
+    expect(screen.getByText("10-Year Revolving")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Limit Summary" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Action Controls" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("region", { name: "Individual Transaction History" }),
+    ).toBeInTheDocument();
     expect(screen.getAllByText("Total Sanctioned Limit").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Available Remaining Limit").length).toBeGreaterThan(0);
 
@@ -585,17 +599,22 @@ describe("DebtsPage Crop Limit / Revolving Loan & PDF/Excel Export UI", () => {
       "2000.00",
     );
 
-    // Mandatory Pay From / Deposit To Account * blocks submit until chosen
+    // Verify principal deposit toggle was removed and account dropdown is mandatory *
+    expect(screen.queryByLabelText(/Deposit loan principal into selected account/i)).toBeNull();
     const addBtn = screen.getByRole("button", { name: /Add Arhtiya Loan/i });
     expect(addBtn).toBeDisabled();
-    fireEvent.change(screen.getByLabelText(/Pay From \/ Deposit To Account/i), {
+    fireEvent.change(screen.getByLabelText(/Deposit To \/ Pay From Account/i), {
       target: { value: "bank-1" },
     });
     expect(addBtn).toBeEnabled();
     fireEvent.click(addBtn);
 
-    expect(await screen.findByText("Mandi Advance")).toBeInTheDocument();
+    expect((await screen.findAllByText("Mandi Advance")).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByTestId("arhtiya-remaining-Mandi Advance")).toHaveTextContent("$102,000.00");
+    // Auto-deposited principal once: 50,000 + 100,000 = 150,000
+    expect(await screen.findByText("1 of 1 shown")).toBeInTheDocument();
+    const afterCreate = JSON.parse(localStorage.getItem("ledgerly:data:v1") ?? "{}") as FinanceData;
+    expect(accountBalance(afterCreate, "bank-1")).toBe(150000);
 
     // Record partial repayment of $10,000 principal + $500 interest
     fireEvent.click(screen.getByRole("button", { name: /Record Payment/i }));
@@ -607,19 +626,19 @@ describe("DebtsPage Crop Limit / Revolving Loan & PDF/Excel Export UI", () => {
     });
     fireEvent.click(screen.getAllByRole("button", { name: /Record Payment/i }).at(-1)!);
 
-    expect(await screen.findByText("1 of 1 shown")).toBeInTheDocument();
+    expect(await screen.findByText("2 of 2 shown")).toBeInTheDocument();
     expect(screen.getByTestId("arhtiya-remaining-Mandi Advance")).toHaveTextContent("$91,500.00");
     const afterPay = JSON.parse(localStorage.getItem("ledgerly:data:v1") ?? "{}") as FinanceData;
-    expect(accountBalance(afterPay, "bank-1")).toBe(39500);
+    expect(accountBalance(afterPay, "bank-1")).toBe(139500);
 
-    // Delete Arhtiya payment -> restores account to 50000 and removes from Transactions list
+    // Delete Arhtiya payment -> restores account to 150000 and removes repayment from Transactions list (leaving disbursement)
     fireEvent.click(screen.getByRole("button", { name: /Delete Arhtiya payment/i }));
     fireEvent.click(await screen.findByRole("button", { name: /^Delete$/i }));
 
-    expect(await screen.findByText("0 of 0 shown")).toBeInTheDocument();
+    expect(await screen.findByText("1 of 1 shown")).toBeInTheDocument();
     expect(screen.getByTestId("arhtiya-remaining-Mandi Advance")).toHaveTextContent("$102,000.00");
     const afterDel = JSON.parse(localStorage.getItem("ledgerly:data:v1") ?? "{}") as FinanceData;
-    expect(accountBalance(afterDel, "bank-1")).toBe(50000);
+    expect(accountBalance(afterDel, "bank-1")).toBe(150000);
   });
 
   it("applies high-visibility unselected tab styling and auto-scrolls & focuses forms on Edit clicks", async () => {
@@ -702,15 +721,20 @@ describe("DebtsPage Crop Limit / Revolving Loan & PDF/Excel Export UI", () => {
         </FinanceProvider>,
       );
 
-      // High-visibility unselected tabs & sub-tabs
+      // High-visibility dark-outlined unselected tabs & sub-tabs
       const cropTab = await screen.findByRole("tab", { name: /Crop Limit \/ Revolving Loan/i });
-      expect(cropTab.className).toContain("bg-slate-200/80");
-      expect(cropTab.className).toContain("border-slate-300");
+      expect(cropTab.className).toContain("border-2");
+      expect(cropTab.className).toContain("border-slate-600");
+      expect(cropTab.className).toContain("bg-slate-200");
       expect(cropTab.className).toContain("text-slate-900");
+      expect(cropTab.className).toContain("font-semibold");
 
       const arhtiyaSubTab = screen.getByRole("button", { name: /Merchant \/ Arhtiya Loan/i });
-      expect(arhtiyaSubTab.className).toContain("bg-slate-200/80");
+      expect(arhtiyaSubTab.className).toContain("border-2");
+      expect(arhtiyaSubTab.className).toContain("border-slate-600");
+      expect(arhtiyaSubTab.className).toContain("bg-slate-200");
       expect(arhtiyaSubTab.className).toContain("text-slate-900");
+      expect(arhtiyaSubTab.className).toContain("font-semibold");
 
       // Edit Arhtiya Loan -> smooth scrolls to form & focuses Loan Name
       scrollSpy.mockClear();
