@@ -55,9 +55,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{ask?.title}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {ask?.description ?? t("cantBeUndone")}
-            </AlertDialogDescription>
+            <AlertDialogDescription>{ask?.description ?? t("cantBeUndone")}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel onClick={() => finish(false)}>{t("cancel")}</AlertDialogCancel>

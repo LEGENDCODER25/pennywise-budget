@@ -34,11 +34,7 @@ export function SpendingStats({
   const breakdown = spendingBreakdown(data, txs);
   const cat = breakdown.find((c) => c.categoryId === categoryId);
   const sub = cat?.subs.find((s) => s.id === subId);
-  const level = cat
-    ? sub
-      ? t("levelTags")
-      : t("levelSubcategories")
-    : t("levelCategories");
+  const level = cat ? (sub ? t("levelTags") : t("levelSubcategories")) : t("levelCategories");
   const rows = cat
     ? sub
       ? tagBreakdown(data, cat.categoryId, sub.id, txs).map((t) => ({ id: t.name, ...t }))

@@ -155,9 +155,7 @@ export function TransactionDetailDialog({
             {cropPayment && (
               <div>
                 <dt className="text-xs text-muted-foreground">
-                  {cropPayment.type === "transfer"
-                    ? t("transferBreakdown")
-                    : t("paymentBreakdown")}
+                  {cropPayment.type === "transfer" ? t("transferBreakdown") : t("paymentBreakdown")}
                 </dt>
                 <dd className="num font-medium">
                   {cropPayment.type === "transfer"

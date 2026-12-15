@@ -76,7 +76,7 @@ const LANG_OPTIONS: { value: Language; label: string }[] = [
 
 function Settings() {
   const { data, restore, update } = useFinance();
-  const { t, lang } = useT();
+  const { t, tf, lang, kindLabel } = useT();
   const ask = useConfirm();
   const [purpose, setPurpose] = useState("");
   const shownAccounts = visibleAccounts(data);
@@ -120,13 +120,11 @@ function Settings() {
       const res = await pickBackupFolder();
       if (res) {
         updateAutoBackup({ folderName: res.name });
-        toast.success(`Auto-backup folder set to "${res.name}"`);
+        toast.success(tf("autoBackupFolderSetToast", { name: res.name }));
       }
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return;
-      toast.error(
-        "Folder selection isn't allowed in this browser or frame. Backups will download automatically instead.",
-      );
+      toast.error(t("autoBackupFolderNotAllowedErr"));
     }
   };
 
@@ -140,14 +138,14 @@ function Settings() {
         settings: { ...d.settings, autoBackup: rest },
       };
     });
-    toast("Switched auto-backup destination to browser downloads");
+    toast(t("autoBackupSwitchedDownloadsToast"));
   };
 
   const addPurpose = () => {
     const p = purpose.trim();
     if (!p) return;
     if (data.purposes.some((x) => x.toLowerCase() === p.toLowerCase())) {
-      toast.error("That purpose already exists.");
+      toast.error(t("purposeExistsErr"));
       return;
     }
     update((d) => ({ ...d, purposes: [...d.purposes, p] }));
@@ -175,15 +173,15 @@ function Settings() {
       const { app: _a, exportedAt: _e, ...rest } = parsed as Record<string, unknown>;
       if (
         !(await ask({
-          title: "Replace everything in this browser with this backup?",
-          action: "Restore",
+          title: t("restoreConfirmTitle"),
+          action: t("restore"),
         }))
       )
         return;
       restore(normalizeData(rest));
-      toast.success("Backup restored.");
+      toast.success(t("backupRestoredToast"));
     } catch {
-      toast.error("That file isn't a Ledgerly backup.");
+      toast.error(t("badBackupErr"));
     } finally {
       if (fileRef.current) fileRef.current.value = "";
     }
@@ -204,23 +202,27 @@ function Settings() {
           const { app: _a, exportedAt: _e, ...rest } = parsed as Record<string, unknown>;
           const normalized = normalizeData(rest);
           update((d) => mergeBackup(d, normalized));
-          toast.success("Merged Ledgerly backup into your existing books.");
+          toast.success(t("mergedBackupToast"));
         } else {
           const res = importGenericJson(data, parsed, targetAcc);
           update(() => res.data);
           toast.success(
-            `Imported ${res.added} transaction${res.added === 1 ? "" : "s"}${res.skipped ? ` (${res.skipped} skipped)` : ""}.`,
+            res.skipped
+              ? tf("importedTxSkippedToast", { added: res.added, skipped: res.skipped })
+              : tf("importedTxToast", { added: res.added }),
           );
         }
       } else {
         const res = importCsv(data, text, targetAcc);
         update(() => res.data);
         toast.success(
-          `Imported ${res.added} transaction${res.added === 1 ? "" : "s"}${res.skipped ? ` (${res.skipped} skipped)` : ""}.`,
+          res.skipped
+            ? tf("importedTxSkippedToast", { added: res.added, skipped: res.skipped })
+            : tf("importedTxToast", { added: res.added }),
         );
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not import that file.");
+      toast.error(err instanceof Error ? err.message : t("couldNotImportErr"));
     } finally {
       if (importRef.current) importRef.current.value = "";
     }
@@ -228,13 +230,13 @@ function Settings() {
 
   const savePin = async () => {
     if (!isPin(newPin)) {
-      toast.error("Enter a 4-digit PIN.");
+      toast.error(t("pinInvalidEnter"));
       return;
     }
     if (data.settings.pinHash) {
       const check = await hashPin(oldPin);
       if (check !== data.settings.pinHash) {
-        toast.error("Current PIN is incorrect.");
+        toast.error(t("currentPinIncorrectErr"));
         return;
       }
     }
@@ -242,7 +244,7 @@ function Settings() {
     update((d) => ({ ...d, settings: { ...d.settings, pinHash: hashed } }));
     setOldPin("");
     setNewPin("");
-    toast.success("Trashbin PIN updated.");
+    toast.success(t("trashPinUpdatedToast"));
   };
 
   const currentCurrency = currencyInfo(data.settings.currency);
@@ -251,17 +253,14 @@ function Settings() {
     <>
       <PageTitle title={t("settingsTitle")} sub={t("settingsSub")} />
 
-      <Panel title="Default currency" className="mb-6">
-        <p className="mb-3 text-sm text-muted-foreground">
-          Set your primary currency for the entire app. Switching currency updates symbols and
-          number formatting everywhere without changing your existing numeric amounts.
-        </p>
+      <Panel title={t("defaultCurrencyTitle")} className="mb-6">
+        <p className="mb-3 text-sm text-muted-foreground">{t("defaultCurrencyDesc")}</p>
         <div className="flex flex-wrap items-center gap-4">
           <div className="w-full max-w-xs space-y-1.5">
-            <Label htmlFor="settings-currency">Primary currency</Label>
+            <Label htmlFor="settings-currency">{t("primaryCurrencyLabel")}</Label>
             <NativeSelect
               id="settings-currency"
-              aria-label="Default currency"
+              aria-label={t("defaultCurrencyTitle")}
               value={currentCurrency.code}
               onChange={(e) => {
                 const next = e.target.value as CurrencyCode;
@@ -270,7 +269,7 @@ function Settings() {
                   ...d,
                   settings: { ...d.settings, currency: info.code },
                 }));
-                toast.success(`Default currency set to ${info.code} (${info.symbol})`);
+                toast.success(tf("currencyChangedToast", { code: info.code, symbol: info.symbol }));
               }}
             >
               {CURRENCIES.map((c) => (
@@ -282,7 +281,7 @@ function Settings() {
           </div>
           <div className="rounded-lg border border-border bg-muted/30 px-3.5 py-2 text-sm">
             <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
-              Format preview
+              {t("formatPreviewLabel")}
             </p>
             <p className="num mt-0.5 font-semibold" data-testid="currency-preview">
               {money(123456.78, currentCurrency.code)}
@@ -291,12 +290,8 @@ function Settings() {
         </div>
       </Panel>
 
-      <Panel title="Setup: Default vs. Custom accounts & categories" className="mb-6">
-        <p className="mb-3 text-sm text-muted-foreground">
-          Choose whether to show Default Only (pre-loaded accounts, categories, and subcategories),
-          Custom Only (user-created items only), or Both together. All items remain fully editable,
-          renamable, and deletable.
-        </p>
+      <Panel title={t("setupModeTitle")} className="mb-6">
+        <p className="mb-3 text-sm text-muted-foreground">{t("setupModeDesc")}</p>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div
             role="group"
@@ -305,9 +300,9 @@ function Settings() {
           >
             {(
               [
-                { value: "default", label: "Default Only" },
-                { value: "custom", label: "Custom Only" },
-                { value: "both", label: "Both" },
+                { value: "default", label: t("defaultOnlyOpt") },
+                { value: "custom", label: t("customOnlyOpt") },
+                { value: "both", label: t("bothOpt") },
               ] as { value: SetupMode; label: string }[]
             ).map((opt) => {
               const active = effectiveSetupMode(data) === opt.value;
@@ -324,14 +319,14 @@ function Settings() {
                         ...d,
                         settings: { ...d.settings, setupMode: "custom" },
                       }));
-                      toast("Showing Custom Only accounts and categories");
+                      toast(t("showingCustomOnlyToast"));
                     } else {
                       const nextMode = opt.value;
                       update((d) => applyDefaultSetup(d, nextMode));
                       toast.success(
                         nextMode === "default"
-                          ? "Showing Default Only accounts and categories"
-                          : "Showing Both Default and Custom accounts and categories",
+                          ? t("showingDefaultOnlyToast")
+                          : t("showingBothToast"),
                       );
                     }
                   }}
@@ -349,18 +344,18 @@ function Settings() {
               onClick={() => {
                 const mode = effectiveSetupMode(data) === "both" ? "both" : "default";
                 update((d) => applyDefaultSetup(d, mode));
-                toast.success("Missing default accounts and categories populated");
+                toast.success(t("populatedDefaultsToast"));
               }}
             >
-              Populate missing defaults
+              {t("populateDefaultsBtn")}
             </Button>
           )}
         </div>
       </Panel>
 
-      <Panel title="Default account & category view" className="mb-6">
+      <Panel title={t("defaultViewTitle")} className="mb-6">
         <div className="flex items-center gap-3">
-          <Label htmlFor="default-grid">List</Label>
+          <Label htmlFor="default-grid">{t("listWord")}</Label>
           <Switch
             id="default-grid"
             aria-label="Default grid view"
@@ -372,7 +367,7 @@ function Settings() {
               }))
             }
           />
-          <span className="text-sm">Grid</span>
+          <span className="text-sm">{t("gridWord")}</span>
         </div>
       </Panel>
       <Panel title={t("languageTitle")} className="mb-6">
@@ -395,13 +390,17 @@ function Settings() {
       </Panel>
 
       <Panel title={t("trashTitle")} className="mb-6">
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm text-muted-foreground">
-            {t("trashSub")} ({data.trash.length} item{data.trash.length === 1 ? "" : "s"} in trash)
+            {t("trashSub")} (
+            {data.trash.length === 1
+              ? t("itemsInTrashOne")
+              : tf("itemsInTrashCount", { n: data.trash.length })}
+            )
           </p>
           <Button variant="outline" size="sm" asChild>
             <Link to="/trash">
-              <Lock className="size-4" /> Open Trashbin
+              <Lock className="size-4" /> {t("openTrashbinBtn")}
             </Link>
           </Button>
         </div>
@@ -415,7 +414,7 @@ function Settings() {
           {data.settings.pinHash && (
             <div className="space-y-1.5">
               <FieldLabel htmlFor="settings-old-pin" required>
-                Current 4-digit PIN
+                {t("currentPinLabel")}
               </FieldLabel>
               <Input
                 id="settings-old-pin"
@@ -431,7 +430,7 @@ function Settings() {
           )}
           <div className="space-y-1.5">
             <FieldLabel htmlFor="settings-new-pin" required>
-              {data.settings.pinHash ? "New 4-digit PIN" : "Set 4-digit PIN"}
+              {data.settings.pinHash ? t("newPinLabel") : t("setPinLabel")}
             </FieldLabel>
             <Input
               id="settings-new-pin"
@@ -446,16 +445,14 @@ function Settings() {
           </div>
           <div>
             <Button type="submit" variant="outline" disabled={!isPin(newPin)}>
-              {data.settings.pinHash ? "Change PIN" : "Set PIN"}
+              {data.settings.pinHash ? t("changePinBtn") : t("setPinBtn")}
             </Button>
           </div>
         </form>
       </Panel>
 
-      <Panel title="Purpose options" className="mb-6">
-        <p className="mb-3 text-sm text-muted-foreground">
-          These appear in the Purpose dropdown on every transaction.
-        </p>
+      <Panel title={t("purposeOptionsTitle")} className="mb-6">
+        <p className="mb-3 text-sm text-muted-foreground">{t("purposeOptionsDesc")}</p>
         <ul className="mb-3 flex flex-wrap gap-1.5">
           {data.purposes.map((p) => (
             <li
@@ -469,7 +466,7 @@ function Settings() {
                   if (
                     data.purposes.some((x) => x !== p && x.toLowerCase() === next.toLowerCase())
                   ) {
-                    toast.error("That purpose already exists.");
+                    toast.error(t("purposeExistsErr"));
                     return;
                   }
                   update((d) => ({
@@ -492,15 +489,14 @@ function Settings() {
                 onClick={async () => {
                   if (
                     !(await ask({
-                      title: `Remove "${p}"?`,
-                      description:
-                        "It will stay in the Trashbin for 15 days. Transactions already using it keep their purpose.",
-                      action: "Remove",
+                      title: tf("removePurposeTitle", { name: p }),
+                      description: t("removePurposeDesc"),
+                      action: t("remove"),
                     }))
                   )
                     return;
                   update((d) => moveToTrash(d, "purpose", p));
-                  toast("Purpose moved to Trashbin");
+                  toast(t("purposeMovedTrashToast"));
                 }}
               >
                 <X className="size-3.5" />
@@ -508,7 +504,7 @@ function Settings() {
             </li>
           ))}
           {data.purposes.length === 0 && (
-            <li className="text-xs text-muted-foreground">No options yet</li>
+            <li className="text-xs text-muted-foreground">{t("noOptionsYet")}</li>
           )}
         </ul>
         <form
@@ -522,7 +518,7 @@ function Settings() {
             aria-label="New purpose"
             value={purpose}
             onChange={(e) => setPurpose(e.target.value)}
-            placeholder="Add a purpose, e.g. Travel"
+            placeholder={t("addPurposePlaceholder")}
             className="h-9"
           />
           <Button type="submit" variant="outline" disabled={!purpose.trim()}>
@@ -531,13 +527,10 @@ function Settings() {
         </form>
       </Panel>
 
-      <Panel title="Recurring payments" className="mb-6">
-        <p className="mb-3 text-sm text-muted-foreground">
-          Created when you pick "Repeat" on a new transaction. Due entries are added automatically
-          each time you open the app.
-        </p>
+      <Panel title={t("recurringPaymentsTitle")} className="mb-6">
+        <p className="mb-3 text-sm text-muted-foreground">{t("recurringPaymentsDesc")}</p>
         {data.recurring.length === 0 ? (
-          <p className="text-xs text-muted-foreground">No recurring payments yet</p>
+          <p className="text-xs text-muted-foreground">{t("noRecurringYet")}</p>
         ) : (
           <ul className="divide-y divide-border">
             {data.recurring.map((r) => (
@@ -548,10 +541,10 @@ function Settings() {
                 <div className="min-w-0">
                   <p className="truncate font-medium">{r.template.description}</p>
                   <p className="text-xs text-muted-foreground">
-                    {KIND_LABEL[r.template.kind]} ·{" "}
+                    {kindLabel(r.template.kind, KIND_LABEL[r.template.kind])} ·{" "}
                     <span className="num">{money(r.template.amount)}</span> ·{" "}
-                    {r.frequency === "weekly" ? "every week" : "every month"} · next{" "}
-                    <span className="num">{r.nextDate}</span>
+                    {r.frequency === "weekly" ? t("everyWeekLower") : t("everyMonthLower")} ·{" "}
+                    {t("nextWord")} <span className="num">{r.nextDate}</span>
                   </p>
                 </div>
                 <Button
@@ -561,15 +554,14 @@ function Settings() {
                   onClick={async () => {
                     if (
                       !(await ask({
-                        title: `Stop "${r.template.description}"?`,
-                        description:
-                          "It will stay in the Trashbin for 15 days. Entries already created stay in your books.",
-                        action: "Stop",
+                        title: tf("stopRecurringTitle", { name: r.template.description }),
+                        description: t("stopRecurringDesc"),
+                        action: t("stop"),
                       }))
                     )
                       return;
                     update((d) => moveToTrash(d, "recurring", r.id));
-                    toast("Recurring payment moved to Trashbin");
+                    toast(t("recurringMovedTrashToast"));
                   }}
                 >
                   <Trash2 className="size-4" />
@@ -581,14 +573,10 @@ function Settings() {
       </Panel>
 
       <Panel title={t("backupRestore")}>
-        <p className="mb-4 text-sm text-muted-foreground">
-          The backup includes accounts, categories, sub-categories, tags, transactions, debts and
-          loans, money lent and borrowed, budgets, recurring payments, trash, settings, and stock
-          items.
-        </p>
+        <p className="mb-4 text-sm text-muted-foreground">{t("backupDesc")}</p>
         <div className="flex flex-wrap gap-2">
           <Button onClick={backup}>
-            <Download className="size-4" /> Download Full Backup (.json)
+            <Download className="size-4" /> {t("downloadFullBackupBtn")}
           </Button>
           <Button variant="outline" onClick={() => void exportExcel(data)}>
             <FileSpreadsheet className="size-4" /> {t("exportExcel")}
@@ -598,10 +586,10 @@ function Settings() {
             variant="outline"
             onClick={() => void downloadFullReportBundle(data)}
           >
-            <Download className="size-4" /> Download Full Report (PDF &amp; Excel)
+            <Download className="size-4" /> {t("downloadFullReportBundle")}
           </Button>
           <Button variant="outline" onClick={() => fileRef.current?.click()}>
-            <Upload className="size-4" /> Restore From Backup (.json)
+            <Upload className="size-4" /> {t("restoreBackupBtn")}
           </Button>
           <input
             ref={fileRef}
@@ -616,10 +604,8 @@ function Settings() {
         <div className="mt-6 border-t border-border pt-5">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <h3 className="text-base font-semibold">Auto-Backup</h3>
-              <p className="text-xs text-muted-foreground">
-                Automatically save a full JSON backup on a schedule or whenever your books change.
-              </p>
+              <h3 className="text-base font-semibold">{t("autoBackupTitle")}</h3>
+              <p className="text-xs text-muted-foreground">{t("autoBackupDesc")}</p>
             </div>
             <Switch
               id="auto-backup-toggle"
@@ -631,7 +617,7 @@ function Settings() {
           {autoBackup.enabled && (
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label htmlFor="auto-backup-freq">Frequency</Label>
+                <Label htmlFor="auto-backup-freq">{t("frequencyLabel")}</Label>
                 <NativeSelect
                   id="auto-backup-freq"
                   value={autoBackup.frequency}
@@ -639,37 +625,41 @@ function Settings() {
                     updateAutoBackup({ frequency: e.target.value as AutoBackupFrequency })
                   }
                 >
-                  <option value="daily">Daily</option>
-                  <option value="weekly">Weekly</option>
-                  <option value="on_change">On Change</option>
+                  <option value="daily">{t("freqDaily")}</option>
+                  <option value="weekly">{t("freqWeekly")}</option>
+                  <option value="on_change">{t("freqOnChange")}</option>
                 </NativeSelect>
               </div>
               <div className="space-y-1.5">
-                <Label>Save destination</Label>
+                <Label>{t("saveDestinationLabel")}</Label>
                 <div className="flex flex-wrap items-center gap-2">
                   {canPickFolder ? (
                     <>
                       <Button type="button" variant="outline" size="sm" onClick={chooseFolder}>
                         <FolderOpen className="size-4" />{" "}
                         {autoBackup.folderName
-                          ? `Folder: ${autoBackup.folderName}`
-                          : "Choose folder"}
+                          ? tf("folderPrefix", { name: autoBackup.folderName })
+                          : t("chooseFolderBtn")}
                       </Button>
                       {autoBackup.folderName && (
                         <Button type="button" variant="ghost" size="sm" onClick={clearFolder}>
-                          Use Downloads
+                          {t("useDownloadsBtn")}
                         </Button>
                       )}
                     </>
                   ) : (
-                    <span className="text-sm text-muted-foreground">Browser Downloads (.json)</span>
+                    <span className="text-sm text-muted-foreground">
+                      {t("browserDownloadsJson")}
+                    </span>
                   )}
                 </div>
               </div>
               <p className="text-xs text-muted-foreground sm:col-span-2">
                 {autoBackup.lastBackupAt
-                  ? `Last auto-backup: ${new Date(autoBackup.lastBackupAt).toLocaleString()}`
-                  : "No auto-backup recorded yet."}
+                  ? tf("lastAutoBackupLabel", {
+                      date: new Date(autoBackup.lastBackupAt).toLocaleString(),
+                    })
+                  : t("noAutoBackupYet")}
               </p>
             </div>
           )}
@@ -677,14 +667,10 @@ function Settings() {
 
         <div className="mt-6 border-t border-border pt-5">
           <h3 className="text-base font-semibold">{t("importOtherApp")}</h3>
-          <p className="mt-1 mb-3 text-xs text-muted-foreground">
-            Import a CSV (with Date, Description, Amount columns; optional Category, Subcategory,
-            Account, Notes) or a JSON file from another budgeting app without wiping your current
-            books.
-          </p>
+          <p className="mt-1 mb-3 text-xs text-muted-foreground">{t("importOtherAppDesc")}</p>
           <div className="flex flex-wrap items-end gap-3">
             <div className="w-full max-w-xs space-y-1.5">
-              <Label htmlFor="import-fallback-acc">Default account (when file omits Account)</Label>
+              <Label htmlFor="import-fallback-acc">{t("fallbackAccountLabel")}</Label>
               <NativeSelect
                 id="import-fallback-acc"
                 value={
@@ -695,7 +681,7 @@ function Settings() {
                 onChange={(e) => setFallbackAccountId(e.target.value)}
               >
                 {shownAccounts.length === 0 ? (
-                  <option value="">Account column required</option>
+                  <option value="">{t("accountColRequired")}</option>
                 ) : (
                   shownAccounts.map((a) => (
                     <option key={a.id} value={a.id}>
@@ -706,7 +692,7 @@ function Settings() {
               </NativeSelect>
             </div>
             <Button variant="outline" onClick={() => importRef.current?.click()}>
-              <FileUp className="size-4" /> Import CSV / JSON
+              <FileUp className="size-4" /> {t("importCsvJsonBtn")}
             </Button>
             <input
               ref={importRef}

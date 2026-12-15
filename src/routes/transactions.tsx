@@ -237,7 +237,8 @@ function Ledger() {
                 disabled={activeSelectedIds.length === 0}
                 onClick={() => setPinOpen(true)}
               >
-                <Trash2 className="size-4" /> {tf("deleteWithCount", { n: activeSelectedIds.length })}
+                <Trash2 className="size-4" />{" "}
+                {tf("deleteWithCount", { n: activeSelectedIds.length })}
               </Button>
             )}
             <Button

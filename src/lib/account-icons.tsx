@@ -1295,185 +1295,183 @@ export function IconPicker({
                 setTab(g.id);
                 setSearch("");
               }}
-                className={`rounded px-2 py-0.5 text-xs font-medium transition-colors ${
-                  !q && tab === g.id
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-muted text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {t(g.labelKey)}
-              </button>
-            ))}
-          </div>
-          <Input
-            aria-label="Filter icons"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={t("findIconPlaceholder")}
-            className="h-7 w-24 text-xs sm:w-28"
-          />
+              className={`rounded px-2 py-0.5 text-xs font-medium transition-colors ${
+                !q && tab === g.id
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-muted text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {t(g.labelKey)}
+            </button>
+          ))}
         </div>
-        {!q && tab === "custom" ? (
-          <div className="space-y-3 py-1">
-            <div className="space-y-1.5">
-              <p className="text-xs font-medium text-muted-foreground">{t("monogramTitle")}</p>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {MONOGRAM_COLORS.map((hex) => (
-                  <button
-                    key={hex}
-                    type="button"
-                    aria-label={`Color ${hex}`}
-                    onClick={() => {
-                      setMonoColor(hex);
-                      const encoded = encodeMonogram(hex, monoLetters);
-                      if (encoded) onChange(encoded);
-                    }}
-                    className={`size-5 rounded-full border transition-transform ${
-                      monoColor === hex
-                        ? "scale-110 border-foreground ring-2 ring-primary/40"
-                        : "border-border"
-                    }`}
-                    style={{ backgroundColor: hex }}
-                  />
-                ))}
-                <input
-                  type="color"
-                  aria-label="Custom monogram color"
-                  value={monoColor}
-                  onChange={(e) => {
-                    const hex = e.target.value;
+        <Input
+          aria-label="Filter icons"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder={t("findIconPlaceholder")}
+          className="h-7 w-24 text-xs sm:w-28"
+        />
+      </div>
+      {!q && tab === "custom" ? (
+        <div className="space-y-3 py-1">
+          <div className="space-y-1.5">
+            <p className="text-xs font-medium text-muted-foreground">{t("monogramTitle")}</p>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {MONOGRAM_COLORS.map((hex) => (
+                <button
+                  key={hex}
+                  type="button"
+                  aria-label={`Color ${hex}`}
+                  onClick={() => {
                     setMonoColor(hex);
                     const encoded = encodeMonogram(hex, monoLetters);
                     if (encoded) onChange(encoded);
                   }}
-                  className="h-5 w-7 cursor-pointer rounded border border-border bg-transparent p-0"
+                  className={`size-5 rounded-full border transition-transform ${
+                    monoColor === hex
+                      ? "scale-110 border-foreground ring-2 ring-primary/40"
+                      : "border-border"
+                  }`}
+                  style={{ backgroundColor: hex }}
                 />
-              </div>
-              <div className="flex items-center gap-1.5">
-                <Input
-                  aria-label="Monogram letters"
-                  value={monoLetters}
-                  maxLength={3}
-                  onChange={(e) => {
-                    const next = e.target.value.toUpperCase();
-                    setMonoLetters(next);
-                    const encoded = encodeMonogram(monoColor, next);
-                    if (encoded) onChange(encoded);
-                  }}
-                  placeholder={t("monogramPlaceholder")}
-                  className="h-8 text-xs uppercase"
-                />
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={!encodeMonogram(monoColor, monoLetters)}
-                  onClick={() => {
-                    const encoded = encodeMonogram(monoColor, monoLetters);
-                    if (encoded) onChange(encoded);
-                  }}
-                >
-                  {t("applyWord")}
-                </Button>
-              </div>
-            </div>
-            <div className="border-t border-border pt-2">
-              <p className="mb-1.5 text-xs font-medium text-muted-foreground">
-                {t("uploadCustomImageTitle")}
-              </p>
+              ))}
               <input
-                ref={fileRef}
-                type="file"
-                accept="image/*"
-                aria-label="Upload custom badge image"
-                className="hidden"
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = "";
-                  if (!file) return;
-                  if (!file.type.startsWith("image/")) {
-                    toast.error("Choose an image file (PNG, JPG, WebP, SVG).");
-                    return;
-                  }
-                  if (file.size > 5 * 1024 * 1024) {
-                    toast.error("Image must be under 5 MB.");
-                    return;
-                  }
-                  try {
-                    const dataUrl = await resizeImageToDataUrl(file);
-                    onChange(dataUrl);
-                    toast.success("Custom image applied");
-                  } catch {
-                    toast.error("Could not load that image.");
-                  }
+                type="color"
+                aria-label="Custom monogram color"
+                value={monoColor}
+                onChange={(e) => {
+                  const hex = e.target.value;
+                  setMonoColor(hex);
+                  const encoded = encodeMonogram(hex, monoLetters);
+                  if (encoded) onChange(encoded);
                 }}
+                className="h-5 w-7 cursor-pointer rounded border border-border bg-transparent p-0"
+              />
+            </div>
+            <div className="flex items-center gap-1.5">
+              <Input
+                aria-label="Monogram letters"
+                value={monoLetters}
+                maxLength={3}
+                onChange={(e) => {
+                  const next = e.target.value.toUpperCase();
+                  setMonoLetters(next);
+                  const encoded = encodeMonogram(monoColor, next);
+                  if (encoded) onChange(encoded);
+                }}
+                placeholder={t("monogramPlaceholder")}
+                className="h-8 text-xs uppercase"
               />
               <Button
                 type="button"
-                variant="outline"
                 size="sm"
-                className="w-full"
-                onClick={() => fileRef.current?.click()}
+                variant="outline"
+                disabled={!encodeMonogram(monoColor, monoLetters)}
+                onClick={() => {
+                  const encoded = encodeMonogram(monoColor, monoLetters);
+                  if (encoded) onChange(encoded);
+                }}
               >
-                <ImagePlus className="size-4" /> {t("uploadImageBtn")}
+                {t("applyWord")}
               </Button>
             </div>
           </div>
-        ) : items.length === 0 ? (
-          <p className="py-2 text-center text-xs text-muted-foreground">
-            {t("noMatchingIcons")}
-          </p>
-        ) : (
-          <div
-            className={`grid max-h-44 gap-1 overflow-y-auto pr-0.5 ${compact ? "grid-cols-6" : "grid-cols-6"}`}
-          >
-            {items.map((opt) => {
-              const active = value === opt.key;
-              return (
-                <button
-                  key={opt.key}
-                  type="button"
-                  aria-label={`Icon ${opt.label}`}
-                  aria-pressed={active}
-                  title={opt.label}
-                  onClick={() => {
-                    setCustomInput("");
-                    setMonoLetters("");
-                    onChange(opt.key);
-                  }}
-                  className={`flex h-9 items-center justify-center rounded-md border transition-colors ${
-                    active
-                      ? "border-primary bg-primary/15 ring-2 ring-primary/40"
-                      : "border-border bg-background text-muted-foreground hover:bg-secondary hover:text-foreground"
-                  }`}
-                >
-                  <RenderIconValue keyOrEmoji={opt.key} className="size-5" />
-                </button>
-              );
-            })}
+          <div className="border-t border-border pt-2">
+            <p className="mb-1.5 text-xs font-medium text-muted-foreground">
+              {t("uploadCustomImageTitle")}
+            </p>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              aria-label="Upload custom badge image"
+              className="hidden"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (!file) return;
+                if (!file.type.startsWith("image/")) {
+                  toast.error("Choose an image file (PNG, JPG, WebP, SVG).");
+                  return;
+                }
+                if (file.size > 5 * 1024 * 1024) {
+                  toast.error("Image must be under 5 MB.");
+                  return;
+                }
+                try {
+                  const dataUrl = await resizeImageToDataUrl(file);
+                  onChange(dataUrl);
+                  toast.success("Custom image applied");
+                } catch {
+                  toast.error("Could not load that image.");
+                }
+              }}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="w-full"
+              onClick={() => fileRef.current?.click()}
+            >
+              <ImagePlus className="size-4" /> {t("uploadImageBtn")}
+            </Button>
           </div>
-        )}
-        <div className="flex items-center gap-2 pt-0.5">
-          <span
-            className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-background"
-            title="Selected icon"
-          >
-            <RenderIconValue keyOrEmoji={value || "landmark"} className="size-5" />
-          </span>
-          <Input
-            aria-label="Custom emoji or symbol"
-            value={customInput}
-            maxLength={4}
-            onChange={(e) => {
-              const v = e.target.value;
-              setCustomInput(v);
-              const encoded = encodeCustomInput(v);
-              if (encoded) onChange(encoded);
-            }}
-            placeholder={t("customEmojiPlaceholder")}
-            className="h-8 text-xs"
-          />
         </div>
+      ) : items.length === 0 ? (
+        <p className="py-2 text-center text-xs text-muted-foreground">{t("noMatchingIcons")}</p>
+      ) : (
+        <div
+          className={`grid max-h-44 gap-1 overflow-y-auto pr-0.5 ${compact ? "grid-cols-6" : "grid-cols-6"}`}
+        >
+          {items.map((opt) => {
+            const active = value === opt.key;
+            return (
+              <button
+                key={opt.key}
+                type="button"
+                aria-label={`Icon ${opt.label}`}
+                aria-pressed={active}
+                title={opt.label}
+                onClick={() => {
+                  setCustomInput("");
+                  setMonoLetters("");
+                  onChange(opt.key);
+                }}
+                className={`flex h-9 items-center justify-center rounded-md border transition-colors ${
+                  active
+                    ? "border-primary bg-primary/15 ring-2 ring-primary/40"
+                    : "border-border bg-background text-muted-foreground hover:bg-secondary hover:text-foreground"
+                }`}
+              >
+                <RenderIconValue keyOrEmoji={opt.key} className="size-5" />
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <div className="flex items-center gap-2 pt-0.5">
+        <span
+          className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-background"
+          title="Selected icon"
+        >
+          <RenderIconValue keyOrEmoji={value || "landmark"} className="size-5" />
+        </span>
+        <Input
+          aria-label="Custom emoji or symbol"
+          value={customInput}
+          maxLength={4}
+          onChange={(e) => {
+            const v = e.target.value;
+            setCustomInput(v);
+            const encoded = encodeCustomInput(v);
+            if (encoded) onChange(encoded);
+          }}
+          placeholder={t("customEmojiPlaceholder")}
+          className="h-8 text-xs"
+        />
       </div>
+    </div>
   );
 }

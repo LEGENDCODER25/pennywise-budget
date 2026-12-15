@@ -259,7 +259,7 @@ export const DICT = {
   collectedFromPrefix: { en: "Collected from {name}", pa: "{name} ਤੋਂ ਵਸੂਲੀ" },
   splitPrefix: { en: "Split: {items}", pa: "ਵੰਡ: {items}" },
   directionOverride: { en: "Direction override", pa: "ਦਿਸ਼ਾ ਓਵਰਰਾਈਡ" },
-  defaultOpt: { en: "Default", pa: "ਡਿਫਾਲਟ" },
+  defaultOpt: { en: "Default", pa: "ਪਹਿਲਾਂ ਤੋਂ ਚੁਣਿਆ" },
   creditPlus: { en: "Credit (+)", pa: "ਕ੍ਰੈਡਿਟ (+)" },
   debitMinus: { en: "Debit (-)", pa: "ਡੈਬਿਟ (-)" },
   originalBorrowing: { en: "Original borrowing", pa: "ਮੂਲ ਉਧਾਰ" },
@@ -381,7 +381,7 @@ export const DICT = {
     en: "Opening balance only (no cash deposit)",
     pa: "ਸਿਰਫ਼ ਸ਼ੁਰੂਆਤੀ ਬਕਾਇਆ (ਕੋਈ ਨਕਦ ਜਮ੍ਹਾ ਨਹੀਂ)",
   },
-  defaultModeLabel: { en: "Default mode", pa: "ਡਿਫਾਲਟ ਮੋਡ" },
+  defaultModeLabel: { en: "Default mode", pa: "ਪਹਿਲਾਂ ਤੋਂ ਚੁਣਿਆ ਮੋਡ" },
   statementDateOpt: { en: "Statement Date (optional)", pa: "ਸਟੇਟਮੈਂਟ ਤਾਰੀਖ਼ (ਵਿਕਲਪਿਕ)" },
   dueDateOpt: { en: "Due Date (optional)", pa: "ਭੁਗਤਾਨ ਤਾਰੀਖ਼ (ਵਿਕਲਪਿਕ)" },
   paymentDueDayOpt: { en: "Payment due day (optional)", pa: "ਭੁਗਤਾਨ ਦਾ ਦਿਨ (ਵਿਕਲਪਿਕ)" },
@@ -529,6 +529,11 @@ export const DICT = {
   tabCropLimit: { en: "Crop Limit / Revolving Loan", pa: "ਫਸਲ ਲਿਮਿਟ / ਰਿਵਾਲਵਿੰਗ ਲੋਨ" },
   tabStandardDebt: { en: "Standard Debt / Loan", pa: "ਆਮ ਕਰਜ਼ਾ / ਲੋਨ" },
   tabArhtiyaLoan: { en: "Merchant / Arhtiya Loan", pa: "ਵਪਾਰੀ / ਆੜ੍ਹਤੀਆ ਕਰਜ਼ਾ" },
+  setAsDefaultBtn: { en: "Set as Default", pa: "ਪਹਿਲਾਂ ਤੋਂ ਚੁਣਿਆ ਵਜੋਂ ਸੈੱਟ ਕਰੋ" },
+  defaultTabSavedToast: {
+    en: "Default Debts & Loans tab updated",
+    pa: "ਕਰਜ਼ੇ ਭਾਗ ਦਾ ਪਹਿਲਾਂ ਤੋਂ ਚੁਣਿਆ ਟੈਬ ਸੈੱਟ ਹੋ ਗਿਆ",
+  },
   debtsSubCrop: {
     en: "Track 10-year revolving agricultural crop limits, transfers to bank accounts, implied interest rates, and cycle renewals.",
     pa: "10-ਸਾਲਾ ਰਿਵਾਲਵਿੰਗ ਖੇਤੀਬਾੜੀ ਫਸਲ ਲਿਮਿਟ, ਬੈਂਕ ਖਾਤਿਆਂ ਵਿੱਚ ਟ੍ਰਾਂਸਫਰ, ਵਿਆਜ ਦਰਾਂ ਅਤੇ ਨਵੀਨੀਕਰਨ ਟਰੈਕ ਕਰੋ।",
@@ -578,7 +583,10 @@ export const DICT = {
   // Crop Limit / Revolving Loan
   totalSanctionedLimits: { en: "Total Sanctioned Limits", pa: "ਕੁੱਲ ਮਨਜ਼ੂਰਸ਼ੁਦਾ ਲਿਮਿਟਾਂ" },
   totalSanctionedLimit: { en: "Total Sanctioned Limit", pa: "ਕੁੱਲ ਮਨਜ਼ੂਰਸ਼ੁਦਾ ਲਿਮਿਟ" },
-  activeSettledSummary: { en: "{active} active · {settled} settled", pa: "{active} ਸਰਗਰਮ · {settled} ਨਿਪਟਾਏ" },
+  activeSettledSummary: {
+    en: "{active} active · {settled} settled",
+    pa: "{active} ਸਰਗਰਮ · {settled} ਨਿਪਟਾਏ",
+  },
   usedCropPrincipal: { en: "Used Crop Principal", pa: "ਵਰਤਿਆ ਫਸਲ ਮੂਲ" },
   usedPrincipalLabel: { en: "Used Principal", pa: "ਵਰਤਿਆ ਮੂਲ" },
   availableRemainingShort: { en: "{amount} available remaining", pa: "{amount} ਉਪਲਬਧ ਬਾਕੀ" },
@@ -643,7 +651,7 @@ export const DICT = {
   expiryRenewalDateLabel: { en: "Expiry / Renewal Date", pa: "ਮਿਆਦ ਪੁੱਗਣ / ਨਵੀਨੀਕਰਨ ਤਾਰੀਖ਼" },
   expiryHelperText: {
     en: "Defaults to Start Date + 10 years; adjust manually if your bank sets another date.",
-    pa: "ਡਿਫਾਲਟ ਤੌਰ 'ਤੇ ਸ਼ੁਰੂ ਤਾਰੀਖ਼ + 10 ਸਾਲ; ਬੈਂਕ ਮੁਤਾਬਕ ਲੋੜ ਅਨੁਸਾਰ ਬਦਲੋ।",
+    pa: "ਪਹਿਲਾਂ ਤੋਂ ਚੁਣਿਆ: ਸ਼ੁਰੂ ਤਾਰੀਖ਼ + 10 ਸਾਲ; ਬੈਂਕ ਮੁਤਾਬਕ ਲੋੜ ਅਨੁਸਾਰ ਬਦਲੋ।",
   },
   expiryBeforeStartErr: {
     en: "Expiry date must be on or after Start Date.",
@@ -651,7 +659,10 @@ export const DICT = {
   },
   interestBillingCycleLabel: { en: "Interest Billing Cycle", pa: "ਵਿਆਜ ਬਿਲਿੰਗ ਚੱਕਰ" },
   monthsCountOpt: { en: "{months} Months", pa: "{months} ਮਹੀਨੇ" },
-  annualRateOptLabel: { en: "Annual Interest Rate (% — optional)", pa: "ਸਾਲਾਨਾ ਵਿਆਜ ਦਰ (% — ਵਿਕਲਪਿਕ)" },
+  annualRateOptLabel: {
+    en: "Annual Interest Rate (% — optional)",
+    pa: "ਸਾਲਾਨਾ ਵਿਆਜ ਦਰ (% — ਵਿਕਲਪਿਕ)",
+  },
   leaveBlankAutoCalcPlaceholder: {
     en: "Leave blank to auto-calculate",
     pa: "ਆਪਣੇ ਆਪ ਗਣਨਾ ਲਈ ਖਾਲੀ ਛੱਡੋ",
@@ -918,7 +929,7 @@ export const DICT = {
   // Settings
   settingsTitle: { en: "Settings", pa: "ਸੈਟਿੰਗਾਂ" },
   settingsSub: { en: "Language, security, and data backup.", pa: "ਭਾਸ਼ਾ, ਸੁਰੱਖਿਆ ਅਤੇ ਡਾਟਾ ਬੈਕਅੱਪ।" },
-  defaultCurrencyTitle: { en: "Default currency", pa: "ਡਿਫਾਲਟ ਮੁਦਰਾ" },
+  defaultCurrencyTitle: { en: "Default currency", pa: "ਪਹਿਲਾਂ ਤੋਂ ਚੁਣਿਆ ਮੁਦਰਾ" },
   defaultCurrencyDesc: {
     en: "Set your primary currency for the entire app. Switching currency updates symbols and number formatting everywhere without changing your existing numeric amounts.",
     pa: "ਪੂਰੀ ਐਪ ਲਈ ਆਪਣੀ ਮੁੱਖ ਮੁਦਰਾ ਚੁਣੋ। ਮੁਦਰਾ ਬਦਲਣ ਨਾਲ ਤੁਹਾਡੀਆਂ ਮੌਜੂਦਾ ਰਕਮਾਂ ਬਦਲੇ ਬਿਨਾਂ ਚਿੰਨ੍ਹ ਅਤੇ ਫਾਰਮੈਟ ਅੱਪਡੇਟ ਹੋ ਜਾਂਦੇ ਹਨ।",
@@ -927,23 +938,23 @@ export const DICT = {
   formatPreviewLabel: { en: "Format preview", pa: "ਫਾਰਮੈਟ ਝਲਕ" },
   currencyChangedToast: {
     en: "Default currency set to {code} ({symbol})",
-    pa: "ਡਿਫਾਲਟ ਮੁਦਰਾ {code} ({symbol}) ਸੈੱਟ ਹੋ ਗਈ",
+    pa: "ਪਹਿਲਾਂ ਤੋਂ ਚੁਣਿਆ ਮੁਦਰਾ {code} ({symbol}) ਸੈੱਟ ਹੋ ਗਿਆ",
   },
   setupModeTitle: {
     en: "Setup: Default vs. Custom accounts & categories",
-    pa: "ਸੈੱਟਅੱਪ: ਡਿਫਾਲਟ ਬਨਾਮ ਕਸਟਮ ਖਾਤੇ ਅਤੇ ਸ਼੍ਰੇਣੀਆਂ",
+    pa: "ਸੈੱਟਅੱਪ: ਪਹਿਲਾਂ ਤੋਂ ਚੁਣਿਆ ਬਨਾਮ ਕਸਟਮ ਖਾਤੇ ਅਤੇ ਸ਼੍ਰੇਣੀਆਂ",
   },
   setupModeDesc: {
     en: "Choose whether to show Default Only (pre-loaded accounts, categories, and subcategories), Custom Only (user-created items only), or Both together. All items remain fully editable, renamable, and deletable.",
-    pa: "ਚੁਣੋ ਕਿ ਸਿਰਫ਼ ਡਿਫਾਲਟ, ਸਿਰਫ਼ ਕਸਟਮ (ਤੁਹਾਡੇ ਵੱਲੋਂ ਬਣਾਏ), ਜਾਂ ਦੋਵੇਂ ਇਕੱਠੇ ਦਿਖਾਉਣੇ ਹਨ। ਸਾਰੀਆਂ ਆਈਟਮਾਂ ਨੂੰ ਸੋਧਿਆ ਅਤੇ ਮਿਟਾਇਆ ਜਾ ਸਕਦਾ ਹੈ।",
+    pa: "ਚੁਣੋ ਕਿ ਸਿਰਫ਼ ਪਹਿਲਾਂ ਤੋਂ ਚੁਣਿਆ, ਸਿਰਫ਼ ਕਸਟਮ (ਤੁਹਾਡੇ ਵੱਲੋਂ ਬਣਾਏ), ਜਾਂ ਦੋਵੇਂ ਇਕੱਠੇ ਦਿਖਾਉਣੇ ਹਨ। ਸਾਰੀਆਂ ਆਈਟਮਾਂ ਨੂੰ ਸੋਧਿਆ ਅਤੇ ਮਿਟਾਇਆ ਜਾ ਸਕਦਾ ਹੈ।",
   },
-  defaultOnlyOpt: { en: "Default Only", pa: "ਸਿਰਫ਼ ਡਿਫਾਲਟ" },
+  defaultOnlyOpt: { en: "Default Only", pa: "ਸਿਰਫ਼ ਪਹਿਲਾਂ ਤੋਂ ਚੁਣਿਆ" },
   customOnlyOpt: { en: "Custom Only", pa: "ਸਿਰਫ਼ ਕਸਟਮ" },
   bothOpt: { en: "Both", pa: "ਦੋਵੇਂ" },
-  populateDefaultsBtn: { en: "Populate missing defaults", pa: "ਗੁੰਮ ਡਿਫਾਲਟ ਸ਼ਾਮਲ ਕਰੋ" },
+  populateDefaultsBtn: { en: "Populate missing defaults", pa: "ਗੁੰਮ ਪਹਿਲਾਂ ਤੋਂ ਚੁਣਿਆ ਸ਼ਾਮਲ ਕਰੋ" },
   defaultViewTitle: {
     en: "Default account & category view",
-    pa: "ਡਿਫਾਲਟ ਖਾਤਾ ਅਤੇ ਸ਼੍ਰੇਣੀ ਦਿੱਖ",
+    pa: "ਪਹਿਲਾਂ ਤੋਂ ਚੁਣਿਆ ਖਾਤਾ ਅਤੇ ਸ਼੍ਰੇਣੀ ਦਿੱਖ",
   },
   languageTitle: { en: "Language / ਭਾਸ਼ਾ", pa: "ਭਾਸ਼ਾ / Language" },
   languageDesc: {
@@ -969,7 +980,7 @@ export const DICT = {
   recurringPaymentsTitle: { en: "Recurring payments", pa: "ਦੁਹਰਾਏ ਜਾਣ ਵਾਲੇ ਭੁਗਤਾਨ" },
   recurringPaymentsDesc: {
     en: 'Created when you pick "Repeat" on a new transaction. Due entries are added automatically each time you open the app.',
-    pa: 'ਨਵੇਂ ਲੈਣ-ਦੇਣ \'ਤੇ "ਦੁਹਰਾਓ" ਚੁਣਨ \'ਤੇ ਬਣਦੇ ਹਨ। ਹਰ ਵਾਰ ਐਪ ਖੋਲ੍ਹਣ \'ਤੇ ਬਕਾਇਆ ਐਂਟਰੀਆਂ ਆਪਣੇ ਆਪ ਜੁੜ ਜਾਂਦੀਆਂ ਹਨ।',
+    pa: "ਨਵੇਂ ਲੈਣ-ਦੇਣ 'ਤੇ \"ਦੁਹਰਾਓ\" ਚੁਣਨ 'ਤੇ ਬਣਦੇ ਹਨ। ਹਰ ਵਾਰ ਐਪ ਖੋਲ੍ਹਣ 'ਤੇ ਬਕਾਇਆ ਐਂਟਰੀਆਂ ਆਪਣੇ ਆਪ ਜੁੜ ਜਾਂਦੀਆਂ ਹਨ।",
   },
   noRecurringYet: { en: "No recurring payments yet", pa: "ਅਜੇ ਕੋਈ ਦੁਹਰਾਇਆ ਭੁਗਤਾਨ ਨਹੀਂ ਹੈ" },
   backupRestore: { en: "Backup, Import & Export", pa: "ਬੈਕਅੱਪ, ਆਯਾਤ ਅਤੇ ਨਿਰਯਾਤ" },
@@ -1009,7 +1020,7 @@ export const DICT = {
   },
   fallbackAccountLabel: {
     en: "Default account (when file omits Account)",
-    pa: "ਡਿਫਾਲਟ ਖਾਤਾ (ਜਦੋਂ ਫਾਈਲ ਵਿੱਚ ਖਾਤਾ ਨਾ ਹੋਵੇ)",
+    pa: "ਪਹਿਲਾਂ ਤੋਂ ਚੁਣਿਆ ਖਾਤਾ (ਜਦੋਂ ਫਾਈਲ ਵਿੱਚ ਖਾਤਾ ਨਾ ਹੋਵੇ)",
   },
   accountColRequired: { en: "Account column required", pa: "ਖਾਤਾ ਕਾਲਮ ਲੋੜੀਂਦਾ ਹੈ" },
   importCsvJsonBtn: { en: "Import CSV / JSON", pa: "CSV / JSON ਆਯਾਤ ਕਰੋ" },
@@ -1053,15 +1064,15 @@ export const DICT = {
   },
   showingDefaultOnlyToast: {
     en: "Showing Default Only accounts and categories",
-    pa: "ਸਿਰਫ਼ ਡਿਫਾਲਟ ਖਾਤੇ ਅਤੇ ਸ਼੍ਰੇਣੀਆਂ ਦਿਖਾਈਆਂ ਜਾ ਰਹੀਆਂ ਹਨ",
+    pa: "ਸਿਰਫ਼ ਪਹਿਲਾਂ ਤੋਂ ਚੁਣਿਆ ਖਾਤੇ ਅਤੇ ਸ਼੍ਰੇਣੀਆਂ ਦਿਖਾਈਆਂ ਜਾ ਰਹੀਆਂ ਹਨ",
   },
   showingBothToast: {
     en: "Showing Both Default and Custom accounts and categories",
-    pa: "ਡਿਫਾਲਟ ਅਤੇ ਕਸਟਮ ਦੋਵੇਂ ਖਾਤੇ ਅਤੇ ਸ਼੍ਰੇਣੀਆਂ ਦਿਖਾਈਆਂ ਜਾ ਰਹੀਆਂ ਹਨ",
+    pa: "ਪਹਿਲਾਂ ਤੋਂ ਚੁਣਿਆ ਅਤੇ ਕਸਟਮ ਦੋਵੇਂ ਖਾਤੇ ਅਤੇ ਸ਼੍ਰੇਣੀਆਂ ਦਿਖਾਈਆਂ ਜਾ ਰਹੀਆਂ ਹਨ",
   },
   populatedDefaultsToast: {
     en: "Missing default accounts and categories populated",
-    pa: "ਗੁੰਮ ਡਿਫਾਲਟ ਖਾਤੇ ਅਤੇ ਸ਼੍ਰੇਣੀਆਂ ਸ਼ਾਮਲ ਕੀਤੀਆਂ ਗਈਆਂ",
+    pa: "ਗੁੰਮ ਪਹਿਲਾਂ ਤੋਂ ਚੁਣਿਆ ਖਾਤੇ ਅਤੇ ਸ਼੍ਰੇਣੀਆਂ ਸ਼ਾਮਲ ਕੀਤੀਆਂ ਗਈਆਂ",
   },
   itemsInTrashCount: {
     en: "{n} items in trash",
@@ -1127,8 +1138,14 @@ export const DICT = {
   categoryBudgetDefault: { en: "Category budget", pa: "ਸ਼੍ਰੇਣੀ ਬਜਟ" },
   perMonthSuffix: { en: "{amount} / month", pa: "{amount} / ਮਹੀਨਾ" },
   purposeOptionSub: { en: "Purpose option", pa: "ਉਦੇਸ਼ ਵਿਕਲਪ" },
-  moCropLimitSub: { en: "{months}-mo Crop Limit · {amount}", pa: "{months}-ਮਹੀਨੇ ਫਸਲ ਲਿਮਿਟ · {amount}" },
-  arhtiyaLoanSub: { en: "Merchant / Arhtiya Loan · {amount}", pa: "ਵਪਾਰੀ / ਆੜ੍ਹਤੀਆ ਕਰਜ਼ਾ · {amount}" },
+  moCropLimitSub: {
+    en: "{months}-mo Crop Limit · {amount}",
+    pa: "{months}-ਮਹੀਨੇ ਫਸਲ ਲਿਮਿਟ · {amount}",
+  },
+  arhtiyaLoanSub: {
+    en: "Merchant / Arhtiya Loan · {amount}",
+    pa: "ਵਪਾਰੀ / ਆੜ੍ਹਤੀਆ ਕਰਜ਼ਾ · {amount}",
+  },
   subcategoriesCountSub: { en: "{n} subcategories", pa: "{n} ਉਪ-ਸ਼੍ਰੇਣੀਆਂ" },
   reorderItemAria: { en: "Reorder {name}", pa: "{name} ਦਾ ਕ੍ਰਮ ਬਦਲੋ" },
 } as const;
@@ -1200,8 +1217,7 @@ export const FINANCE_ERR_PA: Record<string, string> = {
   "Choose which split is being returned.": "ਚੁਣੋ ਕਿ ਕਿਹੜੀ ਵੰਡ ਵਾਪਸ ਕੀਤੀ ਜਾ ਰਹੀ ਹੈ।",
   "Choose both accounts.": "ਦੋਵੇਂ ਖਾਤੇ ਚੁਣੋ।",
   "Choose two different accounts.": "ਦੋ ਵੱਖ-ਵੱਖ ਖਾਤੇ ਚੁਣੋ।",
-  "Choose a receivable and a bank or cash account.":
-    "ਇੱਕ ਲੈਣਯੋਗ ਅਤੇ ਇੱਕ ਬੈਂਕ ਜਾਂ ਨਕਦ ਖਾਤਾ ਚੁਣੋ।",
+  "Choose a receivable and a bank or cash account.": "ਇੱਕ ਲੈਣਯੋਗ ਅਤੇ ਇੱਕ ਬੈਂਕ ਜਾਂ ਨਕਦ ਖਾਤਾ ਚੁਣੋ।",
   "Amount exceeds the balance owed.": "ਰਕਮ ਬਕਾਇਆ ਕਰਜ਼ੇ ਤੋਂ ਵੱਧ ਹੈ।",
   "Amount exceeds what you owe.": "ਰਕਮ ਤੁਹਾਡੇ ਬਕਾਏ ਤੋਂ ਵੱਧ ਹੈ।",
   "Choose the original expense.": "ਮੂਲ ਖਰਚਾ ਚੁਣੋ।",
@@ -1267,8 +1283,7 @@ export function useT() {
     accountTypeForLang(lang, type, enLabel);
   const soundLabel = (value: string, enLabel: string) =>
     formatLang(enLabel, SOUND_LABEL_PA[value] ?? enLabel, lang);
-  const trashTypeLabel = (type: TrashItem["type"]) =>
-    formatLang(type, TRASH_TYPE_PA[type], lang);
+  const trashTypeLabel = (type: TrashItem["type"]) => formatLang(type, TRASH_TYPE_PA[type], lang);
   const loanPaymentBadge = (label: string) => loanPaymentBadgeForLang(lang, label);
   const translateErr = (msg: string | null | undefined): string | null => {
     if (!msg) return null;

@@ -1,14 +1,18 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentType, ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ConfirmProvider } from "@/components/finance/ConfirmDialog";
+import { Route as IndexRoute } from "@/routes/index";
 import { Route as AccountsRoute } from "@/routes/accounts";
 import { Route as AccountDetailRoute } from "@/routes/accounts_.$accountId";
+import { Route as BudgetsRoute } from "@/routes/budgets";
 import { Route as CategoriesRoute } from "@/routes/categories";
 import { Route as DebtsRoute } from "@/routes/debts";
 import { Route as ReportsRoute } from "@/routes/reports";
 import { Route as SettingsRoute } from "@/routes/settings";
+import { Route as StockRoute } from "@/routes/stock";
 import { Route as TransactionsRoute } from "@/routes/transactions";
+import { Route as TrashRoute } from "@/routes/trash";
 import { FinanceProvider } from "@/lib/finance-store";
 import { accountBalance, emptyData, setActiveCurrency, type FinanceData } from "@/lib/finance";
 
@@ -34,13 +38,17 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
   };
 });
 
+const DashboardPage = IndexRoute.options.component as ComponentType;
 const DebtsPage = DebtsRoute.options.component as ComponentType;
 const SettingsPage = SettingsRoute.options.component as ComponentType;
 const TransactionsPage = TransactionsRoute.options.component as ComponentType;
 const AccountsPage = AccountsRoute.options.component as ComponentType;
 const AccountDetailPage = AccountDetailRoute.options.component as ComponentType;
 const CategoriesPage = CategoriesRoute.options.component as ComponentType;
+const BudgetsPage = BudgetsRoute.options.component as ComponentType;
 const ReportsPage = ReportsRoute.options.component as ComponentType;
+const StockPage = StockRoute.options.component as ComponentType;
+const TrashPage = TrashRoute.options.component as ComponentType;
 
 TransactionsRoute.useSearch = (() => ({ account: "", category: "", tag: "" })) as never;
 TransactionsRoute.useNavigate = (() => () => undefined) as never;
@@ -381,7 +389,8 @@ describe("DebtsPage Crop Limit / Revolving Loan & PDF/Excel Export UI", () => {
       </FinanceProvider>,
     );
 
-    // 1) Individual Debt card Print / Download PDF
+    // 1) Individual Debt card Print / Download PDF (switch to Standard Debt tab first)
+    fireEvent.click(await screen.findByRole("tab", { name: /Standard Debt \/ Loan/i }));
     const debtPdfBtns = await screen.findAllByRole("button", { name: /Print \/ Download PDF/i });
     expect(debtPdfBtns.length).toBeGreaterThanOrEqual(2); // Account detail + Debt card
     fireEvent.click(debtPdfBtns[0]!); // Account detail
@@ -441,6 +450,7 @@ describe("DebtsPage Crop Limit / Revolving Loan & PDF/Excel Export UI", () => {
       </FinanceProvider>,
     );
 
+    fireEvent.click(await screen.findByRole("tab", { name: /Standard Debt \/ Loan/i }));
     const select = await screen.findByLabelText(/Default currency/i);
     expect((select as HTMLSelectElement).value).toBe("USD");
     expect(screen.getByTestId("currency-preview")).toHaveTextContent("$123,456.78");
@@ -572,7 +582,7 @@ describe("DebtsPage Crop Limit / Revolving Loan & PDF/Excel Export UI", () => {
     );
 
     // Switch to Merchant / Arhtiya Loan inside Debts & Loans tab
-    fireEvent.click(await screen.findByRole("button", { name: /Merchant \/ Arhtiya Loan/i }));
+    fireEvent.click(await screen.findByRole("tab", { name: /Merchant \/ Arhtiya Loan/i }));
 
     fireEvent.change(screen.getByLabelText(/Loan Name/i), {
       target: { value: "Mandi Advance" },
@@ -721,47 +731,45 @@ describe("DebtsPage Crop Limit / Revolving Loan & PDF/Excel Export UI", () => {
         </FinanceProvider>,
       );
 
-      // High-visibility dark-outlined unselected tabs & sub-tabs
+      // Unified 3-tab selector defaults to Crop Limit, and unselected tabs have high-visibility dark borders
       const cropTab = await screen.findByRole("tab", { name: /Crop Limit \/ Revolving Loan/i });
-      expect(cropTab.className).toContain("border-2");
-      expect(cropTab.className).toContain("border-slate-600");
-      expect(cropTab.className).toContain("bg-slate-200");
-      expect(cropTab.className).toContain("text-slate-900");
-      expect(cropTab.className).toContain("font-semibold");
+      const standardTab = screen.getByRole("tab", { name: /Standard Debt \/ Loan/i });
+      const arhtiyaTab = screen.getByRole("tab", { name: /Merchant \/ Arhtiya Loan/i });
+      expect(cropTab).toHaveAttribute("aria-selected", "true");
+      for (const tab of [standardTab, arhtiyaTab]) {
+        expect(tab).toHaveAttribute("aria-selected", "false");
+        expect(tab.className).toContain("border-2");
+        expect(tab.className).toContain("border-slate-600");
+        expect(tab.className).toContain("bg-slate-200");
+        expect(tab.className).toContain("text-slate-900");
+        expect(tab.className).toContain("font-semibold");
+      }
 
-      const arhtiyaSubTab = screen.getByRole("button", { name: /Merchant \/ Arhtiya Loan/i });
-      expect(arhtiyaSubTab.className).toContain("border-2");
-      expect(arhtiyaSubTab.className).toContain("border-slate-600");
-      expect(arhtiyaSubTab.className).toContain("bg-slate-200");
-      expect(arhtiyaSubTab.className).toContain("text-slate-900");
-      expect(arhtiyaSubTab.className).toContain("font-semibold");
-
-      // Edit Arhtiya Loan -> smooth scrolls to form & focuses Loan Name
+      // Edit Crop Limit -> smooth scrolls & focuses crop-name
       scrollSpy.mockClear();
-      const editButtons = screen.getAllByRole("button", { name: /^Edit$/i });
-      fireEvent.click(editButtons[0]!);
+      fireEvent.click(screen.getAllByRole("button", { name: /^Edit$/i })[0]!);
+      await vi.waitFor(() => {
+        expect(scrollSpy).toHaveBeenCalledWith({ behavior: "smooth", block: "center" });
+      });
+      expect(document.activeElement?.id).toBe("crop-name");
+
+      // Switch to Merchant / Arhtiya Loan tab & Edit -> smooth scrolls & focuses arhtiya-name
+      fireEvent.click(arhtiyaTab);
+      scrollSpy.mockClear();
+      fireEvent.click(screen.getAllByRole("button", { name: /^Edit$/i })[0]!);
       await vi.waitFor(() => {
         expect(scrollSpy).toHaveBeenCalledWith({ behavior: "smooth", block: "center" });
       });
       expect(document.activeElement?.id).toBe("arhtiya-name");
 
-      // Edit Standard Debt -> smooth scrolls to form & focuses debt-name
+      // Switch to Standard Debt tab & Edit -> smooth scrolls & focuses debt-name
+      fireEvent.click(standardTab);
       scrollSpy.mockClear();
-      fireEvent.click(editButtons[1]!);
+      fireEvent.click(screen.getAllByRole("button", { name: /^Edit$/i })[0]!);
       await vi.waitFor(() => {
         expect(scrollSpy).toHaveBeenCalledWith({ behavior: "smooth", block: "center" });
       });
       expect(document.activeElement?.id).toBe("debt-name");
-
-      // Switch to Crop Limit tab & Edit Crop Limit -> smooth scrolls & focuses crop-name
-      fireEvent.click(cropTab);
-      scrollSpy.mockClear();
-      const cropEditBtns = screen.getAllByRole("button", { name: /^Edit$/i });
-      fireEvent.click(cropEditBtns[0]!);
-      await vi.waitFor(() => {
-        expect(scrollSpy).toHaveBeenCalledWith({ behavior: "smooth", block: "center" });
-      });
-      expect(document.activeElement?.id).toBe("crop-name");
 
       // Edit regular Transaction -> click row to open details, click Edit -> smooth scrolls & focuses TxForm input
       fireEvent.click(screen.getByText(/Farm Checking/i, { selector: "p" }).closest("button")!);
@@ -774,5 +782,163 @@ describe("DebtsPage Crop Limit / Revolving Loan & PDF/Excel Export UI", () => {
     } finally {
       HTMLElement.prototype.scrollIntoView = prevScrollIntoView;
     }
+  });
+
+  it("supports Set as Default on Debts & Loans tabs using ਪਹਿਲਾਂ ਤੋਂ ਚੁਣਿਆ in Punjabi", async () => {
+    render(
+      <FinanceProvider>
+        <ConfirmProvider>
+          <DebtsPage />
+        </ConfirmProvider>
+      </FinanceProvider>,
+    );
+
+    const cropTab = await screen.findByRole("tab", { name: /Crop Limit \/ Revolving Loan/i });
+    expect(cropTab).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("debts-default-badge")).toHaveTextContent("Default");
+
+    // Switch to Standard Debt / Loan -> shows Set as Default button -> save & remount
+    fireEvent.click(screen.getByRole("tab", { name: /Standard Debt \/ Loan/i }));
+    const setDefaultBtn = screen.getByRole("button", { name: /Set as Default/i });
+    fireEvent.click(setDefaultBtn);
+    expect(localStorage.getItem("ledgerly:debts:default-tab:v1")).toBe("standard");
+    expect(screen.getByTestId("debts-default-badge")).toHaveTextContent("Default");
+
+    cleanup();
+    render(
+      <FinanceProvider>
+        <ConfirmProvider>
+          <DebtsPage />
+        </ConfirmProvider>
+      </FinanceProvider>,
+    );
+    expect(await screen.findByRole("tab", { name: /Standard Debt \/ Loan/i })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.getByTestId("debts-default-badge")).toHaveTextContent("Default");
+
+    // Switch to Punjabi and set Arhtiya Loan as default using ਪਹਿਲਾਂ ਤੋਂ ਚੁਣਿਆ
+    cleanup();
+    localStorage.setItem(
+      "ledgerly:data:v1",
+      JSON.stringify({
+        ...emptyData(),
+        settings: { ...emptyData().settings, language: "pa" },
+      }),
+    );
+    render(
+      <FinanceProvider>
+        <ConfirmProvider>
+          <DebtsPage />
+        </ConfirmProvider>
+      </FinanceProvider>,
+    );
+    expect(screen.getByTestId("debts-default-badge")).toHaveTextContent("ਪਹਿਲਾਂ ਤੋਂ ਚੁਣਿਆ");
+    fireEvent.click(screen.getByRole("tab", { name: /ਵਪਾਰੀ \/ ਆੜ੍ਹਤੀਆ ਕਰਜ਼ਾ/i }));
+    fireEvent.click(screen.getByRole("button", { name: /ਪਹਿਲਾਂ ਤੋਂ ਚੁਣਿਆ ਵਜੋਂ ਸੈੱਟ ਕਰੋ/i }));
+    expect(localStorage.getItem("ledgerly:debts:default-tab:v1")).toBe("arhtiya");
+    expect(screen.getByTestId("debts-default-badge")).toHaveTextContent("ਪਹਿਲਾਂ ਤੋਂ ਚੁਣਿਆ");
+  });
+
+  it("renders complete Punjabi UI across all pages with ਮੁੱਖ ਪੰਨਾ for Dashboard and leaves user-entered values untouched", async () => {
+    localStorage.setItem(
+      "ledgerly:data:v1",
+      JSON.stringify({
+        ...emptyData(),
+        settings: { ...emptyData().settings, language: "pa" },
+        accounts: [{ id: "bank-1", name: "HDFC Kisan", type: "checking", openingBalance: 15000 }],
+        categories: [{ id: "cat-1", name: "Custom Seeds", subcategories: [], source: "custom" }],
+        stock: [{ id: "st-1", name: "Urea 50kg", unit: "bags", quantity: 12 }],
+        cropLimits: [
+          {
+            id: "cl-pa",
+            name: "Kharif KCC",
+            sanctionedLimit: 10000,
+            usedPrincipal: 2000,
+            principalLimit: 2000,
+            cycleMonths: 12,
+            startDate: "2026-01-01",
+            interestStartDate: "2026-01-01",
+            includeInTotal: false,
+            status: "active",
+            cycleNumber: 1,
+            payments: [],
+          },
+        ],
+        arhtiyaLoans: [
+          {
+            id: "ar-1",
+            name: "Mandi Advance",
+            merchantName: "Gill Commission Agents",
+            principal: 20000,
+            startDate: "2026-01-01",
+            endDate: "2026-03-15",
+            annualInterestRate: 10,
+            interestAmount: 400,
+            accountId: "bank-1",
+            depositPrincipal: false,
+            payments: [],
+          },
+        ],
+        transactions: [
+          {
+            id: "tx-1",
+            accountId: "bank-1",
+            date: "2026-03-01",
+            description: "Bought urea bags",
+            comment: "Bought urea bags",
+            kind: "expense",
+            amount: 500,
+            splits: [{ categoryId: "cat-1", amount: 500 }],
+            tags: [],
+            includeInTotal: true,
+          },
+        ],
+      }),
+    );
+
+    render(
+      <FinanceProvider>
+        <ConfirmProvider>
+          <DashboardPage />
+          <CategoriesPage />
+          <DebtsPage />
+          <BudgetsPage />
+          <ReportsPage />
+          <StockPage />
+          <TrashPage />
+          <SettingsPage />
+          <TransactionsPage />
+        </ConfirmProvider>
+      </FinanceProvider>,
+    );
+
+    // Dashboard uses ਮੁੱਖ ਪੰਨਾ; all 6 remaining routes + Debts use Punjabi UI strings
+    expect(await screen.findByRole("heading", { name: "ਮੁੱਖ ਪੰਨਾ" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "ਸ਼੍ਰੇਣੀਆਂ" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "ਬਜਟ" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "ਰਿਪੋਰਟਾਂ" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "ਸਟਾਕ" })).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { name: "ਰੱਦੀ" }).length).toBeGreaterThan(0);
+    expect(screen.getByRole("heading", { name: "ਸੈਟਿੰਗਾਂ" })).toBeInTheDocument();
+    expect(screen.getAllByText(/10-ਸਾਲਾ ਰਿਵਾਲਵਿੰਗ ਮਿਆਦ/i).length).toBeGreaterThan(0);
+    expect(screen.getByRole("tab", { name: /ਫਸਲ ਲਿਮਿਟ \/ ਰਿਵਾਲਵਿੰਗ ਲੋਨ/i })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /ਆਮ ਕਰਜ਼ਾ \/ ਲੋਨ/i })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /ਵਪਾਰੀ \/ ਆੜ੍ਹਤੀਆ ਕਰਜ਼ਾ/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /ਖਾਤੇ ਵਿੱਚ ਟ੍ਰਾਂਸਫਰ ਕਰੋ/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /ਸਿਰਫ਼ ਵਿਆਜ ਭਰੋ/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /ਲਿਮਿਟ ਨਿਪਟਾਓ/i })).toBeInTheDocument();
+    expect(screen.getAllByText("ਪਹਿਲਾਂ ਤੋਂ ਚੁਣਿਆ").length).toBeGreaterThan(0);
+
+    // Ensure "ਡਿਫਾਲਟ" never appears anywhere
+    expect(document.body.textContent).not.toContain("ਡਿਫਾਲਟ");
+
+    // Ensure user-entered strings remain untouched
+    expect(screen.getAllByText("HDFC Kisan").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Custom Seeds").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Urea 50kg").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Kharif KCC").length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Bought urea bags/).length).toBeGreaterThan(0);
   });
 });

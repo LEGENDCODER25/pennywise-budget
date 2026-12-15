@@ -330,9 +330,7 @@ export function CropLimitsSection() {
                   </div>
                   <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
                     <div>
-                      <dt className="text-xs text-muted-foreground">
-                        {t("totalSanctionedLimit")}
-                      </dt>
+                      <dt className="text-xs text-muted-foreground">{t("totalSanctionedLimit")}</dt>
                       <dd className="num font-semibold">{money(sanctioned)}</dd>
                     </div>
                     <div>
@@ -363,9 +361,7 @@ export function CropLimitsSection() {
                             {rateInfo.rate.toFixed(2)}%{" "}
                             <span className="text-xs font-normal text-muted-foreground">
                               (
-                              {rateInfo.source === "implied"
-                                ? t("impliedLabel")
-                                : t("statedLabel")}
+                              {rateInfo.source === "implied" ? t("impliedLabel") : t("statedLabel")}
                               )
                             </span>
                           </>
@@ -981,8 +977,7 @@ function CropLimitActionForm({
           </div>
           <p className="mt-1 text-xs text-muted-foreground">
             {formatLang("Sanctioned", "ਮਨਜ਼ੂਰਸ਼ੁਦਾ", lang)}{" "}
-            <span className="num">{money(sanctioned)}</span> ·{" "}
-            {formatLang("Used", "ਵਰਤਿਆ", lang)}{" "}
+            <span className="num">{money(sanctioned)}</span> · {formatLang("Used", "ਵਰਤਿਆ", lang)}{" "}
             <span className="num">{money(usedPrincipal)}</span> ·{" "}
             {formatLang("Available", "ਉਪਲਬਧ", lang)}{" "}
             <span className="num">{money(availableLimit)}</span>

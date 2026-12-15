@@ -227,11 +227,7 @@ function Accounts() {
         : d.transactions,
     }));
     toast.success(
-      editId
-        ? t("accountUpdated")
-        : switchedToBoth
-          ? t("accountAddedSwitched")
-          : t("accountAdded"),
+      editId ? t("accountUpdated") : switchedToBoth ? t("accountAddedSwitched") : t("accountAdded"),
     );
     clear();
   };
@@ -521,7 +517,8 @@ function Accounts() {
                   setPinOpen(true);
                 }}
               >
-                <Trash2 className="size-4" /> {tf("deleteWithCount", { n: activeSelectedIds.length })}
+                <Trash2 className="size-4" />{" "}
+                {tf("deleteWithCount", { n: activeSelectedIds.length })}
               </Button>
             </div>
           )}
@@ -746,9 +743,7 @@ function Accounts() {
                         ...d,
                         personAccounts: d.personAccounts.filter((x) => x.id !== p.personId),
                       }));
-                      toast(
-                        formatLang("Person account removed", "ਵਿਅਕਤੀ ਖਾਤਾ ਹਟਾਇਆ ਗਿਆ", lang),
-                      );
+                      toast(formatLang("Person account removed", "ਵਿਅਕਤੀ ਖਾਤਾ ਹਟਾਇਆ ਗਿਆ", lang));
                     }}
                   >
                     <Trash2 className="size-4" />

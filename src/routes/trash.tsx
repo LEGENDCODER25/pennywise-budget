@@ -53,7 +53,7 @@ export const Route = createFileRoute("/trash")({
 
 function TrashPage() {
   const { data, update } = useFinance();
-  const { t } = useT();
+  const { t, tf, kindLabel, accountType, trashTypeLabel } = useT();
   const ask = useConfirm();
   const [unlocked, setUnlocked] = useState(false);
   const [pin, setPin] = useState("");
@@ -64,11 +64,11 @@ function TrashPage() {
 
   const setupPin = async () => {
     if (!isPin(pin)) {
-      setErr("Enter a 4-digit PIN (0000–9999).");
+      setErr(t("pinInvalidSetup"));
       return;
     }
     if (pin !== confirmPin) {
-      setErr("PINs do not match.");
+      setErr(t("pinMismatch"));
       return;
     }
     const hashed = await hashPin(pin);
@@ -77,17 +77,17 @@ function TrashPage() {
     setPin("");
     setConfirmPin("");
     setUnlocked(true);
-    toast.success("Trashbin PIN set");
+    toast.success(t("trashPinSetToast"));
   };
 
   const unlock = async () => {
     if (!isPin(pin)) {
-      setErr("Enter your 4-digit PIN.");
+      setErr(t("pinInvalidEnter"));
       return;
     }
     const hashed = await hashPin(pin);
     if (hashed !== data.settings.pinHash) {
-      setErr("Incorrect PIN.");
+      setErr(t("pinIncorrect"));
       return;
     }
     setErr("");
@@ -101,42 +101,42 @@ function TrashPage() {
         const tx = entry.item as Transaction;
         return {
           title: tx.description,
-          sub: `${tx.date} · ${KIND_LABEL[tx.kind]} · ${money(tx.amount)}`,
+          sub: `${tx.date} · ${kindLabel(tx.kind, KIND_LABEL[tx.kind])} · ${money(tx.amount)}`,
         };
       }
       case "account": {
         const acc = entry.item as Account;
         return {
           title: acc.lender ? `${acc.name} (${acc.lender})` : acc.name,
-          sub: `${accountTypeLabel(acc.type)} · Opening ${money(acc.openingBalance)}`,
+          sub: `${accountType(acc.type, accountTypeLabel(acc.type))} · ${tf("openingLabelPrefix", { amount: money(acc.openingBalance) })}`,
         };
       }
       case "category": {
         const cat = entry.item as Category;
         return {
           title: cat.name,
-          sub: `${cat.subcategories.length} subcategor${cat.subcategories.length === 1 ? "y" : "ies"}`,
+          sub: tf("subcategoriesCountSub", { n: cat.subcategories.length }),
         };
       }
       case "subcategory": {
         const sub = entry.item as TrashedSubcategory;
         return {
           title: sub.name,
-          sub: `Under ${sub.categoryName || "Category"}`,
+          sub: tf("underPrefix", { name: sub.categoryName || t("category") }),
         };
       }
       case "debt": {
         const debt = entry.item as Debt;
         return {
           title: debt.name,
-          sub: `${debt.lender ? `${debt.lender} · ` : ""}Starting balance ${money(debt.startingBalance)}`,
+          sub: `${debt.lender ? `${debt.lender} · ` : ""}${tf("startingBalancePrefix", { amount: money(debt.startingBalance) })}`,
         };
       }
       case "budget": {
         const b = entry.item as TrashedBudget;
         return {
-          title: b.name || "Category budget",
-          sub: `${money(b.amount)} / month`,
+          title: b.name || t("categoryBudgetDefault"),
+          sub: tf("perMonthSuffix", { amount: money(b.amount) }),
         };
       }
       case "stock": {
@@ -150,28 +150,28 @@ function TrashPage() {
         const r = entry.item as Recurring;
         return {
           title: r.template.description,
-          sub: `${KIND_LABEL[r.template.kind]} · ${money(r.template.amount)} · ${r.frequency}`,
+          sub: `${kindLabel(r.template.kind, KIND_LABEL[r.template.kind])} · ${money(r.template.amount)} · ${r.frequency === "weekly" ? t("everyWeekLower") : t("everyMonthLower")}`,
         };
       }
       case "purpose": {
         const p = entry.item as TrashedPurpose;
         return {
           title: p.name,
-          sub: "Purpose option",
+          sub: t("purposeOptionSub"),
         };
       }
       case "cropLimit": {
         const cl = entry.item as CropLimit;
         return {
           title: cl.name,
-          sub: `${cl.lender ? `${cl.lender} · ` : ""}${cl.cycleMonths}-mo Crop Limit · ${money(cropLimitSanctionedLimit(cl))}`,
+          sub: `${cl.lender ? `${cl.lender} · ` : ""}${tf("moCropLimitSub", { months: cl.cycleMonths, amount: money(cropLimitSanctionedLimit(cl)) })}`,
         };
       }
       case "arhtiyaLoan": {
         const al = entry.item as ArhtiyaLoan;
         return {
           title: al.name,
-          sub: `${al.merchantName ? `${al.merchantName} · ` : ""}Merchant / Arhtiya Loan · ${money(al.principal)}`,
+          sub: `${al.merchantName ? `${al.merchantName} · ` : ""}${tf("arhtiyaLoanSub", { amount: money(al.principal) })}`,
         };
       }
     }
@@ -194,17 +194,17 @@ function TrashPage() {
                   onClick={async () => {
                     if (
                       !(await ask({
-                        title: "Empty Trashbin?",
-                        description: "All items in the Trashbin will be permanently deleted.",
+                        title: t("emptyTrashConfirmTitle"),
+                        description: t("emptyTrashConfirmDesc"),
                         action: t("deleteForever"),
                       }))
                     )
                       return;
                     update((d) => ({ ...d, trash: [] }));
-                    toast("Trashbin emptied");
+                    toast(t("trashEmptiedToast"));
                   }}
                 >
-                  <Trash2 className="size-4" /> Empty Trash
+                  <Trash2 className="size-4" /> {t("emptyTrashBtn")}
                 </Button>
               )}
               <Button variant="outline" size="sm" onClick={() => setUnlocked(false)}>
@@ -231,13 +231,10 @@ function TrashPage() {
                 void setupPin();
               }}
             >
-              <p className="text-sm text-muted-foreground">
-                Set a 4-digit PIN to protect your Trashbin. You only need this PIN when opening the
-                Trashbin.
-              </p>
+              <p className="text-sm text-muted-foreground">{t("trashSetPinDesc")}</p>
               <div className="space-y-1.5">
                 <FieldLabel htmlFor="trash-new-pin" required>
-                  4-digit PIN
+                  {t("fourDigitPin")}
                 </FieldLabel>
                 <Input
                   id="trash-new-pin"
@@ -253,7 +250,7 @@ function TrashPage() {
               </div>
               <div className="space-y-1.5">
                 <FieldLabel htmlFor="trash-confirm-pin" required>
-                  Confirm 4-digit PIN
+                  {t("confirmFourDigitPin")}
                 </FieldLabel>
                 <Input
                   id="trash-confirm-pin"
@@ -269,7 +266,7 @@ function TrashPage() {
               </div>
               {err && <p className="text-sm text-loss">{err}</p>}
               <Button type="submit" disabled={!isPin(pin) || !isPin(confirmPin)}>
-                Set PIN &amp; Open Trashbin
+                {t("setPinAndOpenTrash")}
               </Button>
             </form>
           ) : (
@@ -282,7 +279,7 @@ function TrashPage() {
             >
               <div className="space-y-1.5">
                 <FieldLabel htmlFor="trash-pin" required>
-                  4-digit PIN
+                  {t("fourDigitPin")}
                 </FieldLabel>
                 <Input
                   id="trash-pin"
@@ -320,15 +317,21 @@ function TrashPage() {
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <Badge variant="secondary" className="capitalize">
-                          {entry.type}
+                          {trashTypeLabel(entry.type)}
                         </Badge>
                         <span className="truncate font-medium">{info.title}</span>
                       </div>
                       <p className="mt-0.5 text-xs text-muted-foreground">
-                        {info.sub} · Deleted{" "}
-                        <span className="num">{entry.deletedAt.slice(0, 10)}</span> ·{" "}
+                        {info.sub} ·{" "}
                         <span className={daysLeft <= 2 ? "font-medium text-loss" : ""}>
-                          {daysLeft} day{daysLeft === 1 ? "" : "s"} left
+                          {daysLeft === 1
+                            ? tf("trashDeletedOneDayLeft", {
+                                date: entry.deletedAt.slice(0, 10),
+                              })
+                            : tf("trashDeletedDaysLeft", {
+                                date: entry.deletedAt.slice(0, 10),
+                                days: daysLeft,
+                              })}
                         </span>
                       </p>
                     </div>
@@ -338,7 +341,7 @@ function TrashPage() {
                         variant="outline"
                         onClick={() => {
                           update((d) => restoreFromTrash(d, entry.id));
-                          toast.success("Item restored");
+                          toast.success(t("itemRestoredToast"));
                         }}
                       >
                         <RotateCcw className="size-4" /> {t("restore")}
@@ -350,14 +353,14 @@ function TrashPage() {
                         onClick={async () => {
                           if (
                             !(await ask({
-                              title: `Permanently delete "${info.title}"?`,
-                              description: "This item will be removed permanently.",
+                              title: tf("permDeleteTitle", { name: info.title }),
+                              description: t("permDeleteDesc"),
                               action: t("deleteForever"),
                             }))
                           )
                             return;
                           update((d) => deleteForever(d, entry.id));
-                          toast("Deleted permanently");
+                          toast(t("deletedForeverToast"));
                         }}
                       >
                         <Trash2 className="size-4" /> {t("deleteForever")}

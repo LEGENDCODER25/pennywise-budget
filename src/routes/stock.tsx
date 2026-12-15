@@ -28,7 +28,7 @@ export const Route = createFileRoute("/stock")({
 
 function Stock() {
   const { data, update } = useFinance();
-  const { t } = useT();
+  const { t, tf } = useT();
   const ask = useConfirm();
   const [edit, setEdit] = useState<string | null>(null);
   const [name, setName] = useState("");
@@ -48,11 +48,11 @@ function Stock() {
     Number(quantity) >= 0;
   return (
     <>
-      <PageTitle title={t("stockTitle")} sub={`${data.stock.length} items`} />
+      <PageTitle title={t("stockTitle")} sub={tf("itemsCountSub", { n: data.stock.length })} />
       <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
         <Panel>
           {!data.stock.length ? (
-            <p className="text-sm text-muted-foreground">No stock items yet.</p>
+            <p className="text-sm text-muted-foreground">{t("noStockItemsYet")}</p>
           ) : (
             <ul className="divide-y divide-border">
               {data.stock.map((item) => (
@@ -132,13 +132,13 @@ function Stock() {
                       onClick={async () => {
                         if (
                           !(await ask({
-                            title: `Delete ${item.name}?`,
-                            description: "It will stay in the Trashbin for 15 days.",
+                            title: tf("deleteItemTitle", { name: item.name }),
+                            description: t("staysInTrash15Days"),
                           }))
                         )
                           return;
                         update((d) => moveToTrash(d, "stock", item.id));
-                        toast("Item moved to Trashbin");
+                        toast(t("itemMovedTrashToast"));
                         if (edit === item.id) clear();
                       }}
                     >
@@ -150,7 +150,7 @@ function Stock() {
             </ul>
           )}
         </Panel>
-        <Panel title={edit ? "Edit item" : "New item"}>
+        <Panel title={edit ? t("editItemTitle") : t("newItemTitle")}>
           <form
             className="space-y-3"
             onSubmit={(e) => {
@@ -171,24 +171,24 @@ function Stock() {
           >
             <div className="space-y-1.5">
               <FieldLabel htmlFor="stock-name" required>
-                Item name
+                {t("itemNameLabel")}
               </FieldLabel>
               <Input id="stock-name" value={name} onChange={(e) => setName(e.target.value)} />
             </div>
             <div className="space-y-1.5">
               <FieldLabel htmlFor="stock-unit" required>
-                Unit
+                {t("unitLabel")}
               </FieldLabel>
               <Input
                 id="stock-unit"
                 value={unit}
                 onChange={(e) => setUnit(e.target.value)}
-                placeholder="e.g. pieces, kg"
+                placeholder={t("unitPlaceholder")}
               />
             </div>
             <div className="space-y-1.5">
               <FieldLabel htmlFor="stock-quantity" required>
-                Quantity
+                {t("quantityLabel")}
               </FieldLabel>
               <Input
                 id="stock-quantity"
@@ -201,7 +201,7 @@ function Stock() {
             </div>
             <div className="flex gap-2">
               <Button type="submit" disabled={!valid}>
-                {edit ? "Save item" : "Add item"}
+                {edit ? t("saveItemBtn") : t("addItemBtn")}
               </Button>
               {edit && (
                 <Button type="button" variant="outline" onClick={clear}>

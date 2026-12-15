@@ -33,7 +33,7 @@ export const Route = createFileRoute("/budgets")({
 
 function Budgets() {
   const { data, update } = useFinance();
-  const { t } = useT();
+  const { t, tf } = useT();
   const ask = useConfirm();
   const [month, setMonth] = useState(today().slice(0, 7));
   const [categoryId, setCategory] = useState("");
@@ -48,22 +48,19 @@ function Budgets() {
         { categoryId, amount: Math.round(Number(amount) * 100) / 100 },
       ],
     }));
-    toast.success("Budget saved");
+    toast.success(t("budgetSavedToast"));
     setCategory("");
     setAmount("0.00");
   };
   return (
     <>
-      <PageTitle
-        title={t("budgetsTitle")}
-        sub="Monthly spending limits per category. Refunds and reimbursements count against spending."
-      />
+      <PageTitle title={t("budgetsTitle")} sub={t("budgetsSub")} />
       <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
         <Panel>
           <div className="mb-4 flex items-center justify-between gap-2">
-            <h2 className="text-lg font-semibold">Progress</h2>
+            <h2 className="text-lg font-semibold">{t("progressTitle")}</h2>
             <Input
-              aria-label="Month"
+              aria-label={t("monthAria")}
               type="month"
               value={month}
               onChange={(e) => setMonth(e.target.value)}
@@ -80,14 +77,14 @@ function Budgets() {
                 onClick={async () => {
                   if (
                     !(await ask({
-                      title: `Delete the ${b.name} budget?`,
-                      description: "It will stay in the Trashbin for 15 days.",
-                      action: "Delete",
+                      title: tf("deleteBudgetTitle", { name: b.name }),
+                      description: t("staysInTrash15Days"),
+                      action: t("delete"),
                     }))
                   )
                     return;
                   update((d) => moveToTrash(d, "budget", b.categoryId));
-                  toast("Budget moved to Trashbin");
+                  toast(t("budgetMovedTrashToast"));
                 }}
               >
                 <Trash2 className="size-4" />
@@ -95,7 +92,7 @@ function Budgets() {
             )}
           />
         </Panel>
-        <Panel title="Set a budget">
+        <Panel title={t("setBudgetTitle")}>
           <div className="space-y-3">
             <div className="space-y-1.5">
               <FieldLabel htmlFor="budget-cat" required>
@@ -110,7 +107,7 @@ function Budgets() {
                   setAmount(b ? formatMoneyInput(b.amount) : "0.00");
                 }}
               >
-                <option value="">Choose category</option>
+                <option value="">{t("chooseCategoryOpt")}</option>
                 {visibleCategories(data).map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
@@ -120,12 +117,12 @@ function Budgets() {
             </div>
             <div className="space-y-1.5">
               <FieldLabel htmlFor="budget-amount" required>
-                Monthly budget
+                {t("monthlyBudgetLabel")}
               </FieldLabel>
               <MoneyInput id="budget-amount" min="0" value={amount} onValueChange={setAmount} />
             </div>
             <Button onClick={save} disabled={!valid}>
-              Save budget
+              {t("saveBudgetBtn")}
             </Button>
           </div>
         </Panel>

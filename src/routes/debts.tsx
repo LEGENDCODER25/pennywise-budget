@@ -1,7 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useRef, useState } from "react";
-import { Handshake, Landmark, Printer, Sprout } from "lucide-react";
+import { Check, Handshake, Landmark, Printer, Sprout } from "lucide-react";
 import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
@@ -73,11 +74,34 @@ const blank: Form = {
 
 type DebtTab = "crop" | "standard" | "arhtiya";
 
+const DEBTS_DEFAULT_TAB_KEY = "ledgerly:debts:default-tab:v1";
+
+function readDefaultDebtTab(): DebtTab {
+  if (typeof window === "undefined") return "crop";
+  try {
+    const raw = window.localStorage.getItem(DEBTS_DEFAULT_TAB_KEY);
+    if (raw === "crop" || raw === "standard" || raw === "arhtiya") return raw;
+  } catch {
+    // Ignore storage read failures in restricted environments.
+  }
+  return "crop";
+}
+
+function saveDefaultDebtTab(tab: DebtTab) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(DEBTS_DEFAULT_TAB_KEY, tab);
+  } catch {
+    // Ignore storage write failures in restricted environments.
+  }
+}
+
 function Debts() {
   const { data, update } = useFinance();
   const { t, tf } = useT();
   const ask = useConfirm();
-  const [section, setSection] = useState<DebtTab>("crop");
+  const [defaultTab, setDefaultTab] = useState<DebtTab>(() => readDefaultDebtTab());
+  const [section, setSection] = useState<DebtTab>(() => readDefaultDebtTab());
   const [form, setForm] = useState<Form>(blank);
   const [editId, setEditId] = useState<string | null>(null);
   const [arhtiyaForm, setArhtiyaForm] = useState<ArhtiyaFormState>(() => makeBlankArhtiyaForm());
@@ -140,38 +164,62 @@ function Debts() {
   return (
     <>
       <PageTitle title={t("debtsTitle")} sub={subText} />
-      <div
-        role="tablist"
-        aria-label={t("debtsTabsAria")}
-        className="mb-5 inline-flex flex-wrap gap-2 rounded-lg border border-slate-300 bg-slate-100 p-1.5 dark:border-slate-700 dark:bg-slate-900/70"
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={section === "crop"}
-          onClick={() => setSection("crop")}
-          className={tabClass(section === "crop")}
+      <div className="mb-5 flex flex-wrap items-center gap-3">
+        <div
+          role="tablist"
+          aria-label={t("debtsTabsAria")}
+          className="inline-flex flex-wrap gap-2 rounded-lg border border-slate-300 bg-slate-100 p-1.5 dark:border-slate-700 dark:bg-slate-900/70"
         >
-          <Sprout className="size-4" /> {t("tabCropLimit")} ({activeCropCount})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={section === "standard"}
-          onClick={() => setSection("standard")}
-          className={tabClass(section === "standard")}
-        >
-          <Landmark className="size-4" /> {t("tabStandardDebt")} ({standardCount})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={section === "arhtiya"}
-          onClick={() => setSection("arhtiya")}
-          className={tabClass(section === "arhtiya")}
-        >
-          <Handshake className="size-4" /> {t("tabArhtiyaLoan")} ({arhtiyaCount})
-        </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={section === "crop"}
+            onClick={() => setSection("crop")}
+            className={tabClass(section === "crop")}
+          >
+            <Sprout className="size-4" /> {t("tabCropLimit")} ({activeCropCount})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={section === "standard"}
+            onClick={() => setSection("standard")}
+            className={tabClass(section === "standard")}
+          >
+            <Landmark className="size-4" /> {t("tabStandardDebt")} ({standardCount})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={section === "arhtiya"}
+            onClick={() => setSection("arhtiya")}
+            className={tabClass(section === "arhtiya")}
+          >
+            <Handshake className="size-4" /> {t("tabArhtiyaLoan")} ({arhtiyaCount})
+          </button>
+        </div>
+        {section === defaultTab ? (
+          <Badge
+            variant="secondary"
+            data-testid="debts-default-badge"
+            className="inline-flex items-center gap-1 border border-slate-300 bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+          >
+            <Check className="size-3.5 text-emerald-600 dark:text-emerald-400" /> {t("defaultOpt")}
+          </Badge>
+        ) : (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              saveDefaultDebtTab(section);
+              setDefaultTab(section);
+              toast.success(t("defaultTabSavedToast"));
+            }}
+          >
+            {t("setAsDefaultBtn")}
+          </Button>
+        )}
       </div>
 
       {section === "crop" ? (

@@ -152,7 +152,9 @@ function AccountLedger() {
     .join(" ");
   const balances = runningBalances(data, acc.id);
   const name = (id?: string) =>
-    id ? (data.accounts.find((a) => a.id === id)?.name ?? t("deletedAccount")) : t("noLinkedAccount");
+    id
+      ? (data.accounts.find((a) => a.id === id)?.name ?? t("deletedAccount"))
+      : t("noLinkedAccount");
   const now = today();
   const upcomingStatement = acc.statementDay ? nextDueDate(acc.statementDay, now) : null;
   const upcomingDue = acc.dueDay ? nextDueDate(acc.dueDay, now) : null;
@@ -231,9 +233,7 @@ function AccountLedger() {
   };
 
   const txCountText =
-    txs.length === 1
-      ? tf("txCountOne", { n: txs.length })
-      : tf("txCountLabel", { n: txs.length });
+    txs.length === 1 ? tf("txCountOne", { n: txs.length }) : tf("txCountLabel", { n: txs.length });
 
   return (
     <>

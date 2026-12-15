@@ -138,8 +138,7 @@ function ArhtiyaRecordPaymentForm({ loan, onClose }: { loan: ArhtiyaLoan; onClos
             </span>
           </div>
           <p className="mt-1 text-xs text-muted-foreground">
-            {loan.startDate} → {loan.endDate} (
-            {formatLang(`${days} days`, `${days} ਦਿਨ`, lang)}) ·{" "}
+            {loan.startDate} → {loan.endDate} ({formatLang(`${days} days`, `${days} ਦਿਨ`, lang)}) ·{" "}
             {formatLang("Remaining principal", "ਬਾਕੀ ਮੂਲ", lang)}{" "}
             <span className="num">{money(remPrincipal)}</span> ·{" "}
             {formatLang("Remaining interest", "ਬਾਕੀ ਵਿਆਜ", lang)}{" "}
@@ -386,8 +385,7 @@ function ArhtiyaPaymentEditForm({
           <div className="flex items-center justify-between gap-2">
             <span className="font-medium">{loan.name}</span>
             <span className="num font-semibold">
-              {formatLang("Max principal:", "ਵੱਧ ਤੋਂ ਵੱਧ ਮੂਲ:", lang)}{" "}
-              {money(maxAllowedPrincipal)}
+              {formatLang("Max principal:", "ਵੱਧ ਤੋਂ ਵੱਧ ਮੂਲ:", lang)} {money(maxAllowedPrincipal)}
             </span>
           </div>
           <p className="mt-1 text-xs text-muted-foreground">

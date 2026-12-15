@@ -247,8 +247,7 @@ function PersonAccountPage() {
                             <p className="mt-0.5 text-xs text-muted-foreground">
                               {t("lent")} <span className="num">{money(l.amount)}</span>{" "}
                               {formatLang("from", "ਤੋਂ", lang)} {accName(l.accountId)} ·{" "}
-                              {t("collectedWord")}{" "}
-                              <span className="num">{money(collected)}</span>
+                              {t("collectedWord")} <span className="num">{money(collected)}</span>
                               {sourceTx?.comment ? ` — ${sourceTx.comment}` : ""}
                             </p>
                           </button>

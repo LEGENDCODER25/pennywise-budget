@@ -88,8 +88,7 @@ export function ArhtiyaLoanCards({ onEditLoan }: { onEditLoan: (loan: ArhtiyaLoa
 
   if (loans.length === 0) return null;
 
-  const daysText = (d: number) =>
-    formatLang(`${d} ${d === 1 ? "day" : "days"}`, `${d} ਦਿਨ`, lang);
+  const daysText = (d: number) => formatLang(`${d} ${d === 1 ? "day" : "days"}`, `${d} ਦਿਨ`, lang);
 
   return (
     <>

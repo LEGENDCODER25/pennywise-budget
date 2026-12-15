@@ -17,6 +17,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { GripVertical } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useT } from "@/lib/i18n";
 
 export function ReorderItems<T extends { id: string; name: string }>({
   items,
@@ -64,9 +65,11 @@ function SortableItem({
   item: { id: string; name: string };
   children: ReactNode;
 }) {
+  const { tf } = useT();
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: item.id,
   });
+  const reorderLabel = tf("reorderItemAria", { name: item.name });
   return (
     <li
       ref={setNodeRef}
@@ -77,8 +80,8 @@ function SortableItem({
         variant="ghost"
         size="icon"
         className="mb-1 touch-none"
-        aria-label={`Reorder ${item.name}`}
-        title={`Reorder ${item.name}`}
+        aria-label={reorderLabel}
+        title={reorderLabel}
         {...attributes}
         {...listeners}
       >

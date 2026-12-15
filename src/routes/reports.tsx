@@ -126,7 +126,7 @@ function Reports() {
                 void downloadFullReportBundle(data, periodTxs, `ledgerly-report-${stamp}`)
               }
             >
-              <Download className="size-4" /> Download Full Report (PDF &amp; Excel)
+              <Download className="size-4" /> {t("downloadFullReportBundle")}
             </Button>
             <Button
               variant="outline"
@@ -159,14 +159,14 @@ function Reports() {
               {t("totalDebtLoans")}
             </p>
             <p className="num mt-1 text-2xl font-semibold text-loss">{money(nw.liabilities)}</p>
-            <p className="mt-1 text-xs text-muted-foreground">Cards, loans & payables</p>
+            <p className="mt-1 text-xs text-muted-foreground">{t("cardsLoansPayablesSub")}</p>
           </div>
           <div className="rounded-md border border-border bg-paper p-4">
             <p className="text-xs uppercase tracking-widest text-muted-foreground">
-              Money lent (pending)
+              {t("moneyLentPendingLabel")}
             </p>
             <p className="num mt-1 text-2xl font-semibold">{money(pendingLent)}</p>
-            <p className="mt-1 text-xs text-muted-foreground">Receivable assets</p>
+            <p className="mt-1 text-xs text-muted-foreground">{t("receivableAssetsSub")}</p>
           </div>
           <div className="rounded-md border border-border bg-paper p-4">
             <p className="text-xs uppercase tracking-widest text-muted-foreground">
@@ -209,7 +209,7 @@ function Reports() {
             </div>
             {scope === "month" && (
               <Input
-                aria-label="Report month"
+                aria-label={t("reportMonthAria")}
                 type="month"
                 value={month}
                 onChange={(e) => setMonth(e.target.value)}
@@ -250,11 +250,7 @@ function Reports() {
             )}
           </div>
         </div>
-        {badRange && (
-          <p className="mb-3 text-xs text-loss">
-            Start date is after end date — adjust the range to view matching transactions.
-          </p>
-        )}
+        {badRange && <p className="mb-3 text-xs text-loss">{t("badDateRangeErr")}</p>}
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <div className="rounded-md bg-muted/60 p-3">
             <p className="text-xs text-muted-foreground">{t("income")}</p>
@@ -265,15 +261,15 @@ function Reports() {
             <p className="num text-xl font-medium text-loss">{money(summary.spent)}</p>
           </div>
           <div className="rounded-md bg-muted/60 p-3">
-            <p className="text-xs text-muted-foreground">Net cashflow</p>
+            <p className="text-xs text-muted-foreground">{t("netCashflow")}</p>
             <Amount value={summary.net} className="text-xl font-medium" />
           </div>
           <div className="rounded-md bg-muted/60 p-3">
-            <p className="text-xs text-muted-foreground">Lent</p>
+            <p className="text-xs text-muted-foreground">{t("lent")}</p>
             <p className="num text-xl font-medium">{money(summary.lent)}</p>
           </div>
           <div className="rounded-md bg-muted/60 p-3">
-            <p className="text-xs text-muted-foreground">Collected</p>
+            <p className="text-xs text-muted-foreground">{t("collectedWord")}</p>
             <p className="num text-xl font-medium text-gain">{money(summary.collected)}</p>
           </div>
         </div>
@@ -301,7 +297,7 @@ function Reports() {
         </Panel>
         <Panel title={t("byPurpose")}>
           {summary.byPurpose.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No expenses in this period.</p>
+            <p className="text-sm text-muted-foreground">{t("noExpensesInPeriod")}</p>
           ) : (
             <ul className="divide-y divide-border">
               {summary.byPurpose.map((p) => (

@@ -100,9 +100,7 @@ export function PinVerifyDialog({
             void submit();
           }}
         >
-          {!hasPin && (
-            <p className="text-sm text-muted-foreground">{t("setPinBulkDesc")}</p>
-          )}
+          {!hasPin && <p className="text-sm text-muted-foreground">{t("setPinBulkDesc")}</p>}
           <div className="space-y-1.5">
             <FieldLabel htmlFor="bulk-pin" required>
               {t("fourDigitPin")}
@@ -154,7 +152,9 @@ export function PinVerifyDialog({
               variant="destructive"
               disabled={!isPin(pin) || (!hasPin && !isPin(confirmPin))}
             >
-              {hasPin ? effectiveConfirmLabel : tf("setPinAndPrefix", { action: effectiveConfirmLabel })}
+              {hasPin
+                ? effectiveConfirmLabel
+                : tf("setPinAndPrefix", { action: effectiveConfirmLabel })}
             </Button>
           </div>
         </form>

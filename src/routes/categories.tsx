@@ -26,7 +26,7 @@ import {
   type Category,
 } from "@/lib/finance";
 import { useFinance } from "@/lib/finance-store";
-import { useT } from "@/lib/i18n";
+import { formatLang, useT } from "@/lib/i18n";
 import { downloadCategoryPdf } from "@/lib/pdf";
 
 export const Route = createFileRoute("/categories")({
@@ -52,7 +52,7 @@ export const Route = createFileRoute("/categories")({
 function Categories() {
   const ask = useConfirm();
   const { data, update } = useFinance();
-  const { t } = useT();
+  const { t, tf, lang } = useT();
   const [selected, setSelected] = useState<string | null>(null);
   const [reordering, setReordering] = useState(false);
   const [selecting, setSelecting] = useState(false);
@@ -74,12 +74,24 @@ function Categories() {
     });
   const catPreview = previewBulkDeleteCategories(data, activeSelectedIds);
   const catDeleteDesc = [
-    `Move ${catPreview.eligible.length} ${catPreview.eligible.length === 1 ? "category" : "categories"} to the Trashbin (kept for 15 days).`,
+    formatLang(
+      `Move ${catPreview.eligible.length} ${catPreview.eligible.length === 1 ? "category" : "categories"} to the Trashbin (kept for 15 days).`,
+      `${catPreview.eligible.length} ${catPreview.eligible.length === 1 ? "ਸ਼੍ਰੇਣੀ" : "ਸ਼੍ਰੇਣੀਆਂ"} ਰੱਦੀ ਵਿੱਚ ਭੇਜੋ (15 ਦਿਨਾਂ ਲਈ ਸੁਰੱਖਿਅਤ)।`,
+      lang,
+    ),
     catPreview.blocked.length > 0
-      ? `${catPreview.blocked.length} selected ${catPreview.blocked.length === 1 ? "category is" : "categories are"} used by existing transactions and will be skipped.`
+      ? formatLang(
+          `${catPreview.blocked.length} selected ${catPreview.blocked.length === 1 ? "category is" : "categories are"} used by existing transactions and will be skipped.`,
+          `${catPreview.blocked.length} ਚੁਣੀਆਂ ਸ਼੍ਰੇਣੀਆਂ ਮੌਜੂਦਾ ਲੈਣ-ਦੇਣ ਵਿੱਚ ਵਰਤੀਆਂ ਜਾ ਰਹੀਆਂ ਹਨ ਅਤੇ ਛੱਡੀਆਂ ਜਾਣਗੀਆਂ।`,
+          lang,
+        )
       : "",
     catPreview.linkedBudgetCategoryIds.length > 0 || catPreview.linkedRecurringIds.length > 0
-      ? `Linked budgets (${catPreview.linkedBudgetCategoryIds.length}) and recurring rules (${catPreview.linkedRecurringIds.length}) will also move to the Trashbin.`
+      ? formatLang(
+          `Linked budgets (${catPreview.linkedBudgetCategoryIds.length}) and recurring rules (${catPreview.linkedRecurringIds.length}) will also move to the Trashbin.`,
+          `ਜੁੜੇ ਬਜਟ (${catPreview.linkedBudgetCategoryIds.length}) ਅਤੇ ਦੁਹਰਾਏ ਭੁਗਤਾਨ (${catPreview.linkedRecurringIds.length}) ਵੀ ਰੱਦੀ ਵਿੱਚ ਜਾਣਗੇ।`,
+          lang,
+        )
       : "",
   ]
     .filter(Boolean)
@@ -111,7 +123,7 @@ function Categories() {
               ],
             }));
             if (switchedToBoth) {
-              toast.success("Category added (switched to Both so custom items appear)");
+              toast.success(t("categoryAddedSwitched"));
             }
             setName("");
             setIcon("tag");
@@ -156,14 +168,14 @@ function Categories() {
         </form>
       </Panel>
       <div className="mb-4 flex flex-wrap items-center justify-end gap-2 sm:gap-3">
-        <Label htmlFor="category-grid">List</Label>
+        <Label htmlFor="category-grid">{t("listWord")}</Label>
         <Switch
           id="category-grid"
           aria-label="Category grid view"
           checked={view === "grid"}
           onCheckedChange={(grid) => setView(grid ? "grid" : "list")}
         />
-        <span className="text-sm">Grid</span>
+        <span className="text-sm">{t("gridWord")}</span>
         <Button
           variant="outline"
           size="sm"
@@ -178,7 +190,7 @@ function Categories() {
             })
           }
         >
-          {reordering ? "Done" : "Reorder"}
+          {reordering ? t("done") : t("reorder")}
         </Button>
         <Button
           type="button"
@@ -194,7 +206,7 @@ function Categories() {
             })
           }
         >
-          {selecting ? "Done" : "Select"}
+          {selecting ? t("done") : t("select")}
         </Button>
       </div>
       {selecting && (
@@ -206,7 +218,7 @@ function Categories() {
               size="sm"
               onClick={() => setSelectedIds(new Set(shownCategories.map((c) => c.id)))}
             >
-              Select All
+              {t("selectAll")}
             </Button>
             {activeSelectedIds.length > 0 && (
               <Button
@@ -215,11 +227,14 @@ function Categories() {
                 size="sm"
                 onClick={() => setSelectedIds(new Set())}
               >
-                Clear
+                {t("clear")}
               </Button>
             )}
             <span className="text-xs font-medium text-muted-foreground">
-              {activeSelectedIds.length} of {shownCategories.length} selected
+              {tf("selectedCountOfTotal", {
+                n: activeSelectedIds.length,
+                total: shownCategories.length,
+              })}
             </span>
           </div>
           <Button
@@ -229,15 +244,13 @@ function Categories() {
             disabled={activeSelectedIds.length === 0}
             onClick={() => {
               if (catPreview.eligible.length === 0) {
-                toast.error(
-                  "Selected categories are used by existing transactions and cannot be deleted.",
-                );
+                toast.error(t("selectedCategoriesUsedErr"));
                 return;
               }
               setPinOpen(true);
             }}
           >
-            <Trash2 className="size-4" /> Delete ({activeSelectedIds.length})
+            <Trash2 className="size-4" /> {tf("deleteWithCount", { n: activeSelectedIds.length })}
           </Button>
         </div>
       )}
@@ -262,7 +275,9 @@ function Categories() {
                 </p>
               </div>
               <p className="mt-1 text-[11px] font-normal text-muted-foreground">
-                {c.subcategories.length} {c.subcategories.length === 1 ? "sub" : "subs"}
+                {tf(c.subcategories.length === 1 ? "subCountOne" : "subCountMany", {
+                  n: c.subcategories.length,
+                })}
               </p>
             </div>
           )}
@@ -318,7 +333,9 @@ function Categories() {
                       </span>
                     </div>
                     <span className="shrink-0 text-[11px] font-normal text-muted-foreground">
-                      {c.subcategories.length} {c.subcategories.length === 1 ? "sub" : "subs"}
+                      {tf(c.subcategories.length === 1 ? "subCountOne" : "subCountMany", {
+                        n: c.subcategories.length,
+                      })}
                     </span>
                   </div>
                 ) : (
@@ -342,7 +359,9 @@ function Categories() {
                       </span>
                     </div>
                     <span className="text-[11px] font-normal text-muted-foreground">
-                      {c.subcategories.length} {c.subcategories.length === 1 ? "sub" : "subs"}
+                      {tf(c.subcategories.length === 1 ? "subCountOne" : "subCountMany", {
+                        n: c.subcategories.length,
+                      })}
                     </span>
                   </Button>
                 )}
@@ -351,7 +370,7 @@ function Categories() {
           })}
           {shownCategories.length === 0 && (
             <li className="col-span-full text-sm text-muted-foreground">
-              No categories in this mode yet.
+              {t("noCategoriesInMode")}
             </li>
           )}
         </ul>
@@ -359,7 +378,7 @@ function Categories() {
       <PinVerifyDialog
         open={pinOpen}
         onOpenChange={setPinOpen}
-        title="Verify PIN to delete categories"
+        title={t("verifyPinDeleteCategories")}
         description={catDeleteDesc}
         onVerified={() => {
           const deletedCount = catPreview.eligible.length;
@@ -369,15 +388,17 @@ function Categories() {
           setSelecting(false);
           toast(
             skippedCount > 0
-              ? `Moved ${deletedCount} to Trashbin (${skippedCount} in-use skipped)`
-              : `Moved ${deletedCount} ${deletedCount === 1 ? "category" : "categories"} to Trashbin`,
+              ? tf("movedCountSkippedTrashToast", { n: deletedCount, skipped: skippedCount })
+              : deletedCount === 1
+                ? t("movedOneCatTrashToast")
+                : tf("movedCountTrashToast", { n: deletedCount }),
           );
         }}
       />
       <Dialog open={!!selected} onOpenChange={(open) => !open && setSelected(null)}>
         <DialogContent className="max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Category details</DialogTitle>
+            <DialogTitle>{t("categoryDetailsTitle")}</DialogTitle>
           </DialogHeader>
           {data.categories
             .filter((c) => c.id === selected)
@@ -416,33 +437,33 @@ function Categories() {
                 }
                 onRemoveSub={async (sid) => {
                   if (used((s) => s.subcategoryId === sid)) {
-                    toast.error("Transactions use this subcategory.");
+                    toast.error(t("subUsedErr"));
                     return;
                   }
                   if (
                     !(await ask({
-                      title: "Delete this subcategory?",
-                      description: "It will stay in the Trashbin for 15 days.",
+                      title: t("deleteSubTitle"),
+                      description: t("staysInTrash15Days"),
                     }))
                   )
                     return;
                   update((d) => moveToTrash(d, "subcategory", sid));
-                  toast("Subcategory moved to Trashbin");
+                  toast(t("subMovedToTrash"));
                 }}
                 onDelete={async () => {
                   if (used((s) => s.categoryId === c.id)) {
-                    toast.error("Transactions use this category.");
+                    toast.error(t("catUsedErr"));
                     return;
                   }
                   if (
                     !(await ask({
-                      title: `Delete category "${c.name}"?`,
-                      description: "It will stay in the Trashbin for 15 days.",
+                      title: tf("deleteCategoryTitle", { name: c.name }),
+                      description: t("staysInTrash15Days"),
                     }))
                   )
                     return;
                   update((d) => moveToTrash(d, "category", c.id));
-                  toast("Category moved to Trashbin");
+                  toast(t("catMovedToTrash"));
                   setSelected(null);
                 }}
               />
@@ -476,7 +497,7 @@ function CategoryCard({
   onRemoveSub: (id: string) => void;
   onDelete: () => void;
 }) {
-  const { t } = useT();
+  const { t, tf } = useT();
   const [reordering, setReordering] = useState(false);
   const [sub, setSub] = useState("");
   const [subIcon, setSubIcon] = useState("tag");
@@ -495,7 +516,7 @@ function CategoryCard({
           size="icon"
           type="button"
           onClick={() => setPickingIcon((v) => !v)}
-          title="Change category icon"
+          title={t("changeCategoryIconTitle")}
           aria-label={`Change icon for ${cat.name}`}
           className="flex size-8 items-center justify-center rounded-full bg-secondary text-primary hover:bg-secondary/80"
         >
@@ -525,10 +546,10 @@ function CategoryCard({
       )}
       <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
         <Button type="button" variant="outline" size="sm" onClick={onPrintPdf}>
-          <Printer className="size-4" /> Print / Download PDF
+          <Printer className="size-4" /> {t("printDownloadPdf")}
         </Button>
         <Button variant="outline" size="sm" onClick={() => setReordering((value) => !value)}>
-          {reordering ? "Done" : "Reorder"}
+          {reordering ? t("done") : t("reorder")}
         </Button>
       </div>
       {reordering ? (
@@ -552,7 +573,7 @@ function CategoryCard({
                 size="icon"
                 type="button"
                 aria-label={`Change icon for ${s.name}`}
-                title="Change subcategory icon"
+                title={t("changeSubIconTitle")}
                 onClick={() => setPickingSubId((cur) => (cur === s.id ? null : s.id))}
                 className="size-6 rounded-full hover:bg-muted"
               >
@@ -577,20 +598,20 @@ function CategoryCard({
             </li>
           ))}
           {cat.subcategories.length === 0 && (
-            <li className="text-xs text-muted-foreground">No subcategories</li>
+            <li className="text-xs text-muted-foreground">{t("noSubcategories")}</li>
           )}
         </ul>
       )}
       {editingSub && (
         <div className="mb-3 space-y-1.5 rounded-md border border-border bg-muted/30 p-2">
           <div className="flex items-center justify-between text-xs font-medium">
-            <span>Icon for {editingSub.name}</span>
+            <span>{tf("iconForName", { name: editingSub.name })}</span>
             <button
               type="button"
               className="text-muted-foreground hover:text-foreground"
               onClick={() => setPickingSubId(null)}
             >
-              Close
+              {t("close")}
             </button>
           </div>
           <IconPicker
@@ -624,7 +645,7 @@ function CategoryCard({
             size="icon"
             className="size-8 shrink-0"
             aria-label="Choose new subcategory icon"
-            title="Choose subcategory icon"
+            title={t("chooseSubIconTitle")}
             onClick={() => setPickingNewSubIcon((v) => !v)}
           >
             <CategoryIcon icon={subIcon} name={sub} className="size-4" />
@@ -637,7 +658,7 @@ function CategoryCard({
               setSub(nextSub);
               if (!subIconTouched) setSubIcon(suggestCategoryIcon(nextSub));
             }}
-            placeholder="Add subcategory"
+            placeholder={t("addSubcategoryPlaceholder")}
             className="h-8"
           />
           <Button type="submit" size="sm" variant="outline" disabled={!sub.trim()}>
