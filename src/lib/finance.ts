@@ -147,7 +147,7 @@ export interface Transaction {
   /** Specific Crop Limit payment record id. */
   cropLimitPaymentId?: string;
   /** Display payment type label for crop limit transactions. */
-  cropPaymentType?: "Crop Limit Interest" | "Crop Limit Settlement";
+  cropPaymentType?: "Crop Limit Transfer" | "Crop Limit Interest" | "Crop Limit Settlement";
   /** ISO timestamp recorded when the transaction is created, used to break same-day ties. */
   createdAt?: string;
   /** Linked Merchant / Commission Agent (Arhtiya) loan id. */
@@ -175,7 +175,7 @@ export interface CropLimitPayment {
   date: string;
   time?: string;
   cycleNumber?: number;
-  type: "interest_only" | "settle";
+  type: "transfer" | "interest_only" | "settle";
   principalPaid: number;
   interestPaid: number;
   totalPaid: number;
@@ -192,10 +192,14 @@ export interface CropLimit {
   id: string;
   name: string;
   lender?: string;
-  /** Current active remaining principal limit (0 when settled; equals sanctionedLimit when active). */
+  /** Legacy/mirrored used principal amount (kept synced with usedPrincipal). */
   principalLimit: number;
-  /** Original sanctioned revolving limit amount restored on re-issue. */
+  /** Original total sanctioned revolving limit amount. */
   sanctionedLimit?: number;
+  /** Amount drawn / currently used against the sanctioned limit. */
+  usedPrincipal?: number;
+  /** Legacy opening drawn balance preserved for pre-transfer records. */
+  legacyOpeningUsed?: number;
   cycleMonths: CropCycleMonths;
   startDate: string;
   interestStartDate: string;
@@ -1386,7 +1390,7 @@ export function normalizeData(raw: unknown): FinanceData {
   };
   out["settings"] = settings;
   out["cropLimits"] = (out["cropLimits"] as CropLimit[]).map((c) => {
-    const sanctioned = c.sanctionedLimit ?? c.principalLimit;
+    const sanctioned = Math.max(0, c.sanctionedLimit ?? c.principalLimit);
     const cycleNumber = c.cycleNumber ?? 1;
     let walkedCycle = 1;
     const payments = Array.isArray(c.payments)
@@ -1398,11 +1402,38 @@ export function normalizeData(raw: unknown): FinanceData {
           return { ...p, cycleNumber: pCycle };
         })
       : [];
+    const usedPrincipal =
+      c.usedPrincipal !== undefined
+        ? Math.min(sanctioned, Math.max(0, c.usedPrincipal))
+        : c.status === "settled"
+          ? 0
+          : Math.min(sanctioned, Math.max(0, c.principalLimit));
+    const currentCycleSettledCents = payments
+      .filter((p) => p.type === "settle" && (p.cycleNumber ?? 1) === cycleNumber)
+      .reduce((s, p) => s + cents(p.principalPaid), 0);
+    const currentCycleTransferCents = payments
+      .filter((p) => p.type === "transfer" && (p.cycleNumber ?? 1) === cycleNumber)
+      .reduce((s, p) => s + cents(p.principalPaid), 0);
+    const hasLegacyOpening =
+      c.usedPrincipal === undefined &&
+      (usedPrincipal > 0 || currentCycleSettledCents > 0) &&
+      currentCycleTransferCents === 0;
+    const legacyOpeningUsed =
+      c.legacyOpeningUsed !== undefined
+        ? c.legacyOpeningUsed
+        : hasLegacyOpening
+          ? Math.min(
+              sanctioned,
+              Math.max(0, (cents(usedPrincipal) + currentCycleSettledCents) / 100),
+            )
+          : 0;
     return {
       ...c,
       sanctionedLimit: sanctioned,
       cycleNumber,
-      principalLimit: c.status === "settled" ? 0 : c.principalLimit,
+      usedPrincipal,
+      principalLimit: usedPrincipal,
+      ...(legacyOpeningUsed > 0 ? { legacyOpeningUsed } : {}),
       payments,
     };
   });
@@ -1623,14 +1654,33 @@ export const cropLimitSanctionedLimit = (
   limit: Pick<CropLimit, "principalLimit" | "sanctionedLimit">,
 ) => Math.max(0, limit.sanctionedLimit ?? limit.principalLimit);
 
-export const cropLimitActiveBalance = (limit: Pick<CropLimit, "status" | "principalLimit">) =>
-  limit.status === "active" ? Math.max(0, limit.principalLimit) : 0;
+export const cropLimitUsedPrincipal = (
+  limit: Pick<CropLimit, "status" | "principalLimit" | "usedPrincipal" | "sanctionedLimit">,
+) => {
+  const sanctioned = cropLimitSanctionedLimit(limit);
+  const rawUsed =
+    limit.usedPrincipal !== undefined
+      ? limit.usedPrincipal
+      : limit.status === "settled"
+        ? 0
+        : limit.principalLimit;
+  return Math.min(sanctioned, Math.max(0, rawUsed));
+};
+
+export const cropLimitAvailableLimit = (
+  limit: Pick<CropLimit, "status" | "principalLimit" | "usedPrincipal" | "sanctionedLimit">,
+) =>
+  Math.max(0, cents(cropLimitSanctionedLimit(limit)) - cents(cropLimitUsedPrincipal(limit))) / 100;
+
+export const cropLimitActiveBalance = (
+  limit: Pick<CropLimit, "status" | "principalLimit" | "usedPrincipal" | "sanctionedLimit">,
+) => cropLimitUsedPrincipal(limit);
 
 export function cropLimitIncludedTotal(data: FinanceData) {
   return (
     (data.cropLimits ?? [])
-      .filter((c) => c.status === "active" && c.includeInTotal)
-      .reduce((s, c) => s + cents(cropLimitActiveBalance(c)), 0) / 100
+      .filter((c) => c.includeInTotal)
+      .reduce((s, c) => s + cents(cropLimitAvailableLimit(c)), 0) / 100
   );
 }
 
@@ -2561,6 +2611,118 @@ function nextDistinctTimestamp(
   return { time, createdAt: new Date(ms).toISOString() };
 }
 
+export function cropLimitCycleOpeningUsedCents(limit: CropLimit): number {
+  const sanctionedCents = cents(cropLimitSanctionedLimit(limit));
+  if (limit.legacyOpeningUsed !== undefined) {
+    return Math.min(sanctionedCents, Math.max(0, cents(limit.legacyOpeningUsed)));
+  }
+  if (limit.usedPrincipal !== undefined) {
+    return 0;
+  }
+  const currentCycle = limit.cycleNumber ?? 1;
+  const transferCents = limit.payments
+    .filter((p) => p.type === "transfer" && (p.cycleNumber ?? currentCycle) === currentCycle)
+    .reduce((s, p) => s + cents(p.principalPaid), 0);
+  if (transferCents > 0) return 0;
+  const settledCents = limit.payments
+    .filter((p) => p.type === "settle" && (p.cycleNumber ?? currentCycle) === currentCycle)
+    .reduce((s, p) => s + cents(p.principalPaid), 0);
+  const currentUsedCents =
+    limit.status === "settled"
+      ? 0
+      : Math.min(sanctionedCents, Math.max(0, cents(limit.principalLimit)));
+  return Math.min(sanctionedCents, currentUsedCents + settledCents);
+}
+
+export function transferCropLimitToAccount(
+  data: FinanceData,
+  params: {
+    limitId: string;
+    date: string;
+    time?: string;
+    amount: number;
+    accountId: string;
+    note?: string;
+  },
+): FinanceData {
+  const limits = data.cropLimits ?? [];
+  const limit = limits.find((c) => c.id === params.limitId);
+  if (!limit || !params.date) return data;
+  if (!params.accountId || !data.accounts.some((a) => a.id === params.accountId)) return data;
+
+  const sanctioned = cropLimitSanctionedLimit(limit);
+  const usedCents = cents(cropLimitUsedPrincipal(limit));
+  const availableCents = Math.max(0, cents(sanctioned) - usedCents);
+  const transferCents = Math.round(params.amount * 100);
+  if (!(transferCents > 0) || transferCents > availableCents) return data;
+
+  const transferAmount = transferCents / 100;
+  const nextUsedPrincipal = (usedCents + transferCents) / 100;
+  const cycleNumber = limit.cycleNumber ?? 1;
+  const paymentId = uid();
+  const txId = uid();
+  const cleanNote = params.note?.trim() || undefined;
+  const { time, createdAt } = nextDistinctTimestamp(
+    data.transactions,
+    new Date(),
+    params.time?.trim() || undefined,
+  );
+
+  const payment: CropLimitPayment = {
+    id: paymentId,
+    date: params.date,
+    time,
+    cycleNumber,
+    type: "transfer",
+    principalPaid: transferAmount,
+    interestPaid: 0,
+    totalPaid: transferAmount,
+    timeframeDays: 0,
+    timeframeMonths: 0,
+    previousInterestStartDate: limit.interestStartDate,
+    accountId: params.accountId,
+    transactionId: txId,
+    ...(cleanNote ? { note: cleanNote } : {}),
+  };
+
+  const tx: Transaction = {
+    id: txId,
+    accountId: params.accountId,
+    date: params.date,
+    time,
+    description: `${limit.name} — Crop Limit Transfer`,
+    kind: "income",
+    amount: transferAmount,
+    splits: [],
+    tags: [],
+    includeInTotal: true,
+    cropLimitId: limit.id,
+    cropLimitName: limit.name,
+    cropLimitPaymentId: paymentId,
+    cropPaymentType: "Crop Limit Transfer",
+    ...(cleanNote ? { comment: cleanNote } : {}),
+    createdAt,
+  };
+
+  return {
+    ...data,
+    transactions: [...data.transactions, tx],
+    cropLimits: limits.map((c) => {
+      if (c.id !== limit.id) return c;
+      const { settledDate: _sd, ...rest } = c;
+      return {
+        ...rest,
+        sanctionedLimit: sanctioned,
+        cycleNumber,
+        usedPrincipal: nextUsedPrincipal,
+        principalLimit: nextUsedPrincipal,
+        status: "active" as const,
+        payments: [...c.payments, payment],
+      };
+    }),
+  };
+}
+
 export function payCropLimitInterest(
   data: FinanceData,
   params: {
@@ -2575,8 +2737,8 @@ export function payCropLimitInterest(
 ): FinanceData {
   const limits = data.cropLimits ?? [];
   const limit = limits.find((c) => c.id === params.limitId);
-  const activePrincipal = limit ? cropLimitActiveBalance(limit) : 0;
-  if (!limit || limit.status !== "active" || !(activePrincipal > 0)) return data;
+  const usedPrincipal = limit ? cropLimitUsedPrincipal(limit) : 0;
+  if (!limit || !(usedPrincipal > 0)) return data;
   const interestPaid = Math.round(params.interestAmount * 100) / 100;
   if (!(interestPaid > 0)) return data;
   if (!params.accountId || !data.accounts.some((a) => a.id === params.accountId)) return data;
@@ -2585,7 +2747,7 @@ export function payCropLimitInterest(
   const tf = cropLimitTimeframe(limit.interestStartDate, params.date, 6);
   const effectiveMonths = params.overrideMonths ?? tf.months;
   const impliedAnnualRate = calculateImpliedAnnualRate({
-    principalLimit: activePrincipal,
+    principalLimit: usedPrincipal,
     interestAmount: interestPaid,
     startDate: limit.interestStartDate,
     endDate: params.date,
@@ -2644,6 +2806,8 @@ export function payCropLimitInterest(
         ? {
             ...c,
             sanctionedLimit: cropLimitSanctionedLimit(c),
+            usedPrincipal,
+            principalLimit: usedPrincipal,
             cycleNumber,
             interestStartDate: params.date,
             payments: [...c.payments, payment],
@@ -2669,23 +2833,23 @@ export function settleCropLimit(
 ): FinanceData {
   const limits = data.cropLimits ?? [];
   const limit = limits.find((c) => c.id === params.limitId);
-  const activePrincipal = limit ? cropLimitActiveBalance(limit) : 0;
-  if (!limit || limit.status !== "active" || !(activePrincipal > 0)) return data;
+  const usedPrincipal = limit ? cropLimitUsedPrincipal(limit) : 0;
+  if (!limit || !(usedPrincipal > 0)) return data;
   if (!params.accountId || !data.accounts.some((a) => a.id === params.accountId)) return data;
 
   const sanctioned = cropLimitSanctionedLimit(limit);
-  const activeCents = cents(activePrincipal);
+  const usedCents = cents(usedPrincipal);
   const requestedPrincipal =
-    params.principalAmount !== undefined ? params.principalAmount : activePrincipal;
+    params.principalAmount !== undefined ? params.principalAmount : usedPrincipal;
   const principalCents = Math.round(requestedPrincipal * 100);
-  if (!(principalCents > 0) || principalCents > activeCents) return data;
+  if (!(principalCents > 0) || principalCents > usedCents) return data;
 
   const principalPaid = principalCents / 100;
   const interestPaid = Math.max(0, Math.round(params.interestAmount * 100) / 100);
   const totalPaid = (principalCents + cents(interestPaid)) / 100;
-  const remainingCents = activeCents - principalCents;
-  const remainingPrincipal = remainingCents / 100;
-  const isFullySettled = remainingCents === 0;
+  const remainingUsedCents = usedCents - principalCents;
+  const remainingUsed = remainingUsedCents / 100;
+  const isFullySettled = remainingUsedCents === 0;
   const shouldRenew = !!params.renew && isFullySettled;
   const linkedAccountId = params.accountId;
   const cycleNumber = limit.cycleNumber ?? 1;
@@ -2695,7 +2859,7 @@ export function settleCropLimit(
   const impliedAnnualRate =
     interestPaid > 0
       ? calculateImpliedAnnualRate({
-          principalLimit: activePrincipal,
+          principalLimit: usedPrincipal,
           interestAmount: interestPaid,
           startDate: limit.interestStartDate,
           endDate: params.date,
@@ -2756,11 +2920,12 @@ export function settleCropLimit(
     cropLimits: limits.map((c) => {
       if (c.id !== limit.id) return c;
       if (shouldRenew) {
-        const { settledDate: _sd, ...rest } = c;
+        const { settledDate: _sd, legacyOpeningUsed: _lo, ...rest } = c;
         return {
           ...rest,
           sanctionedLimit: sanctioned,
-          principalLimit: sanctioned,
+          usedPrincipal: 0,
+          principalLimit: 0,
           status: "active" as const,
           startDate: params.date,
           interestStartDate: params.date,
@@ -2773,6 +2938,7 @@ export function settleCropLimit(
           ...c,
           sanctionedLimit: sanctioned,
           cycleNumber,
+          usedPrincipal: 0,
           principalLimit: 0,
           status: "settled" as const,
           settledDate: params.date,
@@ -2784,7 +2950,8 @@ export function settleCropLimit(
         ...rest,
         sanctionedLimit: sanctioned,
         cycleNumber,
-        principalLimit: remainingPrincipal,
+        usedPrincipal: remainingUsed,
+        principalLimit: remainingUsed,
         status: "active" as const,
         interestStartDate: interestPaid > 0 ? params.date : c.interestStartDate,
         payments: [...c.payments, payment],
@@ -2815,56 +2982,95 @@ export function updateCropLimitPayment(
   if (!target) return data;
 
   const sanctioned = cropLimitSanctionedLimit(limit);
+  const sanctionedCents = cents(sanctioned);
   const currentCycle = limit.cycleNumber ?? 1;
   const paymentCycle = target.cycleNumber ?? currentCycle;
+  const openingUsedCents = cropLimitCycleOpeningUsedCents(limit);
+
+  const otherTransfersCents = limit.payments
+    .filter(
+      (p) =>
+        p.id !== target.id &&
+        p.type === "transfer" &&
+        (p.cycleNumber ?? currentCycle) === paymentCycle,
+    )
+    .reduce((s, p) => s + cents(p.principalPaid), 0);
+  const otherSettledCents = limit.payments
+    .filter(
+      (p) =>
+        p.id !== target.id &&
+        p.type === "settle" &&
+        (p.cycleNumber ?? currentCycle) === paymentCycle,
+    )
+    .reduce((s, p) => s + cents(p.principalPaid), 0);
 
   let nextPrincipalPaid = 0;
   let nextInterestPaid = Math.max(0, Math.round(params.interestPaid * 100) / 100);
 
-  if (target.type === "interest_only") {
+  if (target.type === "transfer") {
+    const requestedAmount =
+      params.principalPaid !== undefined ? params.principalPaid : target.principalPaid;
+    const nextAmountCents = Math.round(requestedAmount * 100);
+    const minTransferCents = Math.max(
+      1,
+      otherSettledCents - openingUsedCents - otherTransfersCents,
+    );
+    const maxTransferCents = Math.max(
+      0,
+      sanctionedCents - (openingUsedCents + otherTransfersCents - otherSettledCents),
+    );
+    if (
+      !(nextAmountCents > 0) ||
+      nextAmountCents < minTransferCents ||
+      nextAmountCents > maxTransferCents
+    ) {
+      return data;
+    }
+    nextPrincipalPaid = nextAmountCents / 100;
+    nextInterestPaid = 0;
+  } else if (target.type === "interest_only") {
     nextInterestPaid = Math.round(params.interestPaid * 100) / 100;
     if (!(nextInterestPaid > 0)) return data;
   } else {
     const requestedPrincipal =
       params.principalPaid !== undefined ? params.principalPaid : target.principalPaid;
     const nextPrincipalCents = Math.round(requestedPrincipal * 100);
-    const otherSettledCents = limit.payments
-      .filter(
-        (p) =>
-          p.id !== target.id &&
-          p.type === "settle" &&
-          (p.cycleNumber ?? currentCycle) === paymentCycle,
-      )
-      .reduce((s, p) => s + cents(p.principalPaid), 0);
-    const maxAllowedCents = Math.max(0, cents(sanctioned) - otherSettledCents);
+    const maxAllowedCents = Math.max(0, openingUsedCents + otherTransfersCents - otherSettledCents);
     if (!(nextPrincipalCents > 0) || nextPrincipalCents > maxAllowedCents) return data;
     nextPrincipalPaid = nextPrincipalCents / 100;
   }
 
   const nextTotalPaid = (cents(nextPrincipalPaid) + cents(nextInterestPaid)) / 100;
   const fallbackMonths = target.type === "interest_only" ? 6 : limit.cycleMonths;
-  const tf = cropLimitTimeframe(target.previousInterestStartDate, params.date, fallbackMonths);
-  const effectiveMonths = params.overrideMonths ?? tf.months;
+  const tf =
+    target.type === "transfer"
+      ? { days: 0, months: 0 }
+      : cropLimitTimeframe(target.previousInterestStartDate, params.date, fallbackMonths);
+  const effectiveMonths = target.type === "transfer" ? 0 : (params.overrideMonths ?? tf.months);
 
   let ratePrincipalBase = sanctioned;
   if (target.type === "interest_only") {
-    ratePrincipalBase = limit.principalLimit > 0 ? limit.principalLimit : sanctioned;
-  } else {
-    const priorSettledBeforeTargetCents = limit.payments
-      .slice(
-        0,
-        limit.payments.findIndex((p) => p.id === target.id),
-      )
-      .filter((p) => p.type === "settle" && (p.cycleNumber ?? currentCycle) === paymentCycle)
+    const used = cropLimitUsedPrincipal(limit);
+    ratePrincipalBase = used > 0 ? used : sanctioned;
+  } else if (target.type === "settle") {
+    const idx = limit.payments.findIndex((p) => p.id === target.id);
+    const prior = limit.payments
+      .slice(0, idx)
+      .filter((p) => (p.cycleNumber ?? currentCycle) === paymentCycle);
+    const priorTransfersCents = prior
+      .filter((p) => p.type === "transfer")
+      .reduce((s, p) => s + cents(p.principalPaid), 0);
+    const priorSettledCents = prior
+      .filter((p) => p.type === "settle")
       .reduce((s, p) => s + cents(p.principalPaid), 0);
     ratePrincipalBase = Math.max(
       nextPrincipalPaid,
-      Math.max(0, cents(sanctioned) - priorSettledBeforeTargetCents) / 100,
+      Math.max(0, openingUsedCents + priorTransfersCents - priorSettledCents) / 100,
     );
   }
 
   const impliedAnnualRate =
-    nextInterestPaid > 0
+    target.type !== "transfer" && nextInterestPaid > 0
       ? calculateImpliedAnnualRate({
           principalLimit: ratePrincipalBase,
           interestAmount: nextInterestPaid,
@@ -2877,7 +3083,8 @@ export function updateCropLimitPayment(
 
   const cleanNote = params.note?.trim() || undefined;
   const nextTime = params.time?.trim() || target.time;
-  const resetInterestDate = target.type === "interest_only" || nextInterestPaid > 0;
+  const resetInterestDate =
+    target.type === "interest_only" || (target.type === "settle" && nextInterestPaid > 0);
 
   const nextPayments = limit.payments.map((p) => {
     if (p.id !== target.id) return p;
@@ -2896,7 +3103,12 @@ export function updateCropLimitPayment(
       principalPaid: nextPrincipalPaid,
       interestPaid: nextInterestPaid,
       totalPaid: nextTotalPaid,
-      timeframeDays: params.overrideMonths ? Math.round(params.overrideMonths * 30.4375) : tf.days,
+      timeframeDays:
+        target.type === "transfer"
+          ? 0
+          : params.overrideMonths
+            ? Math.round(params.overrideMonths * 30.4375)
+            : tf.days,
       timeframeMonths: effectiveMonths,
       ...(impliedAnnualRate !== null ? { impliedAnnualRate } : {}),
       ...(resetInterestDate ? { nextInterestStartDate: params.date } : {}),
@@ -2905,6 +3117,9 @@ export function updateCropLimitPayment(
     };
   });
 
+  const currentCycleTransfersCents = nextPayments
+    .filter((p) => p.type === "transfer" && (p.cycleNumber ?? currentCycle) === currentCycle)
+    .reduce((s, p) => s + cents(p.principalPaid), 0);
   const currentCycleSettlePayments = nextPayments.filter(
     (p) => p.type === "settle" && (p.cycleNumber ?? currentCycle) === currentCycle,
   );
@@ -2912,9 +3127,15 @@ export function updateCropLimitPayment(
     (s, p) => s + cents(p.principalPaid),
     0,
   );
-  const nextRemainingCents = Math.max(0, cents(sanctioned) - currentCycleSettledCents);
-  const nextRemaining = nextRemainingCents / 100;
-  const nextStatus = nextRemainingCents === 0 ? ("settled" as const) : ("active" as const);
+  const nextUsedCents = Math.min(
+    sanctionedCents,
+    Math.max(0, openingUsedCents + currentCycleTransfersCents - currentCycleSettledCents),
+  );
+  const nextUsed = nextUsedCents / 100;
+  const nextStatus =
+    nextUsedCents === 0 && currentCycleSettlePayments.length > 0
+      ? ("settled" as const)
+      : ("active" as const);
   const latestSettleDate =
     [...currentCycleSettlePayments].sort((a, b) => a.date.localeCompare(b.date)).at(-1)?.date ??
     params.date;
@@ -2949,7 +3170,8 @@ export function updateCropLimitPayment(
         ...rest,
         sanctionedLimit: sanctioned,
         cycleNumber: currentCycle,
-        principalLimit: nextRemaining,
+        usedPrincipal: nextUsed,
+        principalLimit: nextUsed,
         status: nextStatus,
         ...(nextStatus === "settled" ? { settledDate: latestSettleDate } : {}),
         interestStartDate: latestInterestReset,
@@ -2962,7 +3184,7 @@ export function updateCropLimitPayment(
 export function renewCropLimit(data: FinanceData, limitId: string, startDate: string): FinanceData {
   const limits = data.cropLimits ?? [];
   const limit = limits.find((c) => c.id === limitId);
-  if (!limit || limit.status !== "settled" || cropLimitActiveBalance(limit) > 0) return data;
+  if (!limit || cropLimitUsedPrincipal(limit) > 0) return data;
   if (limits.some((c) => c.renewedFromId === limit.id && c.status === "active")) return data;
   const sanctioned = cropLimitSanctionedLimit(limit);
   if (!(sanctioned > 0)) return data;
@@ -2970,11 +3192,12 @@ export function renewCropLimit(data: FinanceData, limitId: string, startDate: st
     ...data,
     cropLimits: limits.map((c) => {
       if (c.id !== limit.id) return c;
-      const { settledDate: _sd, ...rest } = c;
+      const { settledDate: _sd, legacyOpeningUsed: _lo, ...rest } = c;
       return {
         ...rest,
         sanctionedLimit: sanctioned,
-        principalLimit: sanctioned,
+        usedPrincipal: 0,
+        principalLimit: 0,
         status: "active" as const,
         startDate,
         interestStartDate: startDate,
@@ -2982,6 +3205,22 @@ export function renewCropLimit(data: FinanceData, limitId: string, startDate: st
       };
     }),
   };
+}
+
+export function canDeleteCropLimitPayment(limit: CropLimit, paymentId: string): boolean {
+  const target = limit.payments.find((p) => p.id === paymentId);
+  if (!target) return false;
+  if (target.type !== "transfer") return true;
+  const currentCycle = limit.cycleNumber ?? 1;
+  const openingUsedCents = cropLimitCycleOpeningUsedCents(limit);
+  const nextPayments = limit.payments.filter((p) => p.id !== paymentId);
+  const transfersCents = nextPayments
+    .filter((p) => p.type === "transfer" && (p.cycleNumber ?? currentCycle) === currentCycle)
+    .reduce((s, p) => s + cents(p.principalPaid), 0);
+  const settledCents = nextPayments
+    .filter((p) => p.type === "settle" && (p.cycleNumber ?? currentCycle) === currentCycle)
+    .reduce((s, p) => s + cents(p.principalPaid), 0);
+  return openingUsedCents + transfersCents - settledCents >= 0;
 }
 
 export function deleteCropLimitPayment(
@@ -2994,9 +3233,12 @@ export function deleteCropLimitPayment(
   if (!limit) return data;
   const target = limit.payments.find((p) => p.id === paymentId);
   if (!target) return data;
+  if (!canDeleteCropLimitPayment(limit, paymentId)) return data;
 
   const sanctioned = cropLimitSanctionedLimit(limit);
+  const sanctionedCents = cents(sanctioned);
   const currentCycle = limit.cycleNumber ?? 1;
+  const openingUsedCents = cropLimitCycleOpeningUsedCents(limit);
   const nextPayments = limit.payments.filter((p) => p.id !== paymentId);
 
   const nextTransactions = data.transactions.filter((t) => {
@@ -3005,6 +3247,9 @@ export function deleteCropLimitPayment(
     return !isMatch;
   });
 
+  const currentCycleTransfersCents = nextPayments
+    .filter((p) => p.type === "transfer" && (p.cycleNumber ?? currentCycle) === currentCycle)
+    .reduce((s, p) => s + cents(p.principalPaid), 0);
   const currentCycleSettlePayments = nextPayments.filter(
     (p) => p.type === "settle" && (p.cycleNumber ?? currentCycle) === currentCycle,
   );
@@ -3012,9 +3257,15 @@ export function deleteCropLimitPayment(
     (s, p) => s + cents(p.principalPaid),
     0,
   );
-  const nextRemainingCents = Math.max(0, cents(sanctioned) - currentCycleSettledCents);
-  const nextRemaining = nextRemainingCents / 100;
-  const nextStatus = nextRemainingCents === 0 ? ("settled" as const) : ("active" as const);
+  const nextUsedCents = Math.min(
+    sanctionedCents,
+    Math.max(0, openingUsedCents + currentCycleTransfersCents - currentCycleSettledCents),
+  );
+  const nextUsed = nextUsedCents / 100;
+  const nextStatus =
+    nextUsedCents === 0 && currentCycleSettlePayments.length > 0
+      ? ("settled" as const)
+      : ("active" as const);
   const latestSettleDate = [...currentCycleSettlePayments]
     .sort((a, b) => a.date.localeCompare(b.date))
     .at(-1)?.date;
@@ -3034,7 +3285,8 @@ export function deleteCropLimitPayment(
         ...rest,
         sanctionedLimit: sanctioned,
         cycleNumber: currentCycle,
-        principalLimit: nextRemaining,
+        usedPrincipal: nextUsed,
+        principalLimit: nextUsed,
         status: nextStatus,
         ...(nextStatus === "settled" && latestSettleDate ? { settledDate: latestSettleDate } : {}),
         interestStartDate: latestInterestReset,

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -110,6 +110,22 @@ function TxForm({
 }) {
   const { data, update } = useFinance();
   const { t, kindLabel } = useT();
+  const formRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!initial) return;
+    const raf = requestAnimationFrame(() => {
+      const container = formRef.current;
+      if (!container) return;
+      container.scrollIntoView?.({ behavior: "smooth", block: "center" });
+      const firstInput = container.querySelector<HTMLElement>(
+        "input:not([disabled]):not([type='hidden']), select:not([disabled])",
+      );
+      firstInput?.focus?.({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [initial]);
+
   const shownAccounts = visibleAccounts(data);
   const shownCategories = visibleCategories(data);
   const initialAccId =
@@ -312,7 +328,7 @@ function TxForm({
   };
 
   return (
-    <div className="space-y-4">
+    <div ref={formRef} className="space-y-4">
       <div className="space-y-1.5">
         <FieldLabel htmlFor="tx-type" required>
           {t("transactionType")}

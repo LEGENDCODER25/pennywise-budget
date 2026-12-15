@@ -5,9 +5,10 @@ import {
   arhtiyaTotalDueRemaining,
   arhtiyaTotalPaid,
   categoryLabel,
-  cropLimitActiveBalance,
+  cropLimitAvailableLimit,
   cropLimitDisplayRate,
   cropLimitSanctionedLimit,
+  cropLimitUsedPrincipal,
   type FinanceData,
   type Transaction,
 } from "./finance";
@@ -72,12 +73,13 @@ export async function exportExcel(
       Cycle: `${c.cycleMonths} Months`,
       "Cycle #": c.cycleNumber ?? 1,
       Status: c.status,
-      "Sanctioned Limit": cropLimitSanctionedLimit(c),
-      "Remaining Principal": cropLimitActiveBalance(c),
+      "Total Sanctioned Limit": cropLimitSanctionedLimit(c),
+      "Used Principal": cropLimitUsedPrincipal(c),
+      "Available Remaining Limit": cropLimitAvailableLimit(c),
       "Annual Rate %": cropLimitDisplayRate(c)?.rate ?? "",
       "Start Date": c.startDate,
       "Interest Start Date": c.interestStartDate,
-      "Include in Cash Total": c.includeInTotal ? "Yes" : "No",
+      "Include Available in Cash Total": c.includeInTotal ? "Yes" : "No",
     })),
   );
   add(

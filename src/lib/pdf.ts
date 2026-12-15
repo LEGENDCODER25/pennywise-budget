@@ -12,12 +12,13 @@ import {
   arhtiyaTotalDueRemaining,
   arhtiyaTotalPaid,
   categoryLabel,
-  cropLimitActiveBalance,
+  cropLimitAvailableLimit,
   cropLimitDisplayRate,
   cropLimitIncludedTotal,
   cropLimitMaturityDate,
   cropLimitNextInterestDueDate,
   cropLimitSanctionedLimit,
+  cropLimitUsedPrincipal,
   debtPaid,
   debtRemaining,
   formatTxDateTime,
@@ -156,7 +157,8 @@ export async function downloadAccountPdf(data: FinanceData, account: Account) {
 
 export async function downloadCropLimitPdf(data: FinanceData, limit: CropLimit) {
   const stamp = todayStamp();
-  const activeBal = cropLimitActiveBalance(limit);
+  const usedBal = cropLimitUsedPrincipal(limit);
+  const availableBal = cropLimitAvailableLimit(limit);
   const sanctioned = cropLimitSanctionedLimit(limit);
   const rateInfo = cropLimitDisplayRate(limit);
   const { doc, autoTable, nextY } = await createPdf(
@@ -172,27 +174,25 @@ export async function downloadCropLimitPdf(data: FinanceData, limit: CropLimit) 
     body: [
       ["Loan Name", safeText(limit.name)],
       ["Lender / Bank", safeText(limit.lender || "—")],
-      ["Sanctioned Principal Limit", pdfMoney(sanctioned)],
-      ["Remaining Principal Balance", pdfMoney(activeBal)],
+      ["Total Sanctioned Limit", pdfMoney(sanctioned)],
+      ["Used Principal", pdfMoney(usedBal)],
+      ["Available Remaining Limit", pdfMoney(availableBal)],
       ["Cycle Start Date", limit.startDate],
       ["Interest Start Date", limit.interestStartDate],
       ["Maturity Date", cropLimitMaturityDate(limit)],
-      [
-        "Next 6-Month Interest Due",
-        limit.status === "active" ? cropLimitNextInterestDueDate(limit) : "—",
-      ],
+      ["Next 6-Month Interest Due", usedBal > 0 ? cropLimitNextInterestDueDate(limit) : "—"],
       [
         "Annual Interest Rate",
         rateInfo ? `${rateInfo.rate.toFixed(2)}% (${rateInfo.source})` : "Auto on payment",
       ],
-      ["Included in Total Cash", limit.includeInTotal ? "Yes" : "No"],
+      ["Include Available Limit in Total Cash", limit.includeInTotal ? "Yes" : "No"],
     ],
     theme: "grid",
     headStyles: { fillColor: [30, 58, 138] },
     styles: { fontSize: 9 },
   });
 
-  const y = sectionHeading(doc, "Payment & Settlement History", nextY());
+  const y = sectionHeading(doc, "Transfer, Payment & Settlement History", nextY());
   const accName = (id?: string) =>
     id ? (data.accounts.find((a) => a.id === id)?.name ?? "Deleted account") : "—";
   autoTable(doc, {
@@ -201,10 +201,10 @@ export async function downloadCropLimitPdf(data: FinanceData, limit: CropLimit) 
       [
         "Date & Time",
         "Type",
-        "Pay From Account",
-        "Principal Paid",
-        "Interest Paid",
-        "Total Paid",
+        "Linked Account",
+        "Principal",
+        "Interest",
+        "Total",
         "Implied APR",
         "Note",
       ],
@@ -214,7 +214,11 @@ export async function downloadCropLimitPdf(data: FinanceData, limit: CropLimit) 
           .reverse()
           .map((p) => [
             formatTxDateTime(p.date, p.time),
-            p.type === "interest_only" ? "Interest Only" : "Settlement",
+            p.type === "transfer"
+              ? "Transfer to Account"
+              : p.type === "interest_only"
+                ? "Interest Only"
+                : "Settlement",
             safeText(accName(p.accountId)),
             pdfMoney(p.principalPaid),
             pdfMoney(p.interestPaid),
@@ -222,7 +226,7 @@ export async function downloadCropLimitPdf(data: FinanceData, limit: CropLimit) 
             p.impliedAnnualRate !== undefined ? `${p.impliedAnnualRate.toFixed(2)}%` : "—",
             safeText(p.note ?? ""),
           ])
-      : [["—", "No payments recorded yet", "", "", "", "", "", ""]],
+      : [["—", "No transactions recorded yet", "", "", "", "", "", ""]],
     theme: "striped",
     headStyles: { fillColor: [30, 58, 138] },
     styles: { fontSize: 8 },
@@ -494,7 +498,16 @@ export async function downloadFullReportPdf(
     autoTable(doc, {
       startY: y,
       head: [
-        ["Name", "Lender", "Cycle", "Status", "Sanctioned Limit", "Remaining Principal", "Rate"],
+        [
+          "Name",
+          "Lender",
+          "Cycle",
+          "Status",
+          "Sanctioned Limit",
+          "Used Principal",
+          "Available Limit",
+          "Rate",
+        ],
       ],
       body: (data.cropLimits ?? []).map((cl) => {
         const rate = cropLimitDisplayRate(cl);
@@ -504,7 +517,8 @@ export async function downloadFullReportPdf(
           `${cl.cycleMonths}m (#${cl.cycleNumber ?? 1})`,
           cl.status === "settled" ? "Settled" : "Active",
           pdfMoney(cropLimitSanctionedLimit(cl)),
-          pdfMoney(cropLimitActiveBalance(cl)),
+          pdfMoney(cropLimitUsedPrincipal(cl)),
+          pdfMoney(cropLimitAvailableLimit(cl)),
           rate ? `${rate.rate.toFixed(2)}%` : "Auto",
         ];
       }),

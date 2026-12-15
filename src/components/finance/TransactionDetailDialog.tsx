@@ -140,11 +140,15 @@ export function TransactionDetailDialog({
             )}
             {cropPayment && (
               <div>
-                <dt className="text-xs text-muted-foreground">Payment Breakdown</dt>
+                <dt className="text-xs text-muted-foreground">
+                  {cropPayment.type === "transfer" ? "Transfer Breakdown" : "Payment Breakdown"}
+                </dt>
                 <dd className="num font-medium">
-                  {cropPayment.principalPaid > 0
-                    ? `${money(cropPayment.principalPaid)} principal + ${money(cropPayment.interestPaid)} interest`
-                    : `${money(cropPayment.interestPaid)} interest`}
+                  {cropPayment.type === "transfer"
+                    ? `${money(cropPayment.principalPaid)} transferred to account`
+                    : cropPayment.principalPaid > 0
+                      ? `${money(cropPayment.principalPaid)} principal + ${money(cropPayment.interestPaid)} interest`
+                      : `${money(cropPayment.interestPaid)} interest`}
                 </dd>
               </div>
             )}

@@ -15,13 +15,16 @@ import {
   calculateArhtiyaRateFromInterest,
   calculateCropAccruedInterest,
   calculateImpliedAnnualRate,
+  canDeleteCropLimitPayment,
   canReturn,
   cropLimitActiveBalance,
+  cropLimitAvailableLimit,
   cropLimitDisplayRate,
   cropLimitIncludedTotal,
   cropLimitMaturityDate,
   cropLimitNextInterestDueDate,
   cropLimitSanctionedLimit,
+  cropLimitUsedPrincipal,
   CURRENCIES,
   debtRemaining,
   DEFAULT_ACCOUNTS,
@@ -81,6 +84,7 @@ import {
   tagBreakdown,
   toCSV,
   totalBalance,
+  transferCropLimitToAccount,
   trashDaysLeft,
   TRASH_DAYS,
   updateArhtiyaPayment,
@@ -1686,7 +1690,7 @@ describe("descending chronological transaction sorting", () => {
 });
 
 describe("crop limit / revolving agricultural loan", () => {
-  it("includes active crop limit in Total Cash/Balance only when includeInTotal is enabled without affecting debts or netWorth", () => {
+  it("tracks Sanctioned, Used, and Available limits and adds ONLY Available Remaining Limit to Total Cash when enabled", () => {
     const base = data();
     const baseTotal = totalBalance(base);
     const baseNet = netWorth(base);
@@ -1699,7 +1703,9 @@ describe("crop limit / revolving agricultural loan", () => {
           id: "cl-1",
           name: "KCC Crop Limit",
           lender: "Agri Bank",
-          principalLimit: 10000,
+          sanctionedLimit: 10000,
+          usedPrincipal: 0,
+          principalLimit: 0,
           cycleMonths: 12,
           startDate: "2026-01-01",
           interestStartDate: "2026-01-01",
@@ -1719,13 +1725,44 @@ describe("crop limit / revolving agricultural loan", () => {
       ...excluded,
       cropLimits: excluded.cropLimits.map((c) => ({ ...c, includeInTotal: true })),
     };
+    expect(cropLimitAvailableLimit(included.cropLimits[0]!)).toBe(10000);
+    expect(cropLimitUsedPrincipal(included.cropLimits[0]!)).toBe(0);
     expect(cropLimitIncludedTotal(included)).toBe(10000);
     expect(totalBalance(included)).toBe(baseTotal + 10000);
     expect(netWorth(included)).toEqual(baseNet);
     expect(debtRemaining(included, "loan")).toBe(baseDebt);
+
+    // Drawing $4,000 into Checking adds +$4,000 to Checking and drops Available Limit from $10,000 -> $6,000,
+    // conserving Total Cash (no double counting).
+    const bankAcc = included.accounts.find((a) => a.type === "checking")!;
+    const afterDraw = transferCropLimitToAccount(included, {
+      limitId: "cl-1",
+      date: "2026-02-01",
+      amount: 4000,
+      accountId: bankAcc.id,
+      note: "Seed purchase draw",
+    });
+    expect(cropLimitUsedPrincipal(afterDraw.cropLimits[0]!)).toBe(4000);
+    expect(cropLimitAvailableLimit(afterDraw.cropLimits[0]!)).toBe(6000);
+    expect(cropLimitIncludedTotal(afterDraw)).toBe(6000);
+    expect(totalBalance(afterDraw)).toBe(baseTotal + 10000);
+
+    // Settling $4,000 used principal (0 interest) reduces bank by $4,000 and restores Available Limit to $10,000,
+    // so Total Cash never drops twice.
+    const afterSettle = settleCropLimit(afterDraw, {
+      limitId: "cl-1",
+      date: "2026-03-01",
+      principalAmount: 4000,
+      interestAmount: 0,
+      accountId: bankAcc.id,
+    });
+    expect(cropLimitUsedPrincipal(afterSettle.cropLimits[0]!)).toBe(0);
+    expect(cropLimitAvailableLimit(afterSettle.cropLimits[0]!)).toBe(10000);
+    expect(cropLimitIncludedTotal(afterSettle)).toBe(10000);
+    expect(totalBalance(afterSettle)).toBe(baseTotal + 10000);
   });
 
-  it("auto-calculates implied annual interest rate when APR is blank and supports Pay Interest Only resetting the next 6-month cycle", () => {
+  it("requires drawing principal before Pay Interest Only / Settle Limit and auto-calculates implied annual rate", () => {
     // 6-month cycle: $450 interest on $10,000 -> 9.00% p.a.
     expect(
       calculateImpliedAnnualRate({
@@ -1755,7 +1792,9 @@ describe("crop limit / revolving agricultural loan", () => {
         {
           id: "cl-6m",
           name: "Rabi Crop Limit",
-          principalLimit: 10000,
+          sanctionedLimit: 10000,
+          usedPrincipal: 0,
+          principalLimit: 0,
           cycleMonths: 12,
           startDate: "2026-01-15",
           interestStartDate: "2026-01-15",
@@ -1771,17 +1810,68 @@ describe("crop limit / revolving agricultural loan", () => {
     expect(cropLimitNextInterestDueDate(startState.cropLimits[0]!)).toBe("2026-07-15");
     expect(cropLimitDisplayRate(startState.cropLimits[0]!)).toBeNull();
 
-    // Missing/empty accountId is blocked
-    const blockedNoAccount = payCropLimitInterest(startState, {
+    // Cannot pay interest or settle while Used Principal is 0
+    expect(
+      payCropLimitInterest(startState, {
+        limitId: "cl-6m",
+        date: "2026-07-15",
+        interestAmount: 450,
+        accountId: "bank-1",
+      }),
+    ).toBe(startState);
+    expect(
+      settleCropLimit(startState, {
+        limitId: "cl-6m",
+        date: "2026-07-15",
+        principalAmount: 1000,
+        interestAmount: 0,
+        accountId: "bank-1",
+      }),
+    ).toBe(startState);
+
+    // Transfer validation: missing accountId or > availableLimit is blocked
+    expect(
+      transferCropLimitToAccount(startState, {
+        limitId: "cl-6m",
+        date: "2026-01-15",
+        amount: 10000,
+        accountId: "",
+      }),
+    ).toBe(startState);
+    expect(
+      transferCropLimitToAccount(startState, {
+        limitId: "cl-6m",
+        date: "2026-01-15",
+        amount: 12000,
+        accountId: "bank-1",
+      }),
+    ).toBe(startState);
+
+    // Draw full $10,000 to bank-1: bank-1 rises 5000 -> 15000, available limit drops 10000 -> 0, totalBalance stays 15000
+    const drawnState = transferCropLimitToAccount(startState, {
+      limitId: "cl-6m",
+      date: "2026-01-15",
+      time: "08:30",
+      amount: 10000,
+      accountId: "bank-1",
+      note: "Full draw",
+    });
+    expect(accountBalance(drawnState, "bank-1")).toBe(15000);
+    expect(totalBalance(drawnState)).toBe(15000);
+    expect(drawnState.transactions[0]?.cropPaymentType).toBe("Crop Limit Transfer");
+    expect(drawnState.transactions[0]?.kind).toBe("income");
+
+    // Missing/empty accountId on Pay Interest Only is blocked
+    const blockedNoAccount = payCropLimitInterest(drawnState, {
       limitId: "cl-6m",
       date: "2026-07-15",
       interestAmount: 450,
       accountId: "",
     });
-    expect(blockedNoAccount).toBe(startState);
+    expect(blockedNoAccount).toBe(drawnState);
 
-    // Pay Interest Only after 6 months: principal stays $10,000, interestStartDate resets to payment date
-    const afterInterest = payCropLimitInterest(startState, {
+    // Pay Interest Only after 6 months: used principal stays $10,000, interestStartDate resets to payment date
+    const afterInterest = payCropLimitInterest(drawnState, {
       limitId: "cl-6m",
       date: "2026-07-15",
       time: "09:15",
@@ -1791,27 +1881,28 @@ describe("crop limit / revolving agricultural loan", () => {
     });
 
     const updated = afterInterest.cropLimits[0]!;
-    expect(updated.principalLimit).toBe(10000);
+    expect(cropLimitUsedPrincipal(updated)).toBe(10000);
+    expect(cropLimitAvailableLimit(updated)).toBe(0);
     expect(updated.status).toBe("active");
     expect(updated.interestStartDate).toBe("2026-07-15");
     expect(cropLimitNextInterestDueDate(updated)).toBe("2027-01-15");
-    expect(updated.payments).toHaveLength(1);
-    expect(updated.payments[0]?.type).toBe("interest_only");
-    expect(updated.payments[0]?.principalPaid).toBe(0);
-    expect(updated.payments[0]?.interestPaid).toBe(450);
-    expect(updated.payments[0]?.impliedAnnualRate).toBe(9);
+    expect(updated.payments).toHaveLength(2);
+    expect(updated.payments[1]?.type).toBe("interest_only");
+    expect(updated.payments[1]?.principalPaid).toBe(0);
+    expect(updated.payments[1]?.interestPaid).toBe(450);
+    expect(updated.payments[1]?.impliedAnnualRate).toBe(9);
     expect(cropLimitDisplayRate(updated)).toEqual({ rate: 9, source: "implied" });
-    expect(accountBalance(afterInterest, "bank-1")).toBe(4550);
+    expect(accountBalance(afterInterest, "bank-1")).toBe(14550);
     expect(totalBalance(afterInterest)).toBe(14550);
-    expect(afterInterest.transactions).toHaveLength(1);
-    expect(afterInterest.transactions[0]?.cropLimitName).toBe("Rabi Crop Limit");
-    expect(afterInterest.transactions[0]?.cropPaymentType).toBe("Crop Limit Interest");
-    expect(afterInterest.transactions[0]?.amount).toBe(450);
-    expect(afterInterest.transactions[0]?.time).toBe("09:15");
+    expect(afterInterest.transactions).toHaveLength(2);
+    expect(afterInterest.transactions[1]?.cropLimitName).toBe("Rabi Crop Limit");
+    expect(afterInterest.transactions[1]?.cropPaymentType).toBe("Crop Limit Interest");
+    expect(afterInterest.transactions[1]?.amount).toBe(450);
+    expect(afterInterest.transactions[1]?.time).toBe("09:15");
   });
 
-  it("supports custom partial installments, caps at remaining principal, clears to 0 on full settlement, restores on Re-issue, and recalculates on Edit", () => {
-    const startState: FinanceData = {
+  it("supports transfer draws, partial settlements, edit/delete recalculation, post-settlement Re-issue, and legacy normalization", () => {
+    const baseState: FinanceData = {
       ...emptyData(),
       accounts: [
         { id: "bank-1", name: "Bank 1", type: "checking", openingBalance: 15000 },
@@ -1822,7 +1913,9 @@ describe("crop limit / revolving agricultural loan", () => {
           id: "cl-r",
           name: "Kharif Limit",
           lender: "Rural Co-op",
-          principalLimit: 5000,
+          sanctionedLimit: 8000,
+          usedPrincipal: 0,
+          principalLimit: 0,
           cycleMonths: 6,
           startDate: "2026-01-01",
           interestStartDate: "2026-01-01",
@@ -1837,7 +1930,21 @@ describe("crop limit / revolving agricultural loan", () => {
 
     expect(calculateCropAccruedInterest(5000, 8, "2026-01-01", "2026-07-01")).toBe(200);
 
-    // Reject settlement exceeding remaining principal or missing account
+    // Draw $5,000 of $8,000 sanctioned limit into Bank 1
+    const startState = transferCropLimitToAccount(baseState, {
+      limitId: "cl-r",
+      date: "2026-01-01",
+      time: "09:00",
+      amount: 5000,
+      accountId: "bank-1",
+      note: "Initial farm draw",
+    });
+    expect(accountBalance(startState, "bank-1")).toBe(20000);
+    expect(cropLimitUsedPrincipal(startState.cropLimits[0]!)).toBe(5000);
+    expect(cropLimitAvailableLimit(startState.cropLimits[0]!)).toBe(3000);
+    expect(totalBalance(startState)).toBe(20000 + 10000 + 3000);
+
+    // Reject settlement exceeding used principal ($5,000) or missing account
     expect(
       settleCropLimit(startState, {
         limitId: "cl-r",
@@ -1868,18 +1975,50 @@ describe("crop limit / revolving agricultural loan", () => {
       note: "First installment",
     });
     expect(partial.cropLimits[0]?.status).toBe("active");
-    expect(partial.cropLimits[0]?.principalLimit).toBe(3000);
-    expect(cropLimitSanctionedLimit(partial.cropLimits[0]!)).toBe(5000);
-    expect(accountBalance(partial, "bank-1")).toBe(12900);
-    expect(totalBalance(partial)).toBe(12900 + 10000 + 3000);
-    // Cannot Re-issue before remaining hits 0
+    expect(cropLimitUsedPrincipal(partial.cropLimits[0]!)).toBe(3000);
+    expect(cropLimitAvailableLimit(partial.cropLimits[0]!)).toBe(5000);
+    expect(cropLimitSanctionedLimit(partial.cropLimits[0]!)).toBe(8000);
+    expect(accountBalance(partial, "bank-1")).toBe(17900);
+    expect(totalBalance(partial)).toBe(17900 + 10000 + 5000);
+    // Cannot Re-issue before used principal hits 0
     expect(renewCropLimit(partial, "cl-r", "2026-04-02")).toBe(partial);
+    // Cannot delete the transfer while $2,000 settlement depends on it
+    const transferPaymentId = partial.cropLimits[0]!.payments[0]!.id;
+    expect(canDeleteCropLimitPayment(partial.cropLimits[0]!, transferPaymentId)).toBe(false);
+    expect(deleteCropLimitPayment(partial, "cl-r", transferPaymentId)).toBe(partial);
 
-    // 2) Edit the installment amount ($2,000 -> $2,500) and switch Pay From Account (bank-1 -> bank-2)
-    const paymentId = partial.cropLimits[0]!.payments[0]!.id;
-    const editedPartial = updateCropLimitPayment(partial, {
+    // 2) Edit the transfer ($5,000 -> $6,000) and confirm available limit & used principal adjust seamlessly
+    const editedTransfer = updateCropLimitPayment(partial, {
       limitId: "cl-r",
-      paymentId,
+      paymentId: transferPaymentId,
+      date: "2026-01-01",
+      time: "09:15",
+      principalPaid: 6000,
+      interestPaid: 0,
+      accountId: "bank-1",
+      note: "Increased draw",
+    });
+    expect(accountBalance(editedTransfer, "bank-1")).toBe(18900);
+    expect(cropLimitUsedPrincipal(editedTransfer.cropLimits[0]!)).toBe(4000);
+    expect(cropLimitAvailableLimit(editedTransfer.cropLimits[0]!)).toBe(4000);
+
+    // Revert transfer back to $5,000
+    const revertedTransfer = updateCropLimitPayment(editedTransfer, {
+      limitId: "cl-r",
+      paymentId: transferPaymentId,
+      date: "2026-01-01",
+      time: "09:00",
+      principalPaid: 5000,
+      interestPaid: 0,
+      accountId: "bank-1",
+      note: "Initial farm draw",
+    });
+
+    // 3) Edit the installment amount ($2,000 -> $2,500) and switch Pay From Account (bank-1 -> bank-2)
+    const settlePaymentId = revertedTransfer.cropLimits[0]!.payments[1]!.id;
+    const editedPartial = updateCropLimitPayment(revertedTransfer, {
+      limitId: "cl-r",
+      paymentId: settlePaymentId,
       date: "2026-04-01",
       time: "10:30",
       principalPaid: 2500,
@@ -1887,15 +2026,16 @@ describe("crop limit / revolving agricultural loan", () => {
       accountId: "bank-2",
       note: "Moved to Bank 2",
     });
-    expect(editedPartial.cropLimits[0]?.principalLimit).toBe(2500);
+    expect(cropLimitUsedPrincipal(editedPartial.cropLimits[0]!)).toBe(2500);
+    expect(cropLimitAvailableLimit(editedPartial.cropLimits[0]!)).toBe(5500);
     expect(editedPartial.cropLimits[0]?.status).toBe("active");
-    expect(accountBalance(editedPartial, "bank-1")).toBe(15000);
+    expect(accountBalance(editedPartial, "bank-1")).toBe(20000);
     expect(accountBalance(editedPartial, "bank-2")).toBe(7400);
-    expect(editedPartial.transactions[0]?.amount).toBe(2600);
-    expect(editedPartial.transactions[0]?.accountId).toBe("bank-2");
-    expect(editedPartial.transactions[0]?.comment).toBe("Moved to Bank 2");
+    expect(editedPartial.transactions[1]?.amount).toBe(2600);
+    expect(editedPartial.transactions[1]?.accountId).toBe("bank-2");
+    expect(editedPartial.transactions[1]?.comment).toBe("Moved to Bank 2");
 
-    // 3) Final settlement installment ($2,500 remaining principal + $100 interest) -> clears principal to 0 & marks settled
+    // 4) Final settlement installment ($2,500 remaining used principal + $100 interest) -> clears used to 0 & marks settled
     const settledOnly = settleCropLimit(editedPartial, {
       limitId: "cl-r",
       date: "2026-07-01",
@@ -1906,15 +2046,16 @@ describe("crop limit / revolving agricultural loan", () => {
     });
     const settledCard = settledOnly.cropLimits[0]!;
     expect(settledCard.status).toBe("settled");
-    expect(settledCard.principalLimit).toBe(0);
+    expect(cropLimitUsedPrincipal(settledCard)).toBe(0);
+    expect(cropLimitAvailableLimit(settledCard)).toBe(8000);
     expect(cropLimitActiveBalance(settledCard)).toBe(0);
-    expect(cropLimitSanctionedLimit(settledCard)).toBe(5000);
+    expect(cropLimitSanctionedLimit(settledCard)).toBe(8000);
     expect(settledCard.settledDate).toBe("2026-07-01");
-    expect(accountBalance(settledOnly, "bank-1")).toBe(12400);
-    expect(cropLimitIncludedTotal(settledOnly)).toBe(0);
+    expect(accountBalance(settledOnly, "bank-1")).toBe(17400);
+    expect(cropLimitIncludedTotal(settledOnly)).toBe(8000);
 
-    // 4) Edit final settlement principal down ($2,500 -> $2,000) -> status returns to active with $500 remaining!
-    const finalPaymentId = settledCard.payments[1]!.id;
+    // 5) Edit final settlement principal down ($2,500 -> $2,000) -> status returns to active with $500 used!
+    const finalPaymentId = settledCard.payments[2]!.id;
     const reopened = updateCropLimitPayment(settledOnly, {
       limitId: "cl-r",
       paymentId: finalPaymentId,
@@ -1924,10 +2065,10 @@ describe("crop limit / revolving agricultural loan", () => {
       accountId: "bank-1",
     });
     expect(reopened.cropLimits[0]?.status).toBe("active");
-    expect(reopened.cropLimits[0]?.principalLimit).toBe(500);
-    expect(accountBalance(reopened, "bank-1")).toBe(12900);
+    expect(cropLimitUsedPrincipal(reopened.cropLimits[0]!)).toBe(500);
+    expect(accountBalance(reopened, "bank-1")).toBe(17900);
 
-    // Re-settle back to 0 and Re-issue -> restores principal from 0 to 5000 (never doubling)
+    // Re-settle back to 0 and Re-issue -> starts Cycle #2 with usedPrincipal 0 and full available sanctioned limit
     const resettled = updateCropLimitPayment(reopened, {
       limitId: "cl-r",
       paymentId: finalPaymentId,
@@ -1940,24 +2081,20 @@ describe("crop limit / revolving agricultural loan", () => {
     expect(manualRenewed.cropLimits).toHaveLength(1);
     const reissuedCard = manualRenewed.cropLimits[0]!;
     expect(reissuedCard.status).toBe("active");
-    expect(reissuedCard.principalLimit).toBe(5000);
-    expect(cropLimitSanctionedLimit(reissuedCard)).toBe(5000);
+    expect(cropLimitUsedPrincipal(reissuedCard)).toBe(0);
+    expect(cropLimitAvailableLimit(reissuedCard)).toBe(8000);
+    expect(cropLimitSanctionedLimit(reissuedCard)).toBe(8000);
     expect(reissuedCard.startDate).toBe("2026-07-10");
     expect(reissuedCard.interestStartDate).toBe("2026-07-10");
     expect(reissuedCard.cycleNumber).toBe(2);
-    expect(reissuedCard.payments).toHaveLength(2);
+    expect(reissuedCard.payments).toHaveLength(3);
 
-    // Calling renewCropLimit again while active is a no-op (never stacks on un-cleared balance)
-    const doubleRenewAttempt = renewCropLimit(manualRenewed, "cl-r", "2026-07-11");
-    expect(doubleRenewAttempt.cropLimits).toHaveLength(1);
-    expect(doubleRenewAttempt.cropLimits[0]?.principalLimit).toBe(5000);
-
-    // Legacy settled crop limit without sanctionedLimit normalizes principalLimit to 0 while preserving sanctionedLimit
+    // Legacy normalization checks
     const legacyNorm = _norm({
       cropLimits: [
         {
-          id: "legacy-cl",
-          name: "Legacy",
+          id: "legacy-settled",
+          name: "Legacy Settled",
           principalLimit: 8000,
           cycleMonths: 12,
           startDate: "2025-01-01",
@@ -1966,10 +2103,24 @@ describe("crop limit / revolving agricultural loan", () => {
           status: "settled",
           payments: [],
         },
+        {
+          id: "legacy-active",
+          name: "Legacy Active",
+          principalLimit: 6000,
+          cycleMonths: 12,
+          startDate: "2025-06-01",
+          interestStartDate: "2025-06-01",
+          includeInTotal: true,
+          status: "active",
+          payments: [],
+        },
       ],
     });
-    expect(legacyNorm.cropLimits[0]?.principalLimit).toBe(0);
+    expect(legacyNorm.cropLimits[0]?.usedPrincipal).toBe(0);
     expect(legacyNorm.cropLimits[0]?.sanctionedLimit).toBe(8000);
+    expect(legacyNorm.cropLimits[1]?.usedPrincipal).toBe(6000);
+    expect(legacyNorm.cropLimits[1]?.legacyOpeningUsed).toBe(6000);
+    expect(cropLimitAvailableLimit(legacyNorm.cropLimits[1]!)).toBe(0);
 
     // Trash & restore preserves cropLimits
     const trashed = moveToTrash(manualRenewed, "cropLimit", reissuedCard.id);
@@ -1979,7 +2130,7 @@ describe("crop limit / revolving agricultural loan", () => {
     expect(_norm({}).cropLimits).toEqual([]);
   });
 
-  it("creates separate individual transactions with distinct timestamps and mandatory linked account deductions", () => {
+  it("creates separate individual transactions for transfers, interest, and settlements with distinct timestamps", () => {
     const startState: FinanceData = {
       ...emptyData(),
       accounts: [
@@ -1990,8 +2141,9 @@ describe("crop limit / revolving agricultural loan", () => {
         {
           id: "cl-tx",
           name: "Wheat KCC",
-          principalLimit: 10000,
           sanctionedLimit: 10000,
+          usedPrincipal: 0,
+          principalLimit: 0,
           cycleMonths: 12,
           startDate: "2026-01-01",
           interestStartDate: "2026-01-01",
@@ -2003,7 +2155,15 @@ describe("crop limit / revolving agricultural loan", () => {
       ],
     };
 
-    const s1 = payCropLimitInterest(startState, {
+    const s0 = transferCropLimitToAccount(startState, {
+      limitId: "cl-tx",
+      date: "2026-01-02",
+      time: "09:00",
+      amount: 10000,
+      accountId: "bank-1",
+      note: "Sanctioned draw",
+    });
+    const s1 = payCropLimitInterest(s0, {
       limitId: "cl-tx",
       date: "2026-07-01",
       time: "10:00",
@@ -2029,13 +2189,25 @@ describe("crop limit / revolving agricultural loan", () => {
       note: "Year-end full settlement",
     });
 
-    expect(s3.transactions).toHaveLength(3);
-    const [tx1, tx2, tx3] = s3.transactions;
-    expect(new Set([tx1!.id, tx2!.id, tx3!.id]).size).toBe(3);
-    expect(new Set([tx1!.createdAt, tx2!.createdAt, tx3!.createdAt]).size).toBe(3);
+    expect(s3.transactions).toHaveLength(4);
+    const [tx0, tx1, tx2, tx3] = s3.transactions;
+    expect(new Set([tx0!.id, tx1!.id, tx2!.id, tx3!.id]).size).toBe(4);
+    expect(new Set([tx0!.createdAt, tx1!.createdAt, tx2!.createdAt, tx3!.createdAt]).size).toBe(4);
 
+    expect(tx0).toMatchObject({
+      accountId: "bank-1",
+      kind: "income",
+      date: "2026-01-02",
+      time: "09:00",
+      amount: 10000,
+      cropLimitId: "cl-tx",
+      cropLimitName: "Wheat KCC",
+      cropPaymentType: "Crop Limit Transfer",
+      comment: "Sanctioned draw",
+    });
     expect(tx1).toMatchObject({
       accountId: "bank-1",
+      kind: "expense",
       date: "2026-07-01",
       time: "10:00",
       amount: 450,
@@ -2046,6 +2218,7 @@ describe("crop limit / revolving agricultural loan", () => {
     });
     expect(tx2).toMatchObject({
       accountId: "cash-1",
+      kind: "expense",
       date: "2026-07-01",
       time: "10:05",
       amount: 100,
@@ -2056,6 +2229,7 @@ describe("crop limit / revolving agricultural loan", () => {
     });
     expect(tx3).toMatchObject({
       accountId: "bank-1",
+      kind: "expense",
       date: "2026-12-31",
       time: "16:30",
       amount: 10400,
@@ -2065,16 +2239,17 @@ describe("crop limit / revolving agricultural loan", () => {
       comment: "Year-end full settlement",
     });
 
-    // bank-1: 20000 - 450 - 10400 = 9150; cash-1: 2000 - 100 = 1900
-    expect(accountBalance(s3, "bank-1")).toBe(9150);
+    // bank-1: 20000 + 10000 - 450 - 10400 = 19150; cash-1: 2000 - 100 = 1900
+    expect(accountBalance(s3, "bank-1")).toBe(19150);
     expect(accountBalance(s3, "cash-1")).toBe(1900);
-    expect(totalBalance(s3)).toBe(11050);
-    expect(s3.cropLimits[0]?.principalLimit).toBe(0);
+    expect(totalBalance(s3)).toBe(21050);
+    expect(cropLimitUsedPrincipal(s3.cropLimits[0]!)).toBe(0);
     expect(s3.cropLimits[0]?.status).toBe("settled");
-    expect(s3.cropLimits[0]?.payments).toHaveLength(3);
+    expect(s3.cropLimits[0]?.payments).toHaveLength(4);
 
     const s4 = renewCropLimit(s3, "cl-tx", "2027-01-01");
-    expect(s4.cropLimits[0]?.principalLimit).toBe(10000);
+    expect(cropLimitUsedPrincipal(s4.cropLimits[0]!)).toBe(0);
+    expect(cropLimitAvailableLimit(s4.cropLimits[0]!)).toBe(10000);
     expect(s4.cropLimits[0]?.status).toBe("active");
     expect(s4.cropLimits[0]?.cycleNumber).toBe(2);
   });
@@ -2105,16 +2280,17 @@ describe("global default currency formatting", () => {
 });
 
 describe("crop limit synchronized deletion & single-deduction settlement", () => {
-  it("deducts strictly once on settle and restores account + loan principal when deleting a payment", () => {
-    const startState: FinanceData = {
+  it("deducts strictly once on settle and restores account + used principal when deleting transfer or settlement", () => {
+    const baseState: FinanceData = {
       ...emptyData(),
       accounts: [{ id: "bank-1", name: "Checking", type: "checking", openingBalance: 5000 }],
       cropLimits: [
         {
           id: "cl-1",
           name: "Rabi KCC",
-          principalLimit: 1000,
           sanctionedLimit: 1000,
+          usedPrincipal: 0,
+          principalLimit: 0,
           cycleMonths: 6,
           startDate: "2026-01-01",
           interestStartDate: "2026-01-01",
@@ -2126,28 +2302,46 @@ describe("crop limit synchronized deletion & single-deduction settlement", () =>
       ],
     };
 
-    // Settling 1000 principal (0 interest) deducts strictly 1000 once (leaving 4000, NOT 3000)
-    const settled = settleCropLimit(startState, {
+    // Draw 1000 into bank-1 (5000 -> 6000)
+    const drawn = transferCropLimitToAccount(baseState, {
+      limitId: "cl-1",
+      date: "2026-01-05",
+      amount: 1000,
+      accountId: "bank-1",
+    });
+    expect(accountBalance(drawn, "bank-1")).toBe(6000);
+    expect(cropLimitUsedPrincipal(drawn.cropLimits[0]!)).toBe(1000);
+
+    // Settling 1000 principal (0 interest) deducts strictly 1000 once (leaving 5000, NOT 4000)
+    const settled = settleCropLimit(drawn, {
       limitId: "cl-1",
       date: "2026-05-01",
       principalAmount: 1000,
       interestAmount: 0,
       accountId: "bank-1",
     });
-    expect(settled.transactions).toHaveLength(1);
-    expect(accountBalance(settled, "bank-1")).toBe(4000);
-    expect(settled.cropLimits[0]?.principalLimit).toBe(0);
+    expect(settled.transactions).toHaveLength(2);
+    expect(accountBalance(settled, "bank-1")).toBe(5000);
+    expect(cropLimitUsedPrincipal(settled.cropLimits[0]!)).toBe(0);
     expect(settled.cropLimits[0]?.status).toBe("settled");
 
-    // Synchronized delete removes from crop history, removes matching tx, refunds 1000, and re-activates loan
-    const pId = settled.cropLimits[0]!.payments[0]!.id;
-    const afterDelete = deleteCropLimitPayment(settled, "cl-1", pId);
-    expect(afterDelete.cropLimits[0]?.payments).toHaveLength(0);
-    expect(afterDelete.transactions).toHaveLength(0);
-    expect(accountBalance(afterDelete, "bank-1")).toBe(5000);
-    expect(afterDelete.cropLimits[0]?.principalLimit).toBe(1000);
-    expect(afterDelete.cropLimits[0]?.status).toBe("active");
-    expect(afterDelete.cropLimits[0]?.settledDate).toBeUndefined();
+    // Synchronized delete of settlement removes tx, refunds 1000 (5000 -> 6000), restores used principal to 1000
+    const settlePayId = settled.cropLimits[0]!.payments[1]!.id;
+    const afterDeleteSettle = deleteCropLimitPayment(settled, "cl-1", settlePayId);
+    expect(afterDeleteSettle.cropLimits[0]?.payments).toHaveLength(1);
+    expect(afterDeleteSettle.transactions).toHaveLength(1);
+    expect(accountBalance(afterDeleteSettle, "bank-1")).toBe(6000);
+    expect(cropLimitUsedPrincipal(afterDeleteSettle.cropLimits[0]!)).toBe(1000);
+    expect(afterDeleteSettle.cropLimits[0]?.status).toBe("active");
+    expect(afterDeleteSettle.cropLimits[0]?.settledDate).toBeUndefined();
+
+    // Synchronized delete of transfer removes deposit tx, restores bank-1 to 5000, resets used principal to 0
+    const transferPayId = afterDeleteSettle.cropLimits[0]!.payments[0]!.id;
+    const afterDeleteTransfer = deleteCropLimitPayment(afterDeleteSettle, "cl-1", transferPayId);
+    expect(afterDeleteTransfer.cropLimits[0]?.payments).toHaveLength(0);
+    expect(afterDeleteTransfer.transactions).toHaveLength(0);
+    expect(accountBalance(afterDeleteTransfer, "bank-1")).toBe(5000);
+    expect(cropLimitUsedPrincipal(afterDeleteTransfer.cropLimits[0]!)).toBe(0);
   });
 });
 

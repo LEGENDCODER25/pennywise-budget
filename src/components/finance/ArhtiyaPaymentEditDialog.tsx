@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -57,6 +57,20 @@ function ArhtiyaRecordPaymentForm({ loan, onClose }: { loan: ArhtiyaLoan; onClos
   const { data, update } = useFinance();
   const { t } = useT();
   const submittedRef = useRef(false);
+  const formRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => {
+      const container = formRef.current;
+      if (!container) return;
+      container.scrollIntoView?.({ behavior: "smooth", block: "center" });
+      const firstInput = container.querySelector<HTMLElement>(
+        "input:not([disabled]):not([type='hidden']), select:not([disabled])",
+      );
+      firstInput?.focus?.({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, []);
 
   const paymentAccounts = visibleAccounts(data).filter(
     (a) => !isLongTermDebt(a) && a.type !== "receivable",
@@ -106,7 +120,7 @@ function ArhtiyaRecordPaymentForm({ loan, onClose }: { loan: ArhtiyaLoan; onClos
   };
 
   return (
-    <div>
+    <div ref={formRef}>
       <div className="space-y-4 px-5 py-4">
         <div className="rounded-lg border border-border bg-muted/30 p-3 text-sm">
           <div className="flex items-center justify-between gap-2">
@@ -277,6 +291,20 @@ function ArhtiyaPaymentEditForm({
 }) {
   const { data, update } = useFinance();
   const { t } = useT();
+  const formRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => {
+      const container = formRef.current;
+      if (!container) return;
+      container.scrollIntoView?.({ behavior: "smooth", block: "center" });
+      const firstInput = container.querySelector<HTMLElement>(
+        "input:not([disabled]):not([type='hidden']), select:not([disabled])",
+      );
+      firstInput?.focus?.({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, []);
 
   const paymentAccounts = visibleAccounts(data).filter(
     (a) => !isLongTermDebt(a) && a.type !== "receivable",
@@ -338,7 +366,7 @@ function ArhtiyaPaymentEditForm({
   };
 
   return (
-    <div>
+    <div ref={formRef}>
       <div className="space-y-4 px-5 py-4">
         <div className="rounded-lg border border-border bg-muted/30 p-3 text-sm">
           <div className="flex items-center justify-between gap-2">
