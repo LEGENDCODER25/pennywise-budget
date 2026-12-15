@@ -23,7 +23,7 @@ import {
   type CropLimitPayment,
 } from "@/lib/finance";
 import { useFinance } from "@/lib/finance-store";
-import { useT } from "@/lib/i18n";
+import { formatLang, useT } from "@/lib/i18n";
 
 export interface CropLimitPaymentEditTarget {
   limitId: string;
@@ -38,6 +38,7 @@ export function CropLimitPaymentEditDialog({
   onClose: () => void;
 }) {
   const { data } = useFinance();
+  const { t } = useT();
   const limit = target ? (data.cropLimits ?? []).find((c) => c.id === target.limitId) : undefined;
   const payment =
     limit && target ? limit.payments.find((p) => p.id === target.paymentId) : undefined;
@@ -53,10 +54,10 @@ export function CropLimitPaymentEditDialog({
         <DialogHeader className="border-b border-border px-5 py-4 pr-12 text-left">
           <DialogTitle>
             {payment?.type === "transfer"
-              ? "Edit Crop Limit Transfer"
+              ? t("editCropTransferTitle")
               : payment?.type === "settle"
-                ? "Edit Loan Settlement Payment"
-                : "Edit Loan Interest Payment"}
+                ? t("editCropSettleTitle")
+                : t("editCropInterestTitle")}
           </DialogTitle>
         </DialogHeader>
         {limit && payment && (
@@ -82,7 +83,7 @@ function CropLimitPaymentEditForm({
   onClose: () => void;
 }) {
   const { data, update } = useFinance();
-  const { t } = useT();
+  const { t, tf, loanPaymentBadge, lang } = useT();
   const formRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -168,7 +169,7 @@ function CropLimitPaymentEditForm({
 
   const fallbackMonths = payment.type === "interest_only" ? 6 : limit.cycleMonths;
   const overrideMonths = timeframeMode === "auto" ? undefined : Number(timeframeMode);
-  const tf =
+  const tfData =
     payment.type === "transfer"
       ? { days: 0, months: 0 }
       : cropLimitTimeframe(payment.previousInterestStartDate, paymentDate, fallbackMonths);
@@ -249,9 +250,7 @@ function CropLimitPaymentEditForm({
       }),
     );
     toast.success(
-      payment.type === "transfer"
-        ? "Crop limit transfer updated — balances recalculated"
-        : "Loan transaction updated — balances recalculated",
+      payment.type === "transfer" ? t("cropTransferUpdatedToast") : t("cropPaymentUpdatedToast"),
     );
     onClose();
   };
@@ -264,23 +263,25 @@ function CropLimitPaymentEditForm({
             <span className="font-medium">{limit.name}</span>
             <span className="num font-semibold">
               {payment.type === "transfer"
-                ? `Max transfer: ${money(maxTransferCents / 100)}`
+                ? `${formatLang("Max transfer:", "ਵੱਧ ਤੋਂ ਵੱਧ ਟ੍ਰਾਂਸਫਰ:", lang)} ${money(maxTransferCents / 100)}`
                 : payment.type === "settle"
-                  ? `Max settle: ${money(maxAllowedPrincipal)}`
+                  ? `${formatLang("Max settle:", "ਵੱਧ ਤੋਂ ਵੱਧ ਨਿਪਟਾਰਾ:", lang)} ${money(maxAllowedPrincipal)}`
                   : money(sanctioned)}
             </span>
           </div>
           <p className="mt-1 text-xs text-muted-foreground">
-            {payment.type === "transfer"
-              ? "Crop Limit Transfer"
-              : payment.type === "settle"
-                ? "Crop Limit Settlement"
-                : "Crop Limit Interest"}{" "}
-            · Cycle #{paymentCycle}
+            {loanPaymentBadge(
+              payment.type === "transfer"
+                ? "Crop Limit Transfer"
+                : payment.type === "settle"
+                  ? "Crop Limit Settlement"
+                  : "Crop Limit Interest",
+            )}{" "}
+            · {tf("cycleNumBadge", { n: paymentCycle })}
             {payment.type !== "transfer" && (
               <>
                 {" "}
-                · Previous interest start{" "}
+                · {formatLang("Previous interest start", "ਪਿਛਲੀ ਵਿਆਜ ਸ਼ੁਰੂਆਤ", lang)}{" "}
                 <span className="num">{payment.previousInterestStartDate}</span>
               </>
             )}
@@ -292,7 +293,7 @@ function CropLimitPaymentEditForm({
         >
           <div className="space-y-1.5">
             <FieldLabel htmlFor="crop-edit-date" required>
-              {payment.type === "transfer" ? "Transfer Date" : "Payment Date"}
+              {payment.type === "transfer" ? t("cropTransferDateLabel") : t("paymentDateLabel")}
             </FieldLabel>
             <Input
               id="crop-edit-date"
@@ -303,7 +304,7 @@ function CropLimitPaymentEditForm({
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="crop-edit-time">
-              {payment.type === "transfer" ? "Transfer Time" : "Payment Time"}
+              {payment.type === "transfer" ? t("cropTransferTimeLabel") : t("paymentTimeLabel")}
             </Label>
             <Input
               id="crop-edit-time"
@@ -315,19 +316,21 @@ function CropLimitPaymentEditForm({
           </div>
           {payment.type !== "transfer" && (
             <div className="space-y-1.5">
-              <Label htmlFor="crop-edit-tf">Timeframe Basis</Label>
+              <Label htmlFor="crop-edit-tf">{t("timeframeBasisLabel")}</Label>
               <NativeSelect
                 id="crop-edit-tf"
                 value={timeframeMode}
                 onChange={(e) => setTimeframeMode(e.target.value as "auto" | "6" | "12")}
               >
                 <option value="auto">
-                  Auto (
-                  {tf.days > 0 ? `${tf.days} days / ${tf.months} mo` : `${fallbackMonths} mo cycle`}
-                  )
+                  {formatLang(
+                    `Auto (${tfData.days > 0 ? `${tfData.days} days / ${tfData.months} mo` : `${fallbackMonths} mo cycle`})`,
+                    `ਆਪਣੇ ਆਪ (${tfData.days > 0 ? `${tfData.days} ਦਿਨ / ${tfData.months} ਮਹੀਨੇ` : `${fallbackMonths} ਮਹੀਨੇ ਚੱਕਰ`})`,
+                    lang,
+                  )}
                 </option>
-                <option value="6">6 Months</option>
-                <option value="12">12 Months</option>
+                <option value="6">{tf("monthsCountOpt", { months: 6 })}</option>
+                <option value="12">{tf("monthsCountOpt", { months: 12 })}</option>
               </NativeSelect>
             </div>
           )}
@@ -336,7 +339,7 @@ function CropLimitPaymentEditForm({
         {payment.type === "transfer" ? (
           <div className="space-y-1.5">
             <FieldLabel htmlFor="crop-edit-transfer-amount" required>
-              Transfer Amount
+              {t("cropTransferAmountLabel")}
             </FieldLabel>
             <MoneyInput
               id="crop-edit-transfer-amount"
@@ -347,8 +350,11 @@ function CropLimitPaymentEditForm({
             />
             {!transferValid && (
               <p className="text-xs text-loss">
-                Enter an amount between {money(minTransferCents / 100)} and{" "}
-                {money(maxTransferCents / 100)}.
+                {formatLang(
+                  `Enter an amount between ${money(minTransferCents / 100)} and ${money(maxTransferCents / 100)}.`,
+                  `${money(minTransferCents / 100)} ਅਤੇ ${money(maxTransferCents / 100)} ਵਿਚਕਾਰ ਰਕਮ ਦਰਜ ਕਰੋ।`,
+                  lang,
+                )}
               </p>
             )}
           </div>
@@ -356,7 +362,7 @@ function CropLimitPaymentEditForm({
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <FieldLabel htmlFor="crop-edit-principal" required>
-                Settle Principal Amount
+                {t("settlePrincipalAmountLabel")}
               </FieldLabel>
               <MoneyInput
                 id="crop-edit-principal"
@@ -367,12 +373,16 @@ function CropLimitPaymentEditForm({
               />
               {!principalValid && (
                 <p className="text-xs text-loss">
-                  Enter an amount between {money(0.01)} and {money(maxAllowedPrincipal)}.
+                  {formatLang(
+                    `Enter an amount between ${money(0.01)} and ${money(maxAllowedPrincipal)}.`,
+                    `${money(0.01)} ਅਤੇ ${money(maxAllowedPrincipal)} ਵਿਚਕਾਰ ਰਕਮ ਦਰਜ ਕਰੋ।`,
+                    lang,
+                  )}
                 </p>
               )}
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="crop-edit-interest">Interest Amount</Label>
+              <Label htmlFor="crop-edit-interest">{t("remainingInterestAmountLabel")}</Label>
               <MoneyInput
                 id="crop-edit-interest"
                 min="0"
@@ -384,7 +394,7 @@ function CropLimitPaymentEditForm({
         ) : (
           <div className="space-y-1.5">
             <FieldLabel htmlFor="crop-edit-interest" required>
-              Interest Payment Amount
+              {t("interestPaymentAmountLabel")}
             </FieldLabel>
             <MoneyInput
               id="crop-edit-interest"
@@ -393,14 +403,20 @@ function CropLimitPaymentEditForm({
               onValueChange={setInterestAmount}
             />
             {!interestValid && (
-              <p className="text-xs text-loss">Enter an interest amount greater than zero.</p>
+              <p className="text-xs text-loss">
+                {formatLang(
+                  "Enter an interest amount greater than zero.",
+                  "ਜ਼ੀਰੋ ਤੋਂ ਵੱਧ ਵਿਆਜ ਰਕਮ ਦਰਜ ਕਰੋ।",
+                  lang,
+                )}
+              </p>
             )}
           </div>
         )}
 
         <div className="space-y-1.5">
           <FieldLabel htmlFor="crop-edit-account" required>
-            {payment.type === "transfer" ? "Deposit To Account" : "Pay From Account"}
+            {payment.type === "transfer" ? t("depositToAccountLabel") : t("payFromAccountLabel")}
           </FieldLabel>
           <NativeSelect
             id="crop-edit-account"
@@ -409,7 +425,7 @@ function CropLimitPaymentEditForm({
             value={accountId}
             onChange={(e) => setAccountId(e.target.value)}
           >
-            <option value="">Select account…</option>
+            <option value="">{t("selectAccountOpt")}</option>
             {selectableAccounts.map((acc) => (
               <option key={acc.id} value={acc.id}>
                 {acc.name}
@@ -419,8 +435,16 @@ function CropLimitPaymentEditForm({
           {!accountValid && (
             <p className="text-xs text-loss">
               {payment.type === "transfer"
-                ? "Choose the account receiving this transfer."
-                : "Choose the account used for this payment."}
+                ? formatLang(
+                    "Choose the account receiving this transfer.",
+                    "ਇਹ ਟ੍ਰਾਂਸਫਰ ਪ੍ਰਾਪਤ ਕਰਨ ਵਾਲਾ ਖਾਤਾ ਚੁਣੋ।",
+                    lang,
+                  )
+                : formatLang(
+                    "Choose the account used for this payment.",
+                    "ਇਸ ਭੁਗਤਾਨ ਲਈ ਵਰਤਿਆ ਖਾਤਾ ਚੁਣੋ।",
+                    lang,
+                  )}
             </p>
           )}
         </div>
@@ -428,12 +452,13 @@ function CropLimitPaymentEditForm({
         <div className="rounded-lg border border-primary/25 bg-primary/5 p-3 text-sm">
           {payment.type === "transfer" ? (
             <p className="text-xs text-muted-foreground">
-              Transfer amount: <span className="num font-medium">{money(totalEditedPaid)}</span> ·
-              Updated Used Principal:{" "}
+              {formatLang("Transfer amount:", "ਟ੍ਰਾਂਸਫਰ ਰਕਮ:", lang)}{" "}
+              <span className="num font-medium">{money(totalEditedPaid)}</span> ·{" "}
+              {formatLang("Updated Used Principal:", "ਨਵਾਂ ਵਰਤਿਆ ਮੂਲ:", lang)}{" "}
               <span className="num font-medium text-foreground">
                 {money(nextUsedAfterTransferEdit)}
               </span>{" "}
-              · Available Limit:{" "}
+              · {t("availableRemainingLimit")}:{" "}
               <span className="num font-medium text-primary">
                 {money(Math.max(0, (sanctionedCents - cents(nextUsedAfterTransferEdit)) / 100))}
               </span>
@@ -443,18 +468,19 @@ function CropLimitPaymentEditForm({
               <div className="flex items-center justify-between gap-2">
                 <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
                   <Percent className="size-3.5 text-primary" />
-                  Implied Annual Interest Rate
+                  {t("impliedAnnualInterestRateLabel")}
                 </span>
                 <span className="num text-base font-semibold text-primary">
                   {impliedRate !== null ? `${impliedRate.toFixed(2)}% p.a.` : "—"}
                 </span>
               </div>
               <p className="mt-1 text-xs text-muted-foreground">
-                Updated total: <span className="num font-medium">{money(totalEditedPaid)}</span>
+                {formatLang("Updated total:", "ਨਵਾਂ ਕੁੱਲ:", lang)}{" "}
+                <span className="num font-medium">{money(totalEditedPaid)}</span>
                 {payment.type === "settle" && (
                   <>
                     {" "}
-                    · Remaining used principal:{" "}
+                    · {formatLang("Remaining used principal:", "ਬਾਕੀ ਵਰਤਿਆ ਮੂਲ:", lang)}{" "}
                     <span className="num font-medium">{money(nextRemainingAfterEdit)}</span>
                   </>
                 )}
@@ -464,10 +490,10 @@ function CropLimitPaymentEditForm({
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="crop-edit-note">Note (optional)</Label>
+          <Label htmlFor="crop-edit-note">{t("noteOptional")}</Label>
           <Input
             id="crop-edit-note"
-            placeholder="Receipt ref, bank transfer, or cycle note"
+            placeholder={t("cropNotePlaceholder")}
             value={note}
             onChange={(e) => setNote(e.target.value)}
           />
@@ -483,7 +509,7 @@ function CropLimitPaymentEditForm({
             {t("cancel")}
           </Button>
           <Button type="button" disabled={!canSave} onClick={handleSave}>
-            Save Changes
+            {t("saveChanges")}
           </Button>
         </div>
       </div>

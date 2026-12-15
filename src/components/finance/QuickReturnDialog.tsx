@@ -50,7 +50,7 @@ export function QuickReturnDialog({
 
 function Form({ expense, kind, onClose }: QuickReturn & { onClose: () => void }) {
   const { data, update } = useFinance();
-  const { t } = useT();
+  const { t, tf, translateErr } = useT();
   const returnableSplits = expense.splits
     .map((s, idx) => ({ s, idx }))
     .filter(({ s }) => !s.isLent);
@@ -88,7 +88,7 @@ function Form({ expense, kind, onClose }: QuickReturn & { onClose: () => void })
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">
         {expense.description} · <span className="num">{money(expense.amount)}</span> ·{" "}
-        <span className="num">{money(leftTotal)}</span> left to return
+        {tf("leftToReturn", { amount: money(leftTotal) })}
       </p>
       {isSplit && (
         <div className="space-y-1.5">
@@ -107,7 +107,7 @@ function Form({ expense, kind, onClose }: QuickReturn & { onClose: () => void })
             {returnableSplits.map(({ s, idx }) => (
               <option key={`${s.categoryId}-${s.subcategoryId ?? ""}-${idx}`} value={idx}>
                 {categoryLabel(data, s)} · {money(s.amount)} ({money(splitRemainingList[idx] ?? 0)}{" "}
-                left)
+                {t("leftSuffix")})
               </option>
             ))}
           </NativeSelect>
@@ -115,7 +115,7 @@ function Form({ expense, kind, onClose }: QuickReturn & { onClose: () => void })
       )}
       <div className="space-y-1.5">
         <FieldLabel htmlFor="return-amount" required>
-          Returned amount
+          {t("returnedAmountLabel")}
         </FieldLabel>
         <MoneyInput id="return-amount" min="0.01" value={amount} onValueChange={setAmount} />
       </div>
@@ -132,7 +132,7 @@ function Form({ expense, kind, onClose }: QuickReturn & { onClose: () => void })
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="return-time">Time</Label>
+          <Label htmlFor="return-time">{t("time")}</Label>
           <Input
             id="return-time"
             type="time"
@@ -149,10 +149,10 @@ function Form({ expense, kind, onClose }: QuickReturn & { onClose: () => void })
           id="return-comment"
           value={comment}
           onChange={(e) => setComment(e.target.value)}
-          placeholder="Optional note"
+          placeholder={t("optionalNotePlaceholder")}
         />
       </div>
-      {error && <p className="text-sm text-loss">{error}</p>}
+      {error && <p className="text-sm text-loss">{translateErr(error)}</p>}
       <div className="flex justify-end gap-2">
         <Button variant="outline" onClick={onClose}>
           {t("cancel")}
@@ -186,7 +186,7 @@ function Form({ expense, kind, onClose }: QuickReturn & { onClose: () => void })
                 },
               ],
             }));
-            toast.success(kind === "refund" ? "Refund recorded" : "Reimbursement recorded");
+            toast.success(kind === "refund" ? t("refundRecorded") : t("reimbursementRecorded"));
             onClose();
           }}
         >

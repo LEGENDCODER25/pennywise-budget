@@ -42,7 +42,7 @@ export function PaybackDialog({
 
 function PaybackForm({ payable, onClose }: { payable: Account; onClose: () => void }) {
   const { data, update } = useFinance();
-  const { t } = useT();
+  const { t, translateErr } = useT();
   const owed = payableOwed(data, payable.id);
   const sources = visibleAccounts(data).filter((a) => a.id !== payable.id && a.type !== "payable");
   const borrows = borrowingTransactions(data, payable.id);
@@ -60,19 +60,20 @@ function PaybackForm({ payable, onClose }: { payable: Account; onClose: () => vo
   return (
     <div className="space-y-4">
       <p className="font-medium">
-        {payable.lender || payable.name} · <span className="num">{money(owed)}</span> owed
+        {payable.lender || payable.name} · <span className="num">{money(owed)}</span>{" "}
+        {t("owedWord")}
       </p>
       {borrows.length > 0 ? (
         <div className="space-y-1.5">
           <FieldLabel htmlFor="payback-original" required>
-            Original borrowing
+            {t("originalBorrowing")}
           </FieldLabel>
           <NativeSelect
             id="payback-original"
             value={originalId}
             onChange={(event) => setOriginalId(event.target.value)}
           >
-            <option value="">Choose borrowing</option>
+            <option value="">{t("chooseBorrowing")}</option>
             {borrows.map((tx) => (
               <option key={tx.id} value={tx.id}>
                 {tx.date} · {tx.description} · {money(tx.amount)}
@@ -81,9 +82,7 @@ function PaybackForm({ payable, onClose }: { payable: Account; onClose: () => vo
           </NativeSelect>
         </div>
       ) : (
-        <p className="text-xs text-muted-foreground">
-          This loan starts from an opening balance; there is no original transaction to link.
-        </p>
+        <p className="text-xs text-muted-foreground">{t("paybackOpeningNotice")}</p>
       )}
       <div className="grid grid-cols-[1fr_auto] gap-2">
         <div className="space-y-1.5">
@@ -98,7 +97,7 @@ function PaybackForm({ payable, onClose }: { payable: Account; onClose: () => vo
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="payback-time">Time</Label>
+          <Label htmlFor="payback-time">{t("time")}</Label>
           <Input
             id="payback-time"
             type="time"
@@ -117,10 +116,10 @@ function PaybackForm({ payable, onClose }: { payable: Account; onClose: () => vo
       </div>
       <div className="space-y-1.5">
         <FieldLabel htmlFor="payback-from" required>
-          Paid from account
+          {t("paidFromAccountLower")}
         </FieldLabel>
         <NativeSelect id="payback-from" value={from} onChange={(e) => setFrom(e.target.value)}>
-          <option value="">Choose account</option>
+          <option value="">{t("chooseAccountOpt")}</option>
           {sources.map((a) => (
             <option key={a.id} value={a.id}>
               {a.name}
@@ -134,10 +133,10 @@ function PaybackForm({ payable, onClose }: { payable: Account; onClose: () => vo
           id="payback-comment"
           value={comment}
           onChange={(e) => setComment(e.target.value)}
-          placeholder="Optional note"
+          placeholder={t("optionalNotePlaceholder")}
         />
       </div>
-      {error && <p className="text-sm text-loss">{error}</p>}
+      {error && <p className="text-sm text-loss">{translateErr(error)}</p>}
       <div className="flex justify-end gap-2">
         <Button variant="outline" onClick={onClose}>
           {t("cancel")}
@@ -168,7 +167,7 @@ function PaybackForm({ payable, onClose }: { payable: Account; onClose: () => vo
                 },
               ],
             }));
-            toast.success("Payback recorded");
+            toast.success(t("paybackRecorded"));
             onClose();
           }}
         >

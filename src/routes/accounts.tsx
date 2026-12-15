@@ -34,7 +34,7 @@ import {
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ReorderItems } from "@/components/finance/ReorderItems";
 import { today, useFinance } from "@/lib/finance-store";
-import { useT } from "@/lib/i18n";
+import { formatLang, useT } from "@/lib/i18n";
 import { downloadFullReportBundle } from "@/lib/pdf";
 import { SOUNDS, playSound } from "@/lib/sounds";
 
@@ -64,7 +64,7 @@ function Accounts() {
   const { data, update, ready } = useFinance();
   const { edit } = Route.useSearch();
   const navigate = Route.useNavigate();
-  const { t, accountType } = useT();
+  const { t, tf, lang, accountType, soundLabel } = useT();
   const [editId, setEditId] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [type, setType] = useState<AccountType>("checking");
@@ -99,13 +99,28 @@ function Accounts() {
       return next;
     });
   const accPreview = previewBulkDeleteAccounts(data, activeSelectedIds);
+  const eligCount = accPreview.eligible.length;
+  const blockedCount = accPreview.blocked.length;
+  const recCount = accPreview.linkedRecurringIds.length;
   const accDeleteDesc = [
-    `Move ${accPreview.eligible.length} ${accPreview.eligible.length === 1 ? "account" : "accounts"} to the Trashbin (kept for 15 days) and recalculate balances.`,
-    accPreview.blocked.length > 0
-      ? `${accPreview.blocked.length} selected ${accPreview.blocked.length === 1 ? "account has" : "accounts have"} active transactions and will be skipped.`
+    formatLang(
+      `Move ${eligCount} ${eligCount === 1 ? "account" : "accounts"} to the Trashbin (kept for 15 days) and recalculate balances.`,
+      `${eligCount} ਖਾਤੇ ਰੱਦੀ ਵਿੱਚ ਭੇਜੋ (15 ਦਿਨਾਂ ਲਈ ਰੱਖੇ ਜਾਣਗੇ) ਅਤੇ ਬਕਾਏ ਮੁੜ ਗਣੋ।`,
+      lang,
+    ),
+    blockedCount > 0
+      ? formatLang(
+          `${blockedCount} selected ${blockedCount === 1 ? "account has" : "accounts have"} active transactions and will be skipped.`,
+          `${blockedCount} ਚੁਣੇ ਖਾਤਿਆਂ ਵਿੱਚ ਲੈਣ-ਦੇਣ ਮੌਜੂਦ ਹਨ ਅਤੇ ਛੱਡ ਦਿੱਤੇ ਜਾਣਗੇ।`,
+          lang,
+        )
       : "",
-    accPreview.linkedRecurringIds.length > 0
-      ? `${accPreview.linkedRecurringIds.length} linked recurring ${accPreview.linkedRecurringIds.length === 1 ? "rule" : "rules"} will also move to the Trashbin.`
+    recCount > 0
+      ? formatLang(
+          `${recCount} linked recurring ${recCount === 1 ? "rule" : "rules"} will also move to the Trashbin.`,
+          `${recCount} ਜੁੜੇ ਦੁਹਰਾਏ ਭੁਗਤਾਨ ਵੀ ਰੱਦੀ ਵਿੱਚ ਜਾਣਗੇ।`,
+          lang,
+        )
       : "",
   ]
     .filter(Boolean)
@@ -213,10 +228,10 @@ function Accounts() {
     }));
     toast.success(
       editId
-        ? "Account updated"
+        ? t("accountUpdated")
         : switchedToBoth
-          ? "Account added (switched to Both so custom items appear)"
-          : "Account added",
+          ? t("accountAddedSwitched")
+          : t("accountAdded"),
     );
     clear();
   };
@@ -232,7 +247,7 @@ function Accounts() {
             id="acc-name"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="e.g. Joint Checking"
+            placeholder={t("accountNamePlaceholder")}
           />
         </div>
         <div className="space-y-1.5">
@@ -276,7 +291,7 @@ function Accounts() {
               id="acc-lender"
               value={lender}
               onChange={(e) => setLender(e.target.value)}
-              placeholder="e.g. Mom, Alex"
+              placeholder={t("borrowedFromPlaceholder")}
             />
           </div>
         )}
@@ -294,7 +309,7 @@ function Accounts() {
               value={depositTo}
               onChange={(e) => setDepositTo(e.target.value)}
             >
-              <option value="">Opening balance only (no cash deposit)</option>
+              <option value="">{t("openingOnlyOpt")}</option>
               {liquidAccounts.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name}
@@ -304,19 +319,19 @@ function Accounts() {
           </div>
         )}
         <div className="space-y-1.5">
-          <Label htmlFor="acc-mode">Default mode</Label>
+          <Label htmlFor="acc-mode">{t("defaultModeLabel")}</Label>
           <NativeSelect
             id="acc-mode"
             value={defaultMode}
             onChange={(e) => setMode(e.target.value as "income" | "expense")}
           >
-            <option value="expense">Expense</option>
-            <option value="income">Income</option>
+            <option value="expense">{t("expensesLabel")}</option>
+            <option value="income">{t("income")}</option>
           </NativeSelect>
         </div>
         {type === "credit" && (
           <div className="space-y-1.5">
-            <Label htmlFor="acc-statement">Statement Date (optional)</Label>
+            <Label htmlFor="acc-statement">{t("statementDateOpt")}</Label>
             <Input
               id="acc-statement"
               className="num"
@@ -325,14 +340,14 @@ function Accounts() {
               max="31"
               value={statementDay}
               onChange={(e) => setStatementDay(e.target.value)}
-              placeholder="Day of month (1–31), e.g. 5"
+              placeholder={t("dayPlaceholderStmt")}
             />
-            {!statementOk && <p className="text-xs text-loss">Enter a day from 1 to 31.</p>}
+            {!statementOk && <p className="text-xs text-loss">{t("enterDay1to31")}</p>}
           </div>
         )}
         <div className="space-y-1.5">
           <Label htmlFor="acc-due">
-            {type === "credit" ? "Due Date (optional)" : "Payment due day (optional)"}
+            {type === "credit" ? t("dueDateOpt") : t("paymentDueDayOpt")}
           </Label>
           <Input
             id="acc-due"
@@ -342,15 +357,13 @@ function Accounts() {
             max="31"
             value={dueDay}
             onChange={(e) => setDueDay(e.target.value)}
-            placeholder={
-              type === "credit" ? "Day of month (1–31), e.g. 25" : "Day of month, e.g. 15"
-            }
+            placeholder={type === "credit" ? t("dayPlaceholderCredit") : t("dayPlaceholderLoan")}
           />
-          {!dueOk && <p className="text-xs text-loss">Enter a day from 1 to 31.</p>}
+          {!dueOk && <p className="text-xs text-loss">{t("enterDay1to31")}</p>}
         </div>
         {dueDay && dueOk && (
           <div className="space-y-1.5">
-            <Label htmlFor="acc-sound">Reminder sound</Label>
+            <Label htmlFor="acc-sound">{t("reminderSound")}</Label>
             <div className="flex gap-2">
               <NativeSelect
                 id="acc-sound"
@@ -359,7 +372,7 @@ function Accounts() {
               >
                 {SOUNDS.map((x) => (
                   <option key={x.value} value={x.value}>
-                    {x.label}
+                    {soundLabel(x.value, x.label)}
                   </option>
                 ))}
               </NativeSelect>
@@ -367,17 +380,14 @@ function Accounts() {
                 type="button"
                 variant="outline"
                 size="icon"
-                aria-label="Preview sound"
+                aria-label={t("previewSoundAria")}
                 disabled={sound === "none"}
                 onClick={() => playSound(sound)}
               >
                 <Volume2 className="size-4" />
               </Button>
             </div>
-            <p className="text-xs text-muted-foreground">
-              Plays on the Dashboard when a payment is 3 days away. After saving, use the calendar
-              button on the account to add a repeating reminder to your Calendar.
-            </p>
+            <p className="text-xs text-muted-foreground">{t("reminderSoundHint")}</p>
           </div>
         )}
         <div className="flex items-center justify-between">
@@ -405,7 +415,7 @@ function Accounts() {
     <>
       <PageTitle
         title={t("accountsTitle")}
-        sub="Opening balance is what the account held when you started tracking. Enter money owed (cards, loans) as a negative number."
+        sub={t("accountsSub")}
         action={
           <Button
             type="button"
@@ -413,7 +423,7 @@ function Accounts() {
             size="sm"
             onClick={() => void downloadFullReportBundle(data)}
           >
-            <Download className="size-4" /> Download Full Report (PDF &amp; Excel)
+            <Download className="size-4" /> {t("downloadFullReportBundle")}
           </Button>
         }
       />
@@ -424,16 +434,16 @@ function Accounts() {
               htmlFor="acc-view"
               className={view === "list" ? "text-foreground" : "text-muted-foreground"}
             >
-              List
+              {t("listWord")}
             </Label>
             <Switch
               id="acc-view"
-              aria-label="Grid view"
+              aria-label={t("gridWord")}
               checked={view === "grid"}
               onCheckedChange={(g) => setView(g ? "grid" : "list")}
             />
             <span className={view === "grid" ? "text-foreground" : "text-muted-foreground"}>
-              Grid
+              {t("gridWord")}
             </span>
           </div>
           <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
@@ -451,7 +461,7 @@ function Accounts() {
                 })
               }
             >
-              {reordering ? "Done" : "Reorder"}
+              {reordering ? t("done") : t("reorder")}
             </Button>
             <Button
               type="button"
@@ -467,7 +477,7 @@ function Accounts() {
                 })
               }
             >
-              {selecting ? "Done" : "Select"}
+              {selecting ? t("done") : t("select")}
             </Button>
           </div>
           {selecting && (
@@ -479,7 +489,7 @@ function Accounts() {
                   size="sm"
                   onClick={() => setSelectedIds(new Set(shownAccounts.map((a) => a.id)))}
                 >
-                  Select All
+                  {t("selectAll")}
                 </Button>
                 {activeSelectedIds.length > 0 && (
                   <Button
@@ -488,11 +498,14 @@ function Accounts() {
                     size="sm"
                     onClick={() => setSelectedIds(new Set())}
                   >
-                    Clear
+                    {t("clear")}
                   </Button>
                 )}
                 <span className="text-xs font-medium text-muted-foreground">
-                  {activeSelectedIds.length} of {shownAccounts.length} selected
+                  {tf("selectedCountOfTotal", {
+                    n: activeSelectedIds.length,
+                    total: shownAccounts.length,
+                  })}
                 </span>
               </div>
               <Button
@@ -502,15 +515,13 @@ function Accounts() {
                 disabled={activeSelectedIds.length === 0}
                 onClick={() => {
                   if (accPreview.eligible.length === 0) {
-                    toast.error(
-                      "Selected accounts still have transactions. Delete or move their transactions first.",
-                    );
+                    toast.error(t("selectedAccountsBlockedErr"));
                     return;
                   }
                   setPinOpen(true);
                 }}
               >
-                <Trash2 className="size-4" /> Delete ({activeSelectedIds.length})
+                <Trash2 className="size-4" /> {tf("deleteWithCount", { n: activeSelectedIds.length })}
               </Button>
             </div>
           )}
@@ -635,7 +646,7 @@ function Accounts() {
               })}
               {shownAccounts.length === 0 && (
                 <li className="col-span-full text-sm text-muted-foreground">
-                  No accounts in this mode yet.
+                  {t("noAccountsInMode")}
                 </li>
               )}
             </ul>
@@ -656,7 +667,7 @@ function Accounts() {
       </div>
       <Panel className="mt-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold">Lent / Borrow</h2>
+          <h2 className="text-lg font-semibold">{t("lentBorrowTitle")}</h2>
           <Button
             variant="outline"
             size="sm"
@@ -667,10 +678,7 @@ function Accounts() {
           </Button>
         </div>
         {personAccounts.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            No person accounts yet. Add a "Lent" or "Lent money" transaction, or click "Borrow
-            Money" to track money lent to or borrowed from someone.
-          </p>
+          <p className="text-sm text-muted-foreground">{t("noPersonAccountsYet")}</p>
         ) : (
           <ul className="divide-y divide-border">
             {personAccounts.map((p) => (
@@ -686,26 +694,32 @@ function Accounts() {
                   <div className="min-w-0">
                     <p className="truncate font-medium">{p.name}</p>
                     <p className="text-xs text-muted-foreground">
-                      {p.transactionCount} transaction{p.transactionCount === 1 ? "" : "s"}
+                      {p.transactionCount === 1
+                        ? tf("txCountOne", { n: p.transactionCount })
+                        : tf("txCountLabel", { n: p.transactionCount })}
                       {p.lentTotal > 0 && (
                         <>
                           {" "}
-                          · lent <span className="num">{money(p.lentTotal)}</span> · collected{" "}
+                          · {formatLang("lent", "ਉਧਾਰ ਦਿੱਤਾ", lang)}{" "}
+                          <span className="num">{money(p.lentTotal)}</span> ·{" "}
+                          {formatLang("collected", "ਵਸੂਲਿਆ", lang)}{" "}
                           <span className="num">{money(p.collectedTotal)}</span>
                         </>
                       )}
                       {p.borrowedTotal > 0 && (
                         <>
                           {" "}
-                          · borrowed <span className="num">{money(p.borrowedTotal)}</span> · paid
-                          back <span className="num">{money(p.paidBackTotal)}</span>
+                          · {formatLang("borrowed", "ਉਧਾਰ ਲਿਆ", lang)}{" "}
+                          <span className="num">{money(p.borrowedTotal)}</span> ·{" "}
+                          {formatLang("paid back", "ਵਾਪਸ ਕੀਤਾ", lang)}{" "}
+                          <span className="num">{money(p.paidBackTotal)}</span>
                         </>
                       )}
                     </p>
                   </div>
                   <div className="text-right">
                     {p.netBalance === 0 && p.transactionCount > 0 ? (
-                      <span className="text-sm font-medium text-gain">Settled</span>
+                      <span className="text-sm font-medium text-gain">{t("settledWord")}</span>
                     ) : (
                       <Amount value={p.netBalance} className="font-medium" />
                     )}
@@ -719,8 +733,12 @@ function Accounts() {
                     onClick={async () => {
                       if (
                         !(await ask({
-                          title: `Delete person account "${p.name}"?`,
-                          description: "This person has no transactions.",
+                          title: tf("deleteNamedTitle", { name: p.name }),
+                          description: formatLang(
+                            "This person has no transactions.",
+                            "ਇਸ ਵਿਅਕਤੀ ਦਾ ਕੋਈ ਲੈਣ-ਦੇਣ ਨਹੀਂ ਹੈ।",
+                            lang,
+                          ),
                         }))
                       )
                         return;
@@ -728,7 +746,9 @@ function Accounts() {
                         ...d,
                         personAccounts: d.personAccounts.filter((x) => x.id !== p.personId),
                       }));
-                      toast("Person account removed");
+                      toast(
+                        formatLang("Person account removed", "ਵਿਅਕਤੀ ਖਾਤਾ ਹਟਾਇਆ ਗਿਆ", lang),
+                      );
                     }}
                   >
                     <Trash2 className="size-4" />
@@ -743,7 +763,7 @@ function Accounts() {
       <PinVerifyDialog
         open={pinOpen}
         onOpenChange={setPinOpen}
-        title="Verify PIN to delete accounts"
+        title={t("verifyPinDeleteAccounts")}
         description={accDeleteDesc}
         onVerified={() => {
           const deletedCount = accPreview.eligible.length;
@@ -753,8 +773,16 @@ function Accounts() {
           setSelecting(false);
           toast(
             skippedCount > 0
-              ? `Moved ${deletedCount} to Trashbin (${skippedCount} with transactions skipped)`
-              : `Moved ${deletedCount} ${deletedCount === 1 ? "account" : "accounts"} to Trashbin`,
+              ? formatLang(
+                  `Moved ${deletedCount} to Trashbin (${skippedCount} with transactions skipped)`,
+                  `${deletedCount} ਰੱਦੀ ਵਿੱਚ ਭੇਜੇ ਗਏ (ਲੈਣ-ਦੇਣ ਵਾਲੇ ${skippedCount} ਛੱਡੇ ਗਏ)`,
+                  lang,
+                )
+              : formatLang(
+                  `Moved ${deletedCount} ${deletedCount === 1 ? "account" : "accounts"} to Trashbin`,
+                  `${deletedCount} ਖਾਤੇ ਰੱਦੀ ਵਿੱਚ ਭੇਜੇ ਗਏ`,
+                  lang,
+                ),
           );
         }}
       />

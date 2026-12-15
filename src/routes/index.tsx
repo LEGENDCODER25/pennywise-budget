@@ -60,7 +60,7 @@ function download(name: string, body: string, type: string) {
 
 function Dashboard() {
   const { data, reset, update } = useFinance();
-  const { t } = useT();
+  const { t, tf } = useT();
   const ask = useConfirm();
   const [period, setPeriod] = useState<"month" | "range" | "all">("month");
   const [startDate, setStartDate] = useState(() => `${today().slice(0, 7)}-01`);
@@ -153,7 +153,9 @@ function Dashboard() {
             <p className="num text-sm font-semibold text-white sm:text-base">{money(nw.assets)}</p>
           </div>
           <div className="text-right">
-            <p className="text-[11px] uppercase tracking-wider text-sky-100/80">Debt / Borrowed</p>
+            <p className="text-[11px] uppercase tracking-wider text-sky-100/80">
+              {t("debtBorrowed")}
+            </p>
             <p
               className="num text-sm font-semibold text-white sm:text-base"
               data-testid="total-debt"
@@ -162,7 +164,7 @@ function Dashboard() {
             </p>
           </div>
           <div className="text-left">
-            <p className="text-[11px] uppercase tracking-wider text-sky-100/80">Lent</p>
+            <p className="text-[11px] uppercase tracking-wider text-sky-100/80">{t("lent")}</p>
             <p
               className="num text-sm font-semibold text-white sm:text-base"
               data-testid="total-lent"
@@ -186,9 +188,9 @@ function Dashboard() {
         <Panel title={t("accountBalances")}>
           {modeAccounts.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              No accounts in this mode yet.{" "}
+              {t("noAccountsInMode")}{" "}
               <Link to="/accounts" className="text-primary underline">
-                Add one
+                {t("addOne")}
               </Link>
               .
             </p>
@@ -229,7 +231,9 @@ function Dashboard() {
                     className="w-full text-primary"
                     onClick={() => setShowAllAccounts((v) => !v)}
                   >
-                    {showAllAccounts ? "Show less" : `Expand / Show All (${modeAccounts.length})`}
+                    {showAllAccounts
+                      ? t("showLess")
+                      : tf("expandShowAll", { n: modeAccounts.length })}
                   </Button>
                 </div>
               )}
@@ -335,22 +339,22 @@ function Dashboard() {
       )}
 
       <div className="mt-10 flex flex-wrap gap-2 border-t border-border pt-4 text-xs text-muted-foreground">
-        <span className="mr-2 self-center">Data lives only in this browser.</span>
+        <span className="mr-2 self-center">{t("dataLivesBrowser")}</span>
         <Button
           variant="ghost"
           size="sm"
           onClick={async () => {
             if (
               await ask({
-                title: "Replace everything with sample data?",
-                action: "Load sample",
+                title: t("loadSampleConfirmTitle"),
+                action: t("loadSampleAction"),
               })
             ) {
               reset("sample");
             }
           }}
         >
-          Load sample data
+          {t("loadSampleData")}
         </Button>
         <Button
           variant="ghost"
@@ -359,18 +363,17 @@ function Dashboard() {
           onClick={async () => {
             if (
               await ask({
-                title: "Move all accounts, transactions, categories and debts to Trashbin?",
-                description:
-                  "Everything will stay in the Trashbin for 15 days so you can restore it.",
-                action: "Move to Trashbin",
+                title: t("eraseAllTitle"),
+                description: t("eraseAllDesc"),
+                action: t("moveToTrashAction"),
               })
             ) {
               update((d) => moveAllToTrash(d));
-              toast("All items moved to Trashbin");
+              toast(t("allItemsMovedToTrash"));
             }
           }}
         >
-          Erase all data
+          {t("eraseAllData")}
         </Button>
       </div>
     </>

@@ -12,6 +12,7 @@ import {
   type Transaction,
 } from "@/lib/finance";
 import { downloadCategoryPdf } from "@/lib/pdf";
+import { useT } from "@/lib/i18n";
 import { TransactionDialog } from "./TransactionForm";
 
 export function SpendingStats({
@@ -23,6 +24,7 @@ export function SpendingStats({
   txs: Transaction[];
   onEditTransaction?: ((tx: Transaction) => void) | undefined;
 }) {
+  const { t, tf } = useT();
   const [categoryId, setCategory] = useState<string | null>(null);
   const [subId, setSub] = useState<string | null>(null);
   const [expandedSubs, setExpandedSubs] = useState<Record<string, boolean>>({});
@@ -32,7 +34,11 @@ export function SpendingStats({
   const breakdown = spendingBreakdown(data, txs);
   const cat = breakdown.find((c) => c.categoryId === categoryId);
   const sub = cat?.subs.find((s) => s.id === subId);
-  const level = cat ? (sub ? "Tags" : "Subcategories") : "Categories";
+  const level = cat
+    ? sub
+      ? t("levelTags")
+      : t("levelSubcategories")
+    : t("levelCategories");
   const rows = cat
     ? sub
       ? tagBreakdown(data, cat.categoryId, sub.id, txs).map((t) => ({ id: t.name, ...t }))
@@ -56,7 +62,7 @@ export function SpendingStats({
           <Button
             variant="ghost"
             size="icon"
-            aria-label="Back to spending totals"
+            aria-label={t("backToSpendingTotals")}
             onClick={() => (sub ? setSub(null) : setCategory(null))}
           >
             <ArrowLeft className="size-4" />
@@ -77,13 +83,13 @@ export function SpendingStats({
                 className="ml-auto shrink-0"
                 onClick={() => void downloadCategoryPdf(data, fullCat)}
               >
-                <Printer className="size-3.5" /> Print / Download PDF
+                <Printer className="size-3.5" /> {t("printDownloadPdf")}
               </Button>
             );
           })()}
       </div>
       {!rows.length ? (
-        <p className="text-sm text-muted-foreground">No spending in this period.</p>
+        <p className="text-sm text-muted-foreground">{t("noSpendingInPeriod")}</p>
       ) : (
         <ul className="space-y-3">
           {rows.map((r) => {
@@ -151,27 +157,29 @@ export function SpendingStats({
                   <div className="mt-2 rounded-md border border-border bg-paper/70 p-2">
                     <div className="mb-1.5 flex items-center justify-between gap-2 px-1 text-xs text-muted-foreground">
                       <span>
-                        {subTxs.length} transaction{subTxs.length === 1 ? "" : "s"}
+                        {subTxs.length === 1
+                          ? tf("txCountOne", { n: subTxs.length })
+                          : tf("txCountLabel", { n: subTxs.length })}
                       </span>
                       <button
                         type="button"
                         className="font-medium text-primary hover:underline"
                         onClick={() => setSub(r.id)}
                       >
-                        View tags ›
+                        {t("viewTags")}
                       </button>
                     </div>
                     {subTxs.length === 0 ? (
                       <p className="px-1 py-1 text-xs text-muted-foreground">
-                        No transactions in this subcategory.
+                        {t("noTxInSubcategory")}
                       </p>
                     ) : (
                       <ul className="divide-y divide-border/70">
                         {subTxs.map(({ tx, spentAmount }) => {
                           const accName = tx.accountId
                             ? (data.accounts.find((a) => a.id === tx.accountId)?.name ??
-                              "Deleted account")
-                            : "No linked account";
+                              t("deletedAccount"))
+                            : t("noLinkedAccount");
                           return (
                             <li key={tx.id}>
                               <button

@@ -17,7 +17,7 @@ import {
   type Transaction,
 } from "@/lib/finance";
 import { today, useFinance } from "@/lib/finance-store";
-import { useT } from "@/lib/i18n";
+import { formatLang, useT } from "@/lib/i18n";
 import { MoneyInput, formatMoneyInput } from "./MoneyInput";
 import { NativeSelect } from "./NativeSelect";
 import { FieldLabel } from "./RequiredLabel";
@@ -79,7 +79,7 @@ export function CollectionDialog({
 
 function CollectionForm({ loan, onClose }: { loan: CollectTarget; onClose: () => void }) {
   const { data, update } = useFinance();
-  const { t } = useT();
+  const { t, translateErr } = useT();
   const target = normalizeCollectTarget(loan);
   const pending = lentRemaining(data, target.id);
   const [to, setTo] = useState(target.accountId);
@@ -91,7 +91,7 @@ function CollectionForm({ loan, onClose }: { loan: CollectTarget; onClose: () =>
   return (
     <div className="space-y-4">
       <p className="font-medium">
-        {target.borrower} · <span className="num">{money(pending)}</span> pending
+        {target.borrower} · <span className="num">{money(pending)}</span> {t("pendingWord")}
       </p>
       <div className="grid grid-cols-[1fr_auto] gap-2">
         <div className="space-y-1.5">
@@ -106,7 +106,7 @@ function CollectionForm({ loan, onClose }: { loan: CollectTarget; onClose: () =>
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="collection-time">Time</Label>
+          <Label htmlFor="collection-time">{t("time")}</Label>
           <Input
             id="collection-time"
             type="time"
@@ -125,10 +125,10 @@ function CollectionForm({ loan, onClose }: { loan: CollectTarget; onClose: () =>
       </div>
       <div className="space-y-1.5">
         <FieldLabel htmlFor="collection-to" required>
-          Receiving account
+          {t("receivingAccount")}
         </FieldLabel>
         <NativeSelect id="collection-to" value={to} onChange={(e) => setTo(e.target.value)}>
-          <option value="">Choose account</option>
+          <option value="">{t("chooseAccountOpt")}</option>
           {(to && !visibleAccounts(data).some((a) => a.id === to)
             ? [...visibleAccounts(data), ...data.accounts.filter((a) => a.id === to)]
             : visibleAccounts(data)
@@ -145,10 +145,10 @@ function CollectionForm({ loan, onClose }: { loan: CollectTarget; onClose: () =>
           id="collection-comment"
           value={comment}
           onChange={(e) => setComment(e.target.value)}
-          placeholder="Optional note about this collection"
+          placeholder={t("collectionNotePlaceholder")}
         />
       </div>
-      {error && <p className="text-sm text-loss">{error}</p>}
+      {error && <p className="text-sm text-loss">{translateErr(error)}</p>}
       <div className="flex justify-end gap-2">
         <Button variant="outline" onClick={onClose}>
           {t("cancel")}
@@ -180,7 +180,7 @@ function CollectionForm({ loan, onClose }: { loan: CollectTarget; onClose: () =>
                 },
               ],
             }));
-            toast.success("Collection recorded");
+            toast.success(t("collectionRecorded"));
             onClose();
           }}
         >
@@ -198,6 +198,7 @@ export function CollectTotalDialog({
   person: PersonAccountSummary | null;
   onClose: () => void;
 }) {
+  const { t } = useT();
   return (
     <Dialog
       open={!!person}
@@ -207,7 +208,7 @@ export function CollectTotalDialog({
     >
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Collect Total / Settle All</DialogTitle>
+          <DialogTitle>{t("collectTotalTitle")}</DialogTitle>
         </DialogHeader>
         {person && <CollectTotalForm key={person.key} person={person} onClose={onClose} />}
       </DialogContent>
@@ -223,7 +224,7 @@ function CollectTotalForm({
   onClose: () => void;
 }) {
   const { data, update } = useFinance();
-  const { t } = useT();
+  const { t, tf, lang, translateErr } = useT();
   const unsettled = person.lentEntries
     .map((entry) => ({ entry, remaining: lentRemaining(data, entry.id) }))
     .filter((x) => x.remaining > 0);
@@ -247,11 +248,15 @@ function CollectTotalForm({
     <div className="space-y-4">
       <div className="rounded-md border border-border bg-muted/40 p-3 text-sm">
         <p className="font-medium">
-          {person.name} · <span className="num text-gain">{money(totalRemaining)}</span> total
+          {person.name} · <span className="num text-gain">{money(totalRemaining)}</span>{" "}
+          {t("totalWord")}
         </p>
         <p className="mt-1 text-xs text-muted-foreground">
-          Settles {unsettled.length} pending transaction{unsettled.length === 1 ? "" : "s"} and
-          links back to each original transaction:
+          {formatLang(
+            `Settles ${unsettled.length} pending transaction${unsettled.length === 1 ? "" : "s"} and links back to each original transaction:`,
+            `${unsettled.length} ਬਕਾਇਆ ਲੈਣ-ਦੇਣ ਦਾ ਨਿਪਟਾਰਾ ਕਰਦਾ ਹੈ ਅਤੇ ਹਰੇਕ ਮੂਲ ਲੈਣ-ਦੇਣ ਨਾਲ ਜੁੜਦਾ ਹੈ:`,
+            lang,
+          )}
         </p>
         <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
           {unsettled.map(({ entry, remaining }) => (
@@ -277,7 +282,7 @@ function CollectTotalForm({
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="collect-all-time">Time</Label>
+          <Label htmlFor="collect-all-time">{t("time")}</Label>
           <Input
             id="collect-all-time"
             type="time"
@@ -290,10 +295,10 @@ function CollectTotalForm({
       </div>
       <div className="space-y-1.5">
         <FieldLabel htmlFor="collect-all-to" required>
-          Receiving account
+          {t("receivingAccount")}
         </FieldLabel>
         <NativeSelect id="collect-all-to" value={to} onChange={(e) => setTo(e.target.value)}>
-          <option value="">Choose account</option>
+          <option value="">{t("chooseAccountOpt")}</option>
           {(to && !shownAccounts.some((a) => a.id === to)
             ? [...shownAccounts, ...data.accounts.filter((a) => a.id === to)]
             : shownAccounts
@@ -310,10 +315,10 @@ function CollectTotalForm({
           id="collect-all-comment"
           value={comment}
           onChange={(e) => setComment(e.target.value)}
-          placeholder="Optional note about this settlement"
+          placeholder={t("settlementNotePlaceholder")}
         />
       </div>
-      {error && <p className="text-sm text-loss">{error}</p>}
+      {error && <p className="text-sm text-loss">{translateErr(error)}</p>}
       <div className="flex justify-end gap-2">
         <Button variant="outline" onClick={onClose}>
           {t("cancel")}
@@ -346,11 +351,16 @@ function CollectTotalForm({
                 })),
               ],
             }));
-            toast.success(`Collected ${money(totalRemaining)} from ${person.name}`);
+            toast.success(
+              tf("collectedTotalToastEn", {
+                amount: money(totalRemaining),
+                name: person.name,
+              }),
+            );
             onClose();
           }}
         >
-          Collect Total ({money(totalRemaining)})
+          {tf("collectTotalButton", { amount: money(totalRemaining) })}
         </Button>
       </div>
     </div>

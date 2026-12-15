@@ -22,7 +22,7 @@ import {
   type ArhtiyaLoanPayment,
 } from "@/lib/finance";
 import { today, useFinance } from "@/lib/finance-store";
-import { useT } from "@/lib/i18n";
+import { formatLang, useT } from "@/lib/i18n";
 
 export interface ArhtiyaPaymentEditTarget {
   loanId: string;
@@ -36,6 +36,7 @@ export function ArhtiyaRecordPaymentDialog({
   loan: ArhtiyaLoan | null;
   onClose: () => void;
 }) {
+  const { t } = useT();
   return (
     <Dialog
       open={!!loan}
@@ -45,7 +46,7 @@ export function ArhtiyaRecordPaymentDialog({
     >
       <DialogContent className="block max-h-[85vh] supports-[height:100dvh]:max-h-[85dvh] w-[calc(100vw-1.5rem)] max-w-lg overflow-y-auto overscroll-contain p-0">
         <DialogHeader className="border-b border-border px-5 py-4 pr-12 text-left">
-          <DialogTitle>Record Arhtiya Loan Payment</DialogTitle>
+          <DialogTitle>{t("arhtiyaRecordPaymentTitle")}</DialogTitle>
         </DialogHeader>
         {loan && <ArhtiyaRecordPaymentForm key={loan.id} loan={loan} onClose={onClose} />}
       </DialogContent>
@@ -55,7 +56,7 @@ export function ArhtiyaRecordPaymentDialog({
 
 function ArhtiyaRecordPaymentForm({ loan, onClose }: { loan: ArhtiyaLoan; onClose: () => void }) {
   const { data, update } = useFinance();
-  const { t } = useT();
+  const { t, lang } = useT();
   const submittedRef = useRef(false);
   const formRef = useRef<HTMLDivElement>(null);
 
@@ -115,7 +116,13 @@ function ArhtiyaRecordPaymentForm({ loan, onClose }: { loan: ArhtiyaLoan; onClos
         ...(note.trim() ? { note: note.trim() } : {}),
       }),
     );
-    toast.success(`Recorded ${money(totalPay)} payment for ${loan.name}`);
+    toast.success(
+      formatLang(
+        `Recorded ${money(totalPay)} payment for ${loan.name}`,
+        `${loan.name} ਲਈ ${money(totalPay)} ਭੁਗਤਾਨ ਦਰਜ ਹੋ ਗਿਆ`,
+        lang,
+      ),
+    );
     onClose();
   };
 
@@ -126,12 +133,16 @@ function ArhtiyaRecordPaymentForm({ loan, onClose }: { loan: ArhtiyaLoan; onClos
           <div className="flex items-center justify-between gap-2">
             <span className="font-medium">{loan.name}</span>
             <span className="num font-semibold">
-              {money((remPrincipalCents + cents(remInterest)) / 100)} due
+              {money((remPrincipalCents + cents(remInterest)) / 100)}{" "}
+              {formatLang("due", "ਬਕਾਇਆ", lang)}
             </span>
           </div>
           <p className="mt-1 text-xs text-muted-foreground">
-            {loan.startDate} to {loan.endDate} ({days} days) · Remaining principal{" "}
-            <span className="num">{money(remPrincipal)}</span> · Remaining interest{" "}
+            {loan.startDate} → {loan.endDate} (
+            {formatLang(`${days} days`, `${days} ਦਿਨ`, lang)}) ·{" "}
+            {formatLang("Remaining principal", "ਬਾਕੀ ਮੂਲ", lang)}{" "}
+            <span className="num">{money(remPrincipal)}</span> ·{" "}
+            {formatLang("Remaining interest", "ਬਾਕੀ ਵਿਆਜ", lang)}{" "}
             <span className="num">{money(remInterest)}</span>
           </p>
         </div>
@@ -139,7 +150,7 @@ function ArhtiyaRecordPaymentForm({ loan, onClose }: { loan: ArhtiyaLoan; onClos
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
             <FieldLabel htmlFor="arhtiya-pay-date" required>
-              Payment Date
+              {t("paymentDateLabel")}
             </FieldLabel>
             <Input
               id="arhtiya-pay-date"
@@ -149,7 +160,7 @@ function ArhtiyaRecordPaymentForm({ loan, onClose }: { loan: ArhtiyaLoan; onClos
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="arhtiya-pay-time">Payment Time</Label>
+            <Label htmlFor="arhtiya-pay-time">{t("paymentTimeLabel")}</Label>
             <Input
               id="arhtiya-pay-time"
               type="time"
@@ -162,7 +173,7 @@ function ArhtiyaRecordPaymentForm({ loan, onClose }: { loan: ArhtiyaLoan; onClos
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <Label htmlFor="arhtiya-pay-principal">Principal Payment</Label>
+            <Label htmlFor="arhtiya-pay-principal">{t("principalPaymentLabel")}</Label>
             <MoneyInput
               id="arhtiya-pay-principal"
               min="0"
@@ -172,12 +183,16 @@ function ArhtiyaRecordPaymentForm({ loan, onClose }: { loan: ArhtiyaLoan; onClos
             />
             {!principalValid && (
               <p className="text-xs text-loss">
-                Principal cannot exceed remaining {money(remPrincipal)}.
+                {formatLang(
+                  `Principal cannot exceed remaining ${money(remPrincipal)}.`,
+                  `ਮੂਲ ਰਕਮ ਬਾਕੀ ${money(remPrincipal)} ਤੋਂ ਵੱਧ ਨਹੀਂ ਹੋ ਸਕਦੀ।`,
+                  lang,
+                )}
               </p>
             )}
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="arhtiya-pay-interest">Interest Payment</Label>
+            <Label htmlFor="arhtiya-pay-interest">{t("interestPaymentLabel")}</Label>
             <MoneyInput
               id="arhtiya-pay-interest"
               min="0"
@@ -189,7 +204,7 @@ function ArhtiyaRecordPaymentForm({ loan, onClose }: { loan: ArhtiyaLoan; onClos
 
         <div className="space-y-1.5">
           <FieldLabel htmlFor="arhtiya-pay-account" required>
-            Pay From Account
+            {t("payFromAccountLabel")}
           </FieldLabel>
           <NativeSelect
             id="arhtiya-pay-account"
@@ -198,33 +213,31 @@ function ArhtiyaRecordPaymentForm({ loan, onClose }: { loan: ArhtiyaLoan; onClos
             value={accountId}
             onChange={(e) => setAccountId(e.target.value)}
           >
-            <option value="">Select account…</option>
+            <option value="">{t("selectAccountOpt")}</option>
             {paymentAccounts.map((acc) => (
               <option key={acc.id} value={acc.id}>
                 {acc.name}
               </option>
             ))}
           </NativeSelect>
-          {!accountValid && <p className="text-xs text-loss">Pay From Account is required.</p>}
+          {!accountValid && <p className="text-xs text-loss">{t("payFromAccountReqErr")}</p>}
         </div>
 
         <div className="rounded-lg border border-primary/25 bg-primary/5 p-3 text-sm">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-muted-foreground">Payment Total</span>
+            <span className="text-xs font-medium text-muted-foreground">
+              {t("paymentTotalLabel")}
+            </span>
             <span className="num text-base font-semibold text-primary">{money(totalPay)}</span>
           </div>
-          {!totalValid && (
-            <p className="mt-1 text-xs text-loss">
-              Enter a principal or interest amount above zero.
-            </p>
-          )}
+          {!totalValid && <p className="mt-1 text-xs text-loss">{t("enterAmountAboveZeroErr")}</p>}
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="arhtiya-pay-note">Note (optional)</Label>
+          <Label htmlFor="arhtiya-pay-note">{t("noteOptional")}</Label>
           <Input
             id="arhtiya-pay-note"
-            placeholder="Mandi receipt, crop sale adjustment, or transfer ref"
+            placeholder={t("arhtiyaNotePlaceholder")}
             value={note}
             onChange={(e) => setNote(e.target.value)}
           />
@@ -237,7 +250,7 @@ function ArhtiyaRecordPaymentForm({ loan, onClose }: { loan: ArhtiyaLoan; onClos
             {t("cancel")}
           </Button>
           <Button type="button" disabled={!canSave} onClick={handleSave}>
-            Record Payment
+            {t("recordPaymentTitleBtn")}
           </Button>
         </div>
       </div>
@@ -253,6 +266,7 @@ export function ArhtiyaPaymentEditDialog({
   onClose: () => void;
 }) {
   const { data } = useFinance();
+  const { t } = useT();
   const loan = target ? (data.arhtiyaLoans ?? []).find((l) => l.id === target.loanId) : undefined;
   const payment = loan && target ? loan.payments.find((p) => p.id === target.paymentId) : undefined;
 
@@ -265,7 +279,7 @@ export function ArhtiyaPaymentEditDialog({
     >
       <DialogContent className="block max-h-[85vh] supports-[height:100dvh]:max-h-[85dvh] w-[calc(100vw-1.5rem)] max-w-lg overflow-y-auto overscroll-contain p-0">
         <DialogHeader className="border-b border-border px-5 py-4 pr-12 text-left">
-          <DialogTitle>Edit Arhtiya Loan Payment</DialogTitle>
+          <DialogTitle>{t("arhtiyaEditPaymentTitle")}</DialogTitle>
         </DialogHeader>
         {loan && payment && (
           <ArhtiyaPaymentEditForm
@@ -290,7 +304,7 @@ function ArhtiyaPaymentEditForm({
   onClose: () => void;
 }) {
   const { data, update } = useFinance();
-  const { t } = useT();
+  const { t, lang } = useT();
   const formRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -361,7 +375,7 @@ function ArhtiyaPaymentEditForm({
         ...(note.trim() ? { note: note.trim() } : {}),
       }),
     );
-    toast.success("Arhtiya loan payment updated — balances recalculated");
+    toast.success(t("arhtiyaPaymentUpdatedToast"));
     onClose();
   };
 
@@ -371,18 +385,21 @@ function ArhtiyaPaymentEditForm({
         <div className="rounded-lg border border-border bg-muted/30 p-3 text-sm">
           <div className="flex items-center justify-between gap-2">
             <span className="font-medium">{loan.name}</span>
-            <span className="num font-semibold">Max principal: {money(maxAllowedPrincipal)}</span>
+            <span className="num font-semibold">
+              {formatLang("Max principal:", "ਵੱਧ ਤੋਂ ਵੱਧ ਮੂਲ:", lang)}{" "}
+              {money(maxAllowedPrincipal)}
+            </span>
           </div>
           <p className="mt-1 text-xs text-muted-foreground">
-            {loan.merchantName ? `${loan.merchantName} · ` : ""}Loan principal{" "}
-            {money(loan.principal)}
+            {loan.merchantName ? `${loan.merchantName} · ` : ""}
+            {formatLang("Loan principal", "ਕਰਜ਼ਾ ਮੂਲ", lang)} {money(loan.principal)}
           </p>
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
             <FieldLabel htmlFor="arhtiya-edit-date" required>
-              Payment Date
+              {t("paymentDateLabel")}
             </FieldLabel>
             <Input
               id="arhtiya-edit-date"
@@ -392,7 +409,7 @@ function ArhtiyaPaymentEditForm({
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="arhtiya-edit-time">Payment Time</Label>
+            <Label htmlFor="arhtiya-edit-time">{t("paymentTimeLabel")}</Label>
             <Input
               id="arhtiya-edit-time"
               type="time"
@@ -405,7 +422,7 @@ function ArhtiyaPaymentEditForm({
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <Label htmlFor="arhtiya-edit-principal">Principal Paid</Label>
+            <Label htmlFor="arhtiya-edit-principal">{t("principalPaidLabel")}</Label>
             <MoneyInput
               id="arhtiya-edit-principal"
               min="0"
@@ -415,12 +432,16 @@ function ArhtiyaPaymentEditForm({
             />
             {!principalValid && (
               <p className="text-xs text-loss">
-                Principal cannot exceed {money(maxAllowedPrincipal)}.
+                {formatLang(
+                  `Principal cannot exceed ${money(maxAllowedPrincipal)}.`,
+                  `ਮੂਲ ${money(maxAllowedPrincipal)} ਤੋਂ ਵੱਧ ਨਹੀਂ ਹੋ ਸਕਦਾ।`,
+                  lang,
+                )}
               </p>
             )}
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="arhtiya-edit-interest">Interest Paid</Label>
+            <Label htmlFor="arhtiya-edit-interest">{t("interestPaidEditLabel")}</Label>
             <MoneyInput
               id="arhtiya-edit-interest"
               min="0"
@@ -432,7 +453,7 @@ function ArhtiyaPaymentEditForm({
 
         <div className="space-y-1.5">
           <FieldLabel htmlFor="arhtiya-edit-account" required>
-            Pay From Account
+            {t("payFromAccountLabel")}
           </FieldLabel>
           <NativeSelect
             id="arhtiya-edit-account"
@@ -441,28 +462,30 @@ function ArhtiyaPaymentEditForm({
             value={accountId}
             onChange={(e) => setAccountId(e.target.value)}
           >
-            <option value="">Select account…</option>
+            <option value="">{t("selectAccountOpt")}</option>
             {selectableAccounts.map((acc) => (
               <option key={acc.id} value={acc.id}>
                 {acc.name}
               </option>
             ))}
           </NativeSelect>
-          {!accountValid && <p className="text-xs text-loss">Pay From Account is required.</p>}
+          {!accountValid && <p className="text-xs text-loss">{t("payFromAccountReqErr")}</p>}
         </div>
 
         <div className="rounded-lg border border-primary/25 bg-primary/5 p-3 text-sm">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-muted-foreground">Updated Payment Total</span>
+            <span className="text-xs font-medium text-muted-foreground">
+              {t("updatedPaymentTotalLabel")}
+            </span>
             <span className="num text-base font-semibold text-primary">{money(totalPay)}</span>
           </div>
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="arhtiya-edit-note">Note (optional)</Label>
+          <Label htmlFor="arhtiya-edit-note">{t("noteOptional")}</Label>
           <Input
             id="arhtiya-edit-note"
-            placeholder="Mandi receipt, crop sale adjustment, or transfer ref"
+            placeholder={t("arhtiyaNotePlaceholder")}
             value={note}
             onChange={(e) => setNote(e.target.value)}
           />
@@ -475,7 +498,7 @@ function ArhtiyaPaymentEditForm({
             {t("cancel")}
           </Button>
           <Button type="button" disabled={!canSave} onClick={handleSave}>
-            Save Changes
+            {t("saveChanges")}
           </Button>
         </div>
       </div>

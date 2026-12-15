@@ -2,13 +2,15 @@ import type { ReactNode } from "react";
 import { CategoryIcon } from "@/lib/account-icons";
 import { budgetProgress, money } from "@/lib/finance";
 import { useFinance } from "@/lib/finance-store";
+import { useT } from "@/lib/i18n";
 
 type Row = ReturnType<typeof budgetProgress>[number];
 
 export function BudgetBars({ month, action }: { month: string; action?: (b: Row) => ReactNode }) {
   const { data } = useFinance();
+  const { t, tf } = useT();
   const rows = budgetProgress(data, month);
-  if (!rows.length) return <p className="text-sm text-muted-foreground">No budgets yet.</p>;
+  if (!rows.length) return <p className="text-sm text-muted-foreground">{t("noBudgetsYet")}</p>;
   return (
     <ul className="space-y-4">
       {rows.map((b) => {
@@ -34,7 +36,7 @@ export function BudgetBars({ month, action }: { month: string; action?: (b: Row)
             <div
               className="h-2.5 overflow-hidden rounded-full bg-muted"
               role="progressbar"
-              aria-label={`${b.name} budget used`}
+              aria-label={tf("budgetUsedAria", { name: b.name })}
               aria-valuenow={b.pct}
               aria-valuemin={0}
               aria-valuemax={100}
@@ -45,7 +47,10 @@ export function BudgetBars({ month, action }: { month: string; action?: (b: Row)
               />
             </div>
             <p className={`mt-1 text-xs ${over ? "text-loss" : "text-muted-foreground"}`}>
-              {over ? `${money(-b.left)} over budget` : `${money(b.left)} left`} · {b.pct}%
+              {over
+                ? tf("overBudget", { amount: money(-b.left) })
+                : tf("budgetLeft", { amount: money(b.left) })}{" "}
+              · {b.pct}%
             </p>
           </li>
         );

@@ -17,6 +17,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { useT } from "@/lib/i18n";
 
 interface Ask {
   title: string;
@@ -31,6 +32,7 @@ const Ctx: Context<ConfirmFn | null> =
   (globalConfirm[CONFIRM_SYM] = createContext<ConfirmFn | null>(null));
 
 export function ConfirmProvider({ children }: { children: ReactNode }) {
+  const { t } = useT();
   const [ask, setAsk] = useState<Ask | null>(null);
   const resolver = useRef<((v: boolean) => void) | null>(null);
   const confirm = useCallback<ConfirmFn>(
@@ -54,16 +56,16 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
           <AlertDialogHeader>
             <AlertDialogTitle>{ask?.title}</AlertDialogTitle>
             <AlertDialogDescription>
-              {ask?.description ?? "This can't be undone."}
+              {ask?.description ?? t("cantBeUndone")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => finish(false)}>Cancel</AlertDialogCancel>
+            <AlertDialogCancel onClick={() => finish(false)}>{t("cancel")}</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               onClick={() => finish(true)}
             >
-              {ask?.action ?? "Delete"}
+              {ask?.action ?? t("delete")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

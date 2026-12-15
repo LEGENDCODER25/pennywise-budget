@@ -40,7 +40,7 @@ export function TransactionDetailDialog({
   onCollect?: (target: CollectTarget) => void;
 }) {
   const { data } = useFinance();
-  const { t, kindLabel } = useT();
+  const { t, tf, kindLabel, loanPaymentBadge } = useT();
   const [linkedId, setLinkedId] = useState<string | null>(null);
   const tx = data.transactions.find((entry) => entry.id === linkedId) ?? initialTx;
   const close = () => {
@@ -53,12 +53,15 @@ export function TransactionDetailDialog({
   const related = relatedTransactions(data, tx);
 
   const acc = tx.accountId
-    ? (data.accounts.find((a) => a.id === tx.accountId)?.name ?? "Deleted account")
-    : "No linked account";
+    ? (data.accounts.find((a) => a.id === tx.accountId)?.name ?? t("deletedAccount"))
+    : t("noLinkedAccount");
   const toAcc = tx.toAccountId
-    ? (data.accounts.find((a) => a.id === tx.toAccountId)?.name ?? "Deleted account")
+    ? (data.accounts.find((a) => a.id === tx.toAccountId)?.name ?? t("deletedAccount"))
     : null;
   const debt = tx.debtId ? data.debts.find((d) => d.id === tx.debtId)?.name : null;
+  const arhtiyaLoan = tx.arhtiyaLoanId
+    ? (data.arhtiyaLoans ?? []).find((l) => l.id === tx.arhtiyaLoanId)
+    : undefined;
   const cropLimit = tx.cropLimitId
     ? (data.cropLimits ?? []).find((c) => c.id === tx.cropLimitId)
     : undefined;
@@ -94,15 +97,20 @@ export function TransactionDetailDialog({
 
           <div className="flex flex-wrap gap-1.5">
             <Badge variant="secondary">{kindLabel(tx.kind, KIND_LABEL[tx.kind])}</Badge>
-            {tx.cropPaymentType && <Badge variant="outline">{tx.cropPaymentType}</Badge>}
+            {tx.cropPaymentType && (
+              <Badge variant="outline">{loanPaymentBadge(tx.cropPaymentType)}</Badge>
+            )}
+            {tx.arhtiyaPaymentType && (
+              <Badge variant="outline">{loanPaymentBadge(tx.arhtiyaPaymentType)}</Badge>
+            )}
             {tx.direction && (
               <Badge variant="outline">
-                {tx.direction === "credit" ? "Credit (+)" : "Debit (-)"}
+                {tx.direction === "credit" ? t("creditPlus") : t("debitMinus")}
               </Badge>
             )}
             {tx.purpose && <Badge variant="outline">{tx.purpose}</Badge>}
             {tx.includeInTotal === false && <Badge variant="outline">{t("excluded")}</Badge>}
-            {tx.recurringId && <Badge variant="outline">Recurring</Badge>}
+            {tx.recurringId && <Badge variant="outline">{t("recurringBadge")}</Badge>}
           </div>
 
           <dl className="grid grid-cols-2 gap-3 rounded-md border border-border p-3">
@@ -121,40 +129,53 @@ export function TransactionDetailDialog({
             {tx.borrower && (
               <div>
                 <dt className="text-xs text-muted-foreground">
-                  {tx.kind === "collection" ? "Collected from" : "Borrower"}
+                  {tx.kind === "collection" ? t("collectedFromLabel") : t("borrowerLabel")}
                 </dt>
                 <dd className="font-medium">{tx.borrower}</dd>
               </div>
             )}
             {debt && (
               <div>
-                <dt className="text-xs text-muted-foreground">Linked debt</dt>
+                <dt className="text-xs text-muted-foreground">{t("linkedDebtLabel")}</dt>
                 <dd className="font-medium">{debt}</dd>
               </div>
             )}
             {(cropLimit || tx.cropLimitName) && (
               <div>
-                <dt className="text-xs text-muted-foreground">Crop Limit / Loan</dt>
+                <dt className="text-xs text-muted-foreground">{t("cropLimitLoanLabel")}</dt>
                 <dd className="font-medium">{cropLimit?.name ?? tx.cropLimitName}</dd>
+              </div>
+            )}
+            {(arhtiyaLoan || tx.arhtiyaLoanName) && (
+              <div>
+                <dt className="text-xs text-muted-foreground">{t("arhtiyaLoanLabel")}</dt>
+                <dd className="font-medium">{arhtiyaLoan?.name ?? tx.arhtiyaLoanName}</dd>
               </div>
             )}
             {cropPayment && (
               <div>
                 <dt className="text-xs text-muted-foreground">
-                  {cropPayment.type === "transfer" ? "Transfer Breakdown" : "Payment Breakdown"}
+                  {cropPayment.type === "transfer"
+                    ? t("transferBreakdown")
+                    : t("paymentBreakdown")}
                 </dt>
                 <dd className="num font-medium">
                   {cropPayment.type === "transfer"
-                    ? `${money(cropPayment.principalPaid)} transferred to account`
+                    ? tf("transferredToAccText", { amount: money(cropPayment.principalPaid) })
                     : cropPayment.principalPaid > 0
-                      ? `${money(cropPayment.principalPaid)} principal + ${money(cropPayment.interestPaid)} interest`
-                      : `${money(cropPayment.interestPaid)} interest`}
+                      ? tf("principalPlusInterestText", {
+                          principal: money(cropPayment.principalPaid),
+                          interest: money(cropPayment.interestPaid),
+                        })
+                      : tf("interestAmountOnlyText", {
+                          interest: money(cropPayment.interestPaid),
+                        })}
                 </dd>
               </div>
             )}
             {original && (
               <div className="col-span-2">
-                <dt className="text-xs text-muted-foreground">Original transaction</dt>
+                <dt className="text-xs text-muted-foreground">{t("originalTxLabel")}</dt>
                 <dd>
                   <Button
                     variant="link"
@@ -169,15 +190,15 @@ export function TransactionDetailDialog({
             )}
             {tx.kind === "expense" && returned > 0 && (
               <div className="col-span-2">
-                <dt className="text-xs text-muted-foreground">Returned so far</dt>
+                <dt className="text-xs text-muted-foreground">{t("returnedSoFar")}</dt>
                 <dd className="num font-medium">{money(returned)}</dd>
               </div>
             )}
             {tx.kind === "lent" && (
               <div>
-                <dt className="text-xs text-muted-foreground">Pending to collect</dt>
+                <dt className="text-xs text-muted-foreground">{t("pendingToCollect")}</dt>
                 <dd className={`num font-medium ${lentLeft === 0 ? "text-gain" : ""}`}>
-                  {lentLeft > 0 ? money(lentLeft) : "Settled"}
+                  {lentLeft > 0 ? money(lentLeft) : t("settledWord")}
                 </dd>
               </div>
             )}
@@ -207,7 +228,9 @@ export function TransactionDetailDialog({
 
           {related.length > 0 && (
             <div className="space-y-2">
-              <p className="text-xs font-medium text-muted-foreground">Related transactions</p>
+              <p className="text-xs font-medium text-muted-foreground">
+                {t("relatedTransactions")}
+              </p>
               <ul className="divide-y divide-border">
                 {related.map((entry) => (
                   <li key={entry.id}>
@@ -257,7 +280,9 @@ export function TransactionDetailDialog({
                           <p className="font-medium">{categoryLabel(data, s)}</p>
                           {s.isLent && (
                             <Badge variant={splitLentRem > 0 ? "secondary" : "outline"}>
-                              {splitLentRem > 0 ? `Pending ${money(splitLentRem)}` : "Settled"}
+                              {splitLentRem > 0
+                                ? tf("pendingWithAmount", { amount: money(splitLentRem) })
+                                : t("settledWord")}
                             </Badge>
                           )}
                         </div>

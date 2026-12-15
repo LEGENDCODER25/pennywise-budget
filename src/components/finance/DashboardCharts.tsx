@@ -19,6 +19,7 @@ import {
   type Transaction,
 } from "@/lib/finance";
 import { today, useFinance } from "@/lib/finance-store";
+import { useT } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 
 const COLORS = [
@@ -32,6 +33,7 @@ const COLORS = [
 
 export function IncomeExpenseChart() {
   const { data } = useFinance();
+  const { t, tf } = useT();
   const [months, setMonths] = useState(6);
   const rows = monthlyIncomeExpense(data, today(), months);
   return (
@@ -44,7 +46,7 @@ export function IncomeExpenseChart() {
             variant={months === m ? "secondary" : "ghost"}
             onClick={() => setMonths(m)}
           >
-            {m} mo
+            {tf("monthsShort", { n: m })}
           </Button>
         ))}
       </div>
@@ -63,8 +65,13 @@ export function IncomeExpenseChart() {
               formatter={(v: unknown) => money(Number(v), data.settings.currency)}
               cursor={{ fill: "var(--muted)" }}
             />
-            <Bar dataKey="income" name="Income" fill="var(--gain)" radius={[4, 4, 0, 0]} />
-            <Bar dataKey="expenses" name="Expenses" fill="var(--loss)" radius={[4, 4, 0, 0]} />
+            <Bar dataKey="income" name={t("income")} fill="var(--gain)" radius={[4, 4, 0, 0]} />
+            <Bar
+              dataKey="expenses"
+              name={t("expensesLabel")}
+              fill="var(--loss)"
+              radius={[4, 4, 0, 0]}
+            />
           </BarChart>
         </ResponsiveContainer>
       </div>
@@ -74,10 +81,11 @@ export function IncomeExpenseChart() {
 
 export function CategoryPie({ txs }: { txs: Transaction[] }) {
   const { data } = useFinance();
+  const { t } = useT();
   const [active, setActive] = useState<string | null>(null);
   const rows = spendingBreakdown(data, txs).filter((b) => b.total > 0);
   if (!rows.length)
-    return <p className="text-sm text-muted-foreground">No spending in this period.</p>;
+    return <p className="text-sm text-muted-foreground">{t("noSpendingInPeriod")}</p>;
   const sel = rows.find((r) => r.categoryId === active);
   const shown = sel
     ? sel.subs.filter((s) => s.total > 0)
@@ -87,13 +95,13 @@ export function CategoryPie({ txs }: { txs: Transaction[] }) {
       <p className="mb-1 text-sm text-muted-foreground">
         {sel ? (
           <>
-            {sel.name} sub-categories ·{" "}
+            {sel.name} {t("subcategoriesSuffix")} ·{" "}
             <button className="text-primary underline" onClick={() => setActive(null)}>
-              All categories
+              {t("allCategoriesLink")}
             </button>
           </>
         ) : (
-          "Tap a slice to see its sub-categories"
+          t("tapSliceSubcategories")
         )}
       </p>
       <div className="grid items-center gap-4 sm:grid-cols-[14rem_1fr]">

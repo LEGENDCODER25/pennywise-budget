@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { personAccountOptions, uid } from "@/lib/finance";
 import { useFinance } from "@/lib/finance-store";
+import { useT } from "@/lib/i18n";
 import { NativeSelect } from "./NativeSelect";
 
 export interface PersonSelection {
@@ -18,7 +19,7 @@ export function PersonAccountSelect({
   ariaLabel,
   value,
   onChange,
-  placeholder = "Choose person…",
+  placeholder,
 }: {
   id?: string;
   ariaLabel?: string;
@@ -27,6 +28,8 @@ export function PersonAccountSelect({
   placeholder?: string;
 }) {
   const { data, update } = useFinance();
+  const { t, tf } = useT();
+  const effectivePlaceholder = placeholder ?? t("choosePersonPlaceholder");
   const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState("");
   const options = personAccountOptions(data);
@@ -50,7 +53,7 @@ export function PersonAccountSelect({
     const created = { id: uid(), name: trimmed };
     update((d) => ({ ...d, personAccounts: [...d.personAccounts, created] }));
     onChange({ key: created.id, personId: created.id, name: created.name });
-    toast.success(`Person account "${created.name}" created`);
+    toast.success(tf("personCreatedToast", { name: created.name }));
     setNewName("");
     setAdding(false);
   };
@@ -81,7 +84,7 @@ export function PersonAccountSelect({
             });
           }}
         >
-          <option value="">{placeholder}</option>
+          <option value="">{effectivePlaceholder}</option>
           {options.map((o) => (
             <option key={o.key} value={o.key}>
               {o.name}
@@ -92,8 +95,8 @@ export function PersonAccountSelect({
           type="button"
           variant="outline"
           size="icon"
-          aria-label="New person account"
-          title="New person account"
+          aria-label={t("newPersonAccount")}
+          title={t("newPersonAccount")}
           onClick={() => setAdding((v) => !v)}
         >
           <Plus className="size-4" />
@@ -105,7 +108,7 @@ export function PersonAccountSelect({
             className="min-w-24 flex-1"
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
-            placeholder="Person name, e.g. abc"
+            placeholder={t("personNamePlaceholder")}
             autoFocus
             onKeyDown={(e) => {
               if (e.key === "Enter") {
@@ -115,7 +118,7 @@ export function PersonAccountSelect({
             }}
           />
           <Button type="button" size="sm" onClick={createPerson} disabled={!newName.trim()}>
-            Add
+            {t("add")}
           </Button>
           <Button
             type="button"
@@ -126,7 +129,7 @@ export function PersonAccountSelect({
               setNewName("");
             }}
           >
-            Cancel
+            {t("cancel")}
           </Button>
         </div>
       )}

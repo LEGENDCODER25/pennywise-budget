@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Pencil } from "lucide-react";
+import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 /**
@@ -13,7 +14,7 @@ export function InlineRename({
   inputClassName,
   ariaLabel,
   stopPropagation = false,
-  title = "Click to rename",
+  title,
 }: {
   value: string;
   onRename: (next: string) => void;
@@ -23,6 +24,8 @@ export function InlineRename({
   stopPropagation?: boolean | undefined;
   title?: string | undefined;
 }) {
+  const { t } = useT();
+  const effectiveTitle = title ?? t("clickToRename");
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -84,7 +87,7 @@ export function InlineRename({
   return (
     <button
       type="button"
-      title={title}
+      title={effectiveTitle}
       aria-label={ariaLabel ?? `Rename ${value}`}
       onClick={(e) => {
         if (stopPropagation) {

@@ -30,7 +30,7 @@ import {
   type Transaction,
 } from "@/lib/finance";
 import { today, useFinance } from "@/lib/finance-store";
-import { useT } from "@/lib/i18n";
+import { formatLang, useT } from "@/lib/i18n";
 
 export const Route = createFileRoute("/person_/$personId")({
   head: () => ({
@@ -52,7 +52,7 @@ export const Route = createFileRoute("/person_/$personId")({
 function PersonAccountPage() {
   const { personId } = Route.useParams();
   const { data, update } = useFinance();
-  const { t } = useT();
+  const { t, tf, lang } = useT();
   const ask = useConfirm();
   const [collect, setCollect] = useState<CollectTarget | null>(null);
   const [settlingAll, setSettlingAll] = useState(false);
@@ -72,13 +72,13 @@ function PersonAccountPage() {
     return (
       <>
         {back}
-        <p className="text-sm text-muted-foreground">This person account doesn't exist anymore.</p>
+        <p className="text-sm text-muted-foreground">{t("personNotFound")}</p>
       </>
     );
   }
 
   const accName = (id?: string) =>
-    data.accounts.find((a) => a.id === id)?.name ?? "Deleted account";
+    data.accounts.find((a) => a.id === id)?.name ?? t("deletedAccount");
   const unsettledPayable = summary.payables.find((p) => payableOwed(data, p.id) > 0) ?? null;
 
   const renamePerson = (next: string) => {
@@ -111,17 +111,22 @@ function PersonAccountPage() {
     }));
   };
 
+  const personTxText =
+    summary.transactionCount === 1
+      ? tf("txCountOne", { n: summary.transactionCount })
+      : tf("txCountLabel", { n: summary.transactionCount });
+
   return (
     <>
       {back}
       <PageTitle
         title={summary.name}
-        sub={`Person account · ${summary.transactionCount} transaction${summary.transactionCount === 1 ? "" : "s"}`}
+        sub={`${t("personAccountLabel")} · ${personTxText}`}
         action={
           <>
             {summary.lentRemaining > 0 && (
               <Button size="sm" onClick={() => setSettlingAll(true)}>
-                <HandCoins className="size-4" /> Collect Total / Settle All
+                <HandCoins className="size-4" /> {t("collectTotalTitle")}
               </Button>
             )}
             {unsettledPayable && (
@@ -148,15 +153,15 @@ function PersonAccountPage() {
             <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">
               {summary.lentTotal > 0 && (
                 <span>
-                  Lent{" "}
+                  {t("lent")}{" "}
                   <span className="num font-medium text-foreground">
                     {money(summary.lentTotal)}
                   </span>{" "}
-                  · Collected{" "}
+                  · {t("collectedWord")}{" "}
                   <span className="num font-medium text-foreground">
                     {money(summary.collectedTotal)}
                   </span>{" "}
-                  · Pending{" "}
+                  · {t("pendingWord")}{" "}
                   <span className="num font-medium text-foreground">
                     {money(summary.lentRemaining)}
                   </span>
@@ -164,15 +169,15 @@ function PersonAccountPage() {
               )}
               {summary.borrowedTotal > 0 && (
                 <span>
-                  Borrowed{" "}
+                  {formatLang("Borrowed", "ਉਧਾਰ ਲਿਆ", lang)}{" "}
                   <span className="num font-medium text-foreground">
                     {money(summary.borrowedTotal)}
                   </span>{" "}
-                  · Paid back{" "}
+                  · {formatLang("Paid back", "ਵਾਪਸ ਕੀਤਾ", lang)}{" "}
                   <span className="num font-medium text-foreground">
                     {money(summary.paidBackTotal)}
                   </span>{" "}
-                  · Owed{" "}
+                  · {t("owedWord")}{" "}
                   <span className="num font-medium text-foreground">
                     {money(summary.borrowedRemaining)}
                   </span>
@@ -181,9 +186,11 @@ function PersonAccountPage() {
             </div>
           </div>
           <div className="text-right">
-            <p className="text-xs uppercase tracking-widest text-muted-foreground">Net balance</p>
+            <p className="text-xs uppercase tracking-widest text-muted-foreground">
+              {t("netBalanceLabel")}
+            </p>
             {summary.netBalance === 0 && summary.transactionCount > 0 ? (
-              <p className="text-xl font-semibold text-gain">Settled</p>
+              <p className="text-xl font-semibold text-gain">{t("settledWord")}</p>
             ) : (
               <Amount value={summary.netBalance} className="text-2xl font-semibold" />
             )}
@@ -191,16 +198,22 @@ function PersonAccountPage() {
         </div>
       </Panel>
 
-      <Panel title="Individual transactions">
+      <Panel title={t("individualTransactions")}>
         {summary.lentEntries.length === 0 && summary.payables.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No transactions for {summary.name} yet.</p>
+          <p className="text-sm text-muted-foreground">
+            {formatLang(
+              `No transactions for ${summary.name} yet.`,
+              `${summary.name} ਲਈ ਅਜੇ ਕੋਈ ਲੈਣ-ਦੇਣ ਨਹੀਂ ਹੈ।`,
+              lang,
+            )}
+          </p>
         ) : (
           <div className="space-y-6">
             {summary.lentEntries.length > 0 && (
               <div>
                 {summary.payables.length > 0 && (
                   <h3 className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                    Money Lent
+                    {t("moneyLentHeading")}
                   </h3>
                 )}
                 <ul className="divide-y divide-border">
@@ -229,18 +242,19 @@ function PersonAccountPage() {
                                 {formatTxDateTime(l.date, l.time)}
                               </span>
                               <span className="truncate font-medium">{l.description}</span>
-                              {l.fromSplit && <Badge variant="outline">Split</Badge>}
+                              {l.fromSplit && <Badge variant="outline">{t("splitBadge")}</Badge>}
                             </div>
                             <p className="mt-0.5 text-xs text-muted-foreground">
-                              Lent <span className="num">{money(l.amount)}</span> from{" "}
-                              {accName(l.accountId)} · collected{" "}
+                              {t("lent")} <span className="num">{money(l.amount)}</span>{" "}
+                              {formatLang("from", "ਤੋਂ", lang)} {accName(l.accountId)} ·{" "}
+                              {t("collectedWord")}{" "}
                               <span className="num">{money(collected)}</span>
                               {sourceTx?.comment ? ` — ${sourceTx.comment}` : ""}
                             </p>
                           </button>
                           <div className="flex items-center gap-1.5">
                             <span className={`num font-medium ${pending > 0 ? "" : "text-gain"}`}>
-                              {pending > 0 ? money(pending) : "Settled"}
+                              {pending > 0 ? money(pending) : t("settledWord")}
                             </span>
                             <Button
                               variant="outline"
@@ -248,7 +262,7 @@ function PersonAccountPage() {
                               disabled={pending <= 0}
                               onClick={() => setCollect(l)}
                             >
-                              Collect
+                              {t("collectBtn")}
                             </Button>
                             {!l.fromSplit && (
                               <Button
@@ -257,18 +271,24 @@ function PersonAccountPage() {
                                 aria-label={`Delete lent transaction ${l.description}`}
                                 onClick={async () => {
                                   if (collections.length > 0) {
-                                    toast.error("Delete its collections first.");
+                                    toast.error(
+                                      formatLang(
+                                        "Delete its collections first.",
+                                        "ਪਹਿਲਾਂ ਇਸ ਦੀਆਂ ਵਸੂਲੀਆਂ ਮਿਟਾਓ।",
+                                        lang,
+                                      ),
+                                    );
                                     return;
                                   }
                                   if (
                                     !(await ask({
-                                      title: `Delete lent record "${l.description}"?`,
-                                      description: "It will stay in the Trashbin for 15 days.",
+                                      title: tf("deleteNamedTitle", { name: l.description }),
+                                      description: t("staysInTrash15Days"),
                                     }))
                                   )
                                     return;
                                   update((d) => moveToTrash(d, "transaction", l.txId));
-                                  toast("Lent record moved to Trashbin");
+                                  toast(t("movedToTrash"));
                                 }}
                               >
                                 <Trash2 className="size-4" />
@@ -286,8 +306,8 @@ function PersonAccountPage() {
                                   onClick={() => setDetailTx(c)}
                                 >
                                   <span className="num">{formatTxDateTime(c.date, c.time)}</span> ·{" "}
-                                  <span className="num">{money(c.amount)}</span> into{" "}
-                                  {accName(c.accountId)}
+                                  <span className="num">{money(c.amount)}</span>{" "}
+                                  {formatLang("into", "ਵਿੱਚ", lang)} {accName(c.accountId)}
                                   {c.comment ? ` — ${c.comment}` : ""}
                                 </button>
                               </li>
@@ -305,7 +325,7 @@ function PersonAccountPage() {
               <div>
                 {summary.lentEntries.length > 0 && (
                   <h3 className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                    Money Borrowed
+                    {t("moneyBorrowedHeading")}
                   </h3>
                 )}
                 <ul className="divide-y divide-border">
@@ -326,19 +346,22 @@ function PersonAccountPage() {
                           <div className="min-w-0">
                             <p className="truncate font-medium">{p.name}</p>
                             <p className="text-xs text-muted-foreground">
-                              Borrowed <span className="num">{money(borrowedTotal)}</span> · paid
-                              back{" "}
+                              {formatLang("Borrowed", "ਉਧਾਰ ਲਿਆ", lang)}{" "}
+                              <span className="num">{money(borrowedTotal)}</span> ·{" "}
+                              {formatLang("paid back", "ਵਾਪਸ ਕੀਤਾ", lang)}{" "}
                               <span className="num">
                                 {money(paid.reduce((s, tx) => s + tx.amount, 0))}
                               </span>
-                              {p.dueDay ? ` · next due ${nextDueDate(p.dueDay, today())}` : ""}
+                              {p.dueDay
+                                ? ` · ${formatLang("next due", "ਅਗਲਾ ਭੁਗਤਾਨ", lang)} ${nextDueDate(p.dueDay, today())}`
+                                : ""}
                             </p>
                           </div>
                           <div className="flex items-center gap-1.5">
                             <span
                               className={`num font-medium ${owed > 0 ? "text-loss" : "text-gain"}`}
                             >
-                              {owed > 0 ? money(owed) : "Paid off"}
+                              {owed > 0 ? money(owed) : t("paidOffWord")}
                             </span>
                             <Button
                               variant="outline"
@@ -358,18 +381,24 @@ function PersonAccountPage() {
                                     (tx) => tx.accountId === p.id || tx.toAccountId === p.id,
                                   )
                                 ) {
-                                  toast.error("Delete its linked transactions first.");
+                                  toast.error(
+                                    formatLang(
+                                      "Delete its linked transactions first.",
+                                      "ਪਹਿਲਾਂ ਇਸਦੇ ਜੁੜੇ ਲੈਣ-ਦੇਣ ਮਿਟਾਓ।",
+                                      lang,
+                                    ),
+                                  );
                                   return;
                                 }
                                 if (
                                   !(await ask({
-                                    title: `Delete "${p.lender || p.name}"?`,
-                                    description: "It will stay in the Trashbin for 15 days.",
+                                    title: tf("deleteNamedTitle", { name: p.lender || p.name }),
+                                    description: t("staysInTrash15Days"),
                                   }))
                                 )
                                   return;
                                 update((d) => moveToTrash(d, "account", p.id));
-                                toast("Borrowed record moved to Trashbin");
+                                toast(t("movedToTrash"));
                               }}
                             >
                               <Trash2 className="size-4" />
@@ -386,8 +415,9 @@ function PersonAccountPage() {
                                   onClick={() => setDetailTx(tx)}
                                 >
                                   <span className="num">{formatTxDateTime(tx.date, tx.time)}</span>{" "}
-                                  · Borrowed <span className="num">{money(tx.amount)}</span> into{" "}
-                                  {accName(tx.toAccountId)}
+                                  · {formatLang("Borrowed", "ਉਧਾਰ ਲਿਆ", lang)}{" "}
+                                  <span className="num">{money(tx.amount)}</span>{" "}
+                                  {formatLang("into", "ਵਿੱਚ", lang)} {accName(tx.toAccountId)}
                                   {tx.comment ? ` — ${tx.comment}` : ""}
                                 </button>
                               </li>
@@ -400,8 +430,9 @@ function PersonAccountPage() {
                                   onClick={() => setDetailTx(tx)}
                                 >
                                   <span className="num">{formatTxDateTime(tx.date, tx.time)}</span>{" "}
-                                  · Paid back <span className="num">{money(tx.amount)}</span> from{" "}
-                                  {accName(tx.accountId)}
+                                  · {formatLang("Paid back", "ਵਾਪਸ ਕੀਤਾ", lang)}{" "}
+                                  <span className="num">{money(tx.amount)}</span>{" "}
+                                  {formatLang("from", "ਤੋਂ", lang)} {accName(tx.accountId)}
                                   {tx.comment ? ` — ${tx.comment}` : ""}
                                 </button>
                               </li>
@@ -434,13 +465,13 @@ function PersonAccountPage() {
         onDelete={async (tx) => {
           if (
             !(await ask({
-              title: `Delete "${tx.description}"?`,
-              description: "It will stay in the Trashbin for 15 days.",
+              title: tf("deleteNamedTitle", { name: tx.description }),
+              description: t("staysInTrash15Days"),
             }))
           )
             return;
           update((d) => moveToTrash(d, "transaction", tx.id));
-          toast("Moved to Trashbin");
+          toast(t("movedToTrash"));
         }}
         onCollect={(target) => setCollect(target)}
       />

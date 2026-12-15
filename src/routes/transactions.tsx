@@ -39,7 +39,7 @@ import {
   type Transaction,
 } from "@/lib/finance";
 import { useFinance } from "@/lib/finance-store";
-import { useT } from "@/lib/i18n";
+import { formatLang, useT } from "@/lib/i18n";
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
@@ -70,7 +70,7 @@ export const Route = createFileRoute("/transactions")({
 
 function Ledger() {
   const { data, update } = useFinance();
-  const { t, kindLabel } = useT();
+  const { t, tf, lang, kindLabel, loanPaymentBadge } = useT();
   const ask = useConfirm();
   const f = Route.useSearch();
   const navigate = Route.useNavigate();
@@ -101,10 +101,20 @@ function Ledger() {
       return next;
     });
   const txPreview = previewBulkDeleteTransactions(data, activeSelectedIds);
+  const selCount = txPreview.selected.length;
+  const linkedCount = txPreview.linkedUnselectedCount;
   const txDeleteDesc = [
-    `Move ${txPreview.selected.length} ${txPreview.selected.length === 1 ? "transaction" : "transactions"} to the Trashbin (kept for 15 days). Affected account, debt, and lending balances will recalculate automatically.`,
-    txPreview.linkedUnselectedCount > 0
-      ? `${txPreview.linkedUnselectedCount} related follow-up ${txPreview.linkedUnselectedCount === 1 ? "entry" : "entries"} (returns, collections, or repayments) not selected will remain in your ledger.`
+    formatLang(
+      `Move ${selCount} ${selCount === 1 ? "transaction" : "transactions"} to the Trashbin (kept for 15 days). Affected account, debt, and lending balances will recalculate automatically.`,
+      `${selCount} ਲੈਣ-ਦੇਣ ਨੂੰ ਰੱਦੀ ਵਿੱਚ ਭੇਜੋ (15 ਦਿਨਾਂ ਲਈ ਰੱਖੇ ਜਾਣਗੇ)। ਖਾਤੇ, ਕਰਜ਼ੇ ਅਤੇ ਉਧਾਰ ਬਕਾਏ ਆਪਣੇ ਆਪ ਮੁੜ ਗਣੇ ਜਾਣਗੇ।`,
+      lang,
+    ),
+    linkedCount > 0
+      ? formatLang(
+          `${linkedCount} related follow-up ${linkedCount === 1 ? "entry" : "entries"} (returns, collections, or repayments) not selected will remain in your ledger.`,
+          `${linkedCount} ਸੰਬੰਧਿਤ ਐਂਟਰੀਆਂ (ਵਾਪਸੀ, ਵਸੂਲੀ ਜਾਂ ਭੁਗਤਾਨ) ਜੋ ਚੁਣੀਆਂ ਨਹੀਂ ਗਈਆਂ, ਤੁਹਾਡੇ ਖਾਤੇ ਵਿੱਚ ਰਹਿਣਗੀਆਂ।`,
+          lang,
+        )
       : "",
   ]
     .filter(Boolean)
@@ -116,20 +126,20 @@ function Ledger() {
   const removeTx = async (tx: Transaction) => {
     if (
       !(await ask({
-        title: `Delete "${tx.description}"?`,
-        description: "It will stay in the Trashbin for 15 days.",
+        title: tf("deleteNamedTitle", { name: tx.description }),
+        description: t("staysInTrash15Days"),
       }))
     )
       return;
     update((d) => moveToTrash(d, "transaction", tx.id));
-    toast("Transaction moved to Trashbin");
+    toast(t("txMovedToTrash"));
   };
 
   return (
     <>
       <PageTitle
         title={t("transactionsTitle")}
-        sub={`${txs.length} of ${data.transactions.length} shown`}
+        sub={tf("txShownSub", { n: txs.length, total: data.transactions.length })}
         action={
           <Button
             onClick={() => {
@@ -145,17 +155,17 @@ function Ledger() {
       <Panel className="mb-4">
         <div className="grid gap-3 sm:grid-cols-4">
           <Input
-            aria-label="Filter transactions by text"
+            aria-label={t("filterByTextAria")}
             placeholder={t("searchPlaceholder")}
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
           <NativeSelect
-            aria-label="Filter by account"
+            aria-label={t("filterByAccountAria")}
             value={f.account}
             onChange={(e) => setF({ account: e.target.value })}
           >
-            <option value="">All accounts</option>
+            <option value="">{t("allAccountsOpt")}</option>
             {visibleAccounts(data).map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name}
@@ -163,11 +173,11 @@ function Ledger() {
             ))}
           </NativeSelect>
           <NativeSelect
-            aria-label="Filter by category"
+            aria-label={t("filterByCategoryAria")}
             value={f.category}
             onChange={(e) => setF({ category: e.target.value })}
           >
-            <option value="">All categories</option>
+            <option value="">{t("allCategoriesOpt")}</option>
             {visibleCategories(data).map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
@@ -175,11 +185,11 @@ function Ledger() {
             ))}
           </NativeSelect>
           <NativeSelect
-            aria-label="Filter by tag"
+            aria-label={t("filterByTagAria")}
             value={f.tag}
             onChange={(e) => setF({ tag: e.target.value })}
           >
-            <option value="">All tags</option>
+            <option value="">{t("allTagsOpt")}</option>
             {allTags(data).map((g) => (
               <option key={g} value={g}>
                 #{g}
@@ -199,7 +209,7 @@ function Ledger() {
                 size="sm"
                 onClick={() => setSelectedIds(new Set(txs.map((tx) => tx.id)))}
               >
-                Select All
+                {t("selectAll")}
               </Button>
               {activeSelectedIds.length > 0 && (
                 <Button
@@ -208,17 +218,15 @@ function Ledger() {
                   size="sm"
                   onClick={() => setSelectedIds(new Set())}
                 >
-                  Clear
+                  {t("clear")}
                 </Button>
               )}
               <span className="text-xs font-medium text-muted-foreground">
-                {activeSelectedIds.length} of {txs.length} selected
+                {tf("selectedCountOfTotal", { n: activeSelectedIds.length, total: txs.length })}
               </span>
             </div>
           ) : (
-            <span className="text-xs text-muted-foreground">
-              Click any transaction to view or edit details
-            </span>
+            <span className="text-xs text-muted-foreground">{t("clickTxHint")}</span>
           )}
           <div className="flex items-center gap-2">
             {selecting && (
@@ -229,7 +237,7 @@ function Ledger() {
                 disabled={activeSelectedIds.length === 0}
                 onClick={() => setPinOpen(true)}
               >
-                <Trash2 className="size-4" /> Delete ({activeSelectedIds.length})
+                <Trash2 className="size-4" /> {tf("deleteWithCount", { n: activeSelectedIds.length })}
               </Button>
             )}
             <Button
@@ -245,20 +253,20 @@ function Ledger() {
                 })
               }
             >
-              {selecting ? "Done" : "Select"}
+              {selecting ? t("done") : t("select")}
             </Button>
           </div>
         </div>
         {txs.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No transactions match.</p>
+          <p className="text-sm text-muted-foreground">{t("noTxMatch")}</p>
         ) : (
           <ul className="divide-y divide-border">
             {txs.map((tx) => {
               const accName = tx.accountId
-                ? (data.accounts.find((a) => a.id === tx.accountId)?.name ?? "Deleted account")
-                : "No linked account";
+                ? (data.accounts.find((a) => a.id === tx.accountId)?.name ?? t("deletedAccount"))
+                : t("noLinkedAccount");
               const toAccName = tx.toAccountId
-                ? (data.accounts.find((a) => a.id === tx.toAccountId)?.name ?? "Deleted account")
+                ? (data.accounts.find((a) => a.id === tx.toAccountId)?.name ?? t("deletedAccount"))
                 : null;
               const firstSplit = tx.splits.find((s) => !s.isLent);
               const splitCat = firstSplit
@@ -279,17 +287,19 @@ function Ledger() {
 
               const categoryText =
                 tx.kind === "transfer"
-                  ? `Transfer → ${toAccName ?? "Deleted account"}`
+                  ? tf("transferToPrefix", { name: toAccName ?? t("deletedAccount") })
                   : tx.kind === "lent"
-                    ? `Lent → ${tx.borrower ?? "—"}`
+                    ? tf("lentPrefix", { name: tx.borrower ?? "—" })
                     : tx.kind === "collection"
-                      ? `Collection ← ${tx.borrower ?? "—"}`
+                      ? tf("collectionPrefix", { name: tx.borrower ?? "—" })
                       : tx.cropPaymentType
                         ? cropLoanName || tx.description
                         : tx.arhtiyaPaymentType
                           ? arhtiyaLoanName || tx.description
                           : tx.splits.length > 1
-                            ? `Split: ${tx.splits.map((s) => categoryLabel(data, s)).join(", ")}`
+                            ? tf("splitPrefix", {
+                                items: tx.splits.map((s) => categoryLabel(data, s)).join(", "),
+                              })
                             : tx.splits[0]
                               ? categoryLabel(data, tx.splits[0])
                               : kindLabel(tx.kind, KIND_LABEL[tx.kind]);
@@ -314,7 +324,7 @@ function Ledger() {
                     <span className="truncate font-medium">{categoryText}</span>
                     {(tx.cropPaymentType || tx.arhtiyaPaymentType) && (
                       <Badge variant="outline" className="shrink-0 text-[10px]">
-                        {tx.cropPaymentType ?? tx.arhtiyaPaymentType}
+                        {loanPaymentBadge(tx.cropPaymentType ?? tx.arhtiyaPaymentType ?? "")}
                       </Badge>
                     )}
                   </div>
@@ -378,7 +388,7 @@ function Ledger() {
       <PinVerifyDialog
         open={pinOpen}
         onOpenChange={setPinOpen}
-        title="Verify PIN to delete transactions"
+        title={t("verifyPinDeleteTx")}
         description={txDeleteDesc}
         onVerified={() => {
           const deletedCount = txPreview.selected.length;
@@ -386,7 +396,9 @@ function Ledger() {
           setSelectedIds(new Set());
           setSelecting(false);
           toast(
-            `Moved ${deletedCount} ${deletedCount === 1 ? "transaction" : "transactions"} to Trashbin`,
+            deletedCount === 1
+              ? t("bulkTxMovedOneToTrash")
+              : tf("bulkTxMovedToTrash", { n: deletedCount }),
           );
         }}
       />

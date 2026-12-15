@@ -20,7 +20,7 @@ export function PinVerifyDialog({
   onOpenChange,
   title,
   description,
-  confirmLabel = "Move to Trashbin",
+  confirmLabel,
   onVerified,
 }: {
   open: boolean;
@@ -31,7 +31,8 @@ export function PinVerifyDialog({
   onVerified: () => void;
 }) {
   const { data, update } = useFinance();
-  const { t } = useT();
+  const { t, tf } = useT();
+  const effectiveConfirmLabel = confirmLabel ?? t("moveToTrashAction");
   const [pin, setPin] = useState("");
   const [confirmPin, setConfirmPin] = useState("");
   const [err, setErr] = useState("");
@@ -52,29 +53,29 @@ export function PinVerifyDialog({
   const submit = async () => {
     if (!hasPin) {
       if (!isPin(pin)) {
-        setErr("Enter a 4-digit PIN (0000–9999).");
+        setErr(t("pinInvalidSetup"));
         return;
       }
       if (pin !== confirmPin) {
-        setErr("PINs do not match.");
+        setErr(t("pinMismatch"));
         return;
       }
       const hashed = await hashPin(pin);
       update((d) => ({ ...d, settings: { ...d.settings, pinHash: hashed } }));
       resetFields();
-      toast.success("PIN set");
+      toast.success(t("pinSetSuccess"));
       onOpenChange(false);
       onVerified();
       return;
     }
 
     if (!isPin(pin)) {
-      setErr("Enter your 4-digit PIN.");
+      setErr(t("pinInvalidEnter"));
       return;
     }
     const hashed = await hashPin(pin);
     if (hashed !== data.settings.pinHash) {
-      setErr("Incorrect PIN.");
+      setErr(t("pinIncorrect"));
       return;
     }
     resetFields();
@@ -88,7 +89,7 @@ export function PinVerifyDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <ShieldCheck className="size-5 shrink-0 text-primary" />
-            <span>{hasPin ? title : "Set a 4-digit PIN to continue"}</span>
+            <span>{hasPin ? title : t("setPinToContinueTitle")}</span>
           </DialogTitle>
           {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
@@ -100,13 +101,11 @@ export function PinVerifyDialog({
           }}
         >
           {!hasPin && (
-            <p className="text-sm text-muted-foreground">
-              Set your 4-digit Trashbin PIN to authorize moving multiple items to the Trashbin.
-            </p>
+            <p className="text-sm text-muted-foreground">{t("setPinBulkDesc")}</p>
           )}
           <div className="space-y-1.5">
             <FieldLabel htmlFor="bulk-pin" required>
-              4-digit PIN
+              {t("fourDigitPin")}
             </FieldLabel>
             <Input
               id="bulk-pin"
@@ -127,7 +126,7 @@ export function PinVerifyDialog({
           {!hasPin && (
             <div className="space-y-1.5">
               <FieldLabel htmlFor="bulk-confirm-pin" required>
-                Confirm 4-digit PIN
+                {t("confirmFourDigitPin")}
               </FieldLabel>
               <Input
                 id="bulk-confirm-pin"
@@ -155,7 +154,7 @@ export function PinVerifyDialog({
               variant="destructive"
               disabled={!isPin(pin) || (!hasPin && !isPin(confirmPin))}
             >
-              {hasPin ? confirmLabel : `Set PIN & ${confirmLabel}`}
+              {hasPin ? effectiveConfirmLabel : tf("setPinAndPrefix", { action: effectiveConfirmLabel })}
             </Button>
           </div>
         </form>

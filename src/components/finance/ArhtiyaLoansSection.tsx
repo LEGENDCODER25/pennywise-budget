@@ -37,7 +37,7 @@ import {
   type ArhtiyaLoan,
 } from "@/lib/finance";
 import { today, useFinance } from "@/lib/finance-store";
-import { useT } from "@/lib/i18n";
+import { formatLang, useT } from "@/lib/i18n";
 import { downloadArhtiyaLoanPdf } from "@/lib/pdf";
 
 export interface ArhtiyaFormState {
@@ -78,7 +78,7 @@ export const arhtiyaFormFromLoan = (loan: ArhtiyaLoan): ArhtiyaFormState => ({
 
 export function ArhtiyaLoanCards({ onEditLoan }: { onEditLoan: (loan: ArhtiyaLoan) => void }) {
   const { data, update } = useFinance();
-  const { t } = useT();
+  const { t, tf, lang } = useT();
   const ask = useConfirm();
   const [payingLoanId, setPayingLoanId] = useState<string | null>(null);
   const [editPayment, setEditPayment] = useState<ArhtiyaPaymentEditTarget | null>(null);
@@ -87,6 +87,9 @@ export function ArhtiyaLoanCards({ onEditLoan }: { onEditLoan: (loan: ArhtiyaLoa
   const payingLoan = payingLoanId ? (loans.find((l) => l.id === payingLoanId) ?? null) : null;
 
   if (loans.length === 0) return null;
+
+  const daysText = (d: number) =>
+    formatLang(`${d} ${d === 1 ? "day" : "days"}`, `${d} ਦਿਨ`, lang);
 
   return (
     <>
@@ -103,7 +106,7 @@ export function ArhtiyaLoanCards({ onEditLoan }: { onEditLoan: (loan: ArhtiyaLoa
             : 0;
         const isPaidOff = remTotal <= 0;
         const linkedAccName =
-          data.accounts.find((a) => a.id === loan.accountId)?.name ?? "Deleted account";
+          data.accounts.find((a) => a.id === loan.accountId)?.name ?? t("deletedAccount");
 
         return (
           <Panel key={loan.id}>
@@ -124,22 +127,24 @@ export function ArhtiyaLoanCards({ onEditLoan }: { onEditLoan: (loan: ArhtiyaLoa
                     />
                   </h2>
                   <Badge variant="secondary" className="gap-1">
-                    <Handshake className="size-3" /> Merchant / Arhtiya Loan
+                    <Handshake className="size-3" /> {t("tabArhtiyaLoan")}
                   </Badge>
                   <Badge variant={isPaidOff ? "secondary" : "default"}>
-                    {isPaidOff ? "Paid Off" : "Active"}
+                    {isPaidOff ? t("paidOffWord") : t("activeWord")}
                   </Badge>
                 </div>
                 <p className="mt-0.5 text-xs text-muted-foreground">
                   {loan.merchantName ? `${loan.merchantName} · ` : ""}
                   <span className="num">{loan.startDate}</span> →{" "}
-                  <span className="num">{loan.endDate}</span> ({days} days) · Account:{" "}
+                  <span className="num">{loan.endDate}</span> ({daysText(days)}) · {t("account")}:{" "}
                   {linkedAccName}
-                  {loan.depositPrincipal ? " (Principal deposited)" : ""}
+                  {loan.depositPrincipal ? ` (${t("principalDepositedTag")})` : ""}
                 </p>
               </div>
               <div className="text-right">
-                <p className="text-xs uppercase tracking-widest text-muted-foreground">Total Due</p>
+                <p className="text-xs uppercase tracking-widest text-muted-foreground">
+                  {t("totalDueUpper")}
+                </p>
                 <p
                   className={`num text-2xl ${isPaidOff ? "text-gain" : "text-loss"}`}
                   data-testid={`arhtiya-remaining-${loan.name}`}
@@ -153,17 +158,17 @@ export function ArhtiyaLoanCards({ onEditLoan }: { onEditLoan: (loan: ArhtiyaLoa
 
             <dl className="grid grid-cols-2 gap-3 rounded-lg border border-border bg-muted/30 p-3 text-sm sm:grid-cols-4">
               <div>
-                <dt className="text-xs text-muted-foreground">Principal (Rem.)</dt>
+                <dt className="text-xs text-muted-foreground">{t("principalRemLabel")}</dt>
                 <dd className="num font-medium">
                   {money(loan.principal)} ({money(remPrincipal)})
                 </dd>
               </div>
               <div>
-                <dt className="text-xs text-muted-foreground">Exact Span</dt>
-                <dd className="num font-medium">{days} days</dd>
+                <dt className="text-xs text-muted-foreground">{t("exactSpanLabel")}</dt>
+                <dd className="num font-medium">{daysText(days)}</dd>
               </div>
               <div>
-                <dt className="text-xs text-muted-foreground">Annual Rate</dt>
+                <dt className="text-xs text-muted-foreground">{t("annualRateLabel")}</dt>
                 <dd className="num font-medium">
                   {loan.annualInterestRate !== undefined
                     ? `${loan.annualInterestRate.toFixed(2)}% p.a.`
@@ -171,7 +176,7 @@ export function ArhtiyaLoanCards({ onEditLoan }: { onEditLoan: (loan: ArhtiyaLoa
                 </dd>
               </div>
               <div>
-                <dt className="text-xs text-muted-foreground">Interest (Rem.)</dt>
+                <dt className="text-xs text-muted-foreground">{t("interestRemLabel")}</dt>
                 <dd className="num font-medium">
                   {money(loan.interestAmount)} ({money(remInterest)})
                 </dd>
@@ -180,10 +185,14 @@ export function ArhtiyaLoanCards({ onEditLoan }: { onEditLoan: (loan: ArhtiyaLoa
 
             <div className="mt-4 border-t border-border pt-3">
               <p className="mb-1.5 text-xs text-muted-foreground">
-                Payments · {money(totalPaid)} paid of {money(totalRepayable)}
+                {formatLang(
+                  `Payments · ${money(totalPaid)} paid of ${money(totalRepayable)}`,
+                  `ਭੁਗਤਾਨ · ${money(totalRepayable)} ਵਿੱਚੋਂ ${money(totalPaid)} ਭਰੇ`,
+                  lang,
+                )}
               </p>
               {loan.payments.length === 0 ? (
-                <p className="text-xs text-muted-foreground">No repayments recorded yet.</p>
+                <p className="text-xs text-muted-foreground">{t("noRepaymentsYet")}</p>
               ) : (
                 <ul className="space-y-1 text-xs">
                   {[...loan.payments].reverse().map((p) => (
@@ -196,16 +205,16 @@ export function ArhtiyaLoanCards({ onEditLoan }: { onEditLoan: (loan: ArhtiyaLoa
                           {formatTxDateTime(p.date, p.time)}
                         </span>{" "}
                         <span className="text-muted-foreground">
-                          · Paid via{" "}
+                          · {t("paidViaLabel")}{" "}
                           {data.accounts.find((a) => a.id === p.accountId)?.name ??
-                            "Deleted account"}
+                            t("deletedAccount")}
                         </span>
                         {p.note && <span className="text-muted-foreground"> · {p.note}</span>}
                       </span>
                       <span className="flex shrink-0 items-center gap-2">
                         <span className="num font-medium">
                           {money(p.totalPaid)} ({money(p.principalPaid)} + {money(p.interestPaid)}{" "}
-                          int)
+                          {formatLang("int", "ਵਿਆਜ", lang)})
                         </span>
                         <Button
                           type="button"
@@ -215,7 +224,7 @@ export function ArhtiyaLoanCards({ onEditLoan }: { onEditLoan: (loan: ArhtiyaLoa
                           aria-label={`Edit Arhtiya payment ${p.date}`}
                           onClick={() => setEditPayment({ loanId: loan.id, paymentId: p.id })}
                         >
-                          <Pencil className="size-3" /> Edit
+                          <Pencil className="size-3" /> {t("edit")}
                         </Button>
                         <Button
                           type="button"
@@ -226,16 +235,20 @@ export function ArhtiyaLoanCards({ onEditLoan }: { onEditLoan: (loan: ArhtiyaLoa
                           onClick={async () => {
                             if (
                               !(await ask({
-                                title: "Delete Arhtiya loan payment?",
-                                description: `This removes the payment from ${loan.name}, deletes its linked transaction from Transactions, and restores ${money(p.totalPaid)} to the linked account.`,
+                                title: t("deleteArhtiyaPaymentTitle"),
+                                description: formatLang(
+                                  `This removes the payment from ${loan.name}, deletes its linked transaction from Transactions, and restores ${money(p.totalPaid)} to the linked account.`,
+                                  `ਇਹ ${loan.name} ਤੋਂ ਭੁਗਤਾਨ ਹਟਾਉਂਦਾ ਹੈ, ਲੈਣ-ਦੇਣ ਸੂਚੀ ਵਿੱਚੋਂ ਜੁੜਿਆ ਲੈਣ-ਦੇਣ ਮਿਟਾਉਂਦਾ ਹੈ, ਅਤੇ ${money(p.totalPaid)} ਜੁੜੇ ਖਾਤੇ ਵਿੱਚ ਬਹਾਲ ਕਰਦਾ ਹੈ।`,
+                                  lang,
+                                ),
                               }))
                             )
                               return;
                             update((d) => deleteArhtiyaPayment(d, loan.id, p.id));
-                            toast.success("Arhtiya loan payment deleted and balance restored");
+                            toast.success(t("arhtiyaPaymentDeletedToast"));
                           }}
                         >
-                          <Trash2 className="size-3" /> Delete
+                          <Trash2 className="size-3" /> {t("delete")}
                         </Button>
                       </span>
                     </li>
@@ -251,7 +264,7 @@ export function ArhtiyaLoanCards({ onEditLoan }: { onEditLoan: (loan: ArhtiyaLoa
                 disabled={isPaidOff}
                 onClick={() => setPayingLoanId(loan.id)}
               >
-                <Banknote className="size-4" /> Record Payment
+                <Banknote className="size-4" /> {t("recordPaymentTitleBtn")}
               </Button>
               <Button
                 type="button"
@@ -259,7 +272,7 @@ export function ArhtiyaLoanCards({ onEditLoan }: { onEditLoan: (loan: ArhtiyaLoa
                 size="sm"
                 onClick={() => void downloadArhtiyaLoanPdf(data, loan)}
               >
-                <Printer className="size-4" /> Print / Download PDF
+                <Printer className="size-4" /> {t("printDownloadPdf")}
               </Button>
               <Button type="button" variant="ghost" size="sm" onClick={() => onEditLoan(loan)}>
                 {t("edit")}
@@ -271,18 +284,18 @@ export function ArhtiyaLoanCards({ onEditLoan }: { onEditLoan: (loan: ArhtiyaLoa
                 className="text-destructive"
                 onClick={async () => {
                   if (loan.payments.length > 0) {
-                    toast.error("Delete its individual payments first.");
+                    toast.error(t("arhtiyaDeletePaymentsFirstErr"));
                     return;
                   }
                   if (
                     !(await ask({
-                      title: `Delete "${loan.name}"?`,
-                      description: "It will stay in the Trashbin for 15 days.",
+                      title: tf("deleteNamedTitle", { name: loan.name }),
+                      description: t("staysInTrash15Days"),
                     }))
                   )
                     return;
                   update((d) => deleteArhtiyaLoan(d, loan.id));
-                  toast("Arhtiya loan moved to Trashbin");
+                  toast(t("arhtiyaMovedTrashToast"));
                 }}
               >
                 {t("delete")}
@@ -310,7 +323,7 @@ export function ArhtiyaLoanFormFields({
   onCancel?: () => void;
 }) {
   const { data, update } = useFinance();
-  const { t } = useT();
+  const { t, lang } = useT();
 
   const selectableAccounts = visibleAccounts(data).filter(
     (a) => !isLongTermDebt(a) && a.type !== "receivable",
@@ -419,7 +432,7 @@ export function ArhtiyaLoanFormFields({
         accountId: form.accountId,
       }),
     );
-    toast.success(editId ? "Arhtiya loan updated" : "Arhtiya loan added");
+    toast.success(editId ? t("arhtiyaLoanUpdatedToast") : t("arhtiyaLoanAddedToast"));
     if (onCancel) onCancel();
     else onChange(makeBlankArhtiyaForm());
   };
@@ -429,20 +442,20 @@ export function ArhtiyaLoanFormFields({
   return (
     <div className="space-y-3">
       <div className="space-y-1.5">
-        <Label htmlFor="arhtiya-name">Loan Name</Label>
+        <Label htmlFor="arhtiya-name">{t("loanNameLabel")}</Label>
         <Input
           id="arhtiya-name"
-          placeholder="e.g. Rabi Arhtiya Advance"
+          placeholder={t("loanNamePlaceholder")}
           value={form.name}
           onChange={(e) => onChange({ ...form, name: e.target.value })}
         />
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor="arhtiya-merchant">Merchant / Commission Agent (optional)</Label>
+        <Label htmlFor="arhtiya-merchant">{t("merchantAgentOptLabel")}</Label>
         <Input
           id="arhtiya-merchant"
-          placeholder="e.g. Singh Traders"
+          placeholder={t("merchantAgentPlaceholder")}
           value={form.merchantName}
           onChange={(e) => onChange({ ...form, merchantName: e.target.value })}
         />
@@ -450,7 +463,7 @@ export function ArhtiyaLoanFormFields({
 
       <div className="space-y-1.5">
         <FieldLabel htmlFor="arhtiya-principal" required>
-          Principal Amount
+          {t("principalAmountLabel")}
         </FieldLabel>
         <MoneyInput
           id="arhtiya-principal"
@@ -463,7 +476,7 @@ export function ArhtiyaLoanFormFields({
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1.5">
           <FieldLabel htmlFor="arhtiya-start" required>
-            Start Date
+            {t("startDateLabel")}
           </FieldLabel>
           <Input
             id="arhtiya-start"
@@ -474,7 +487,7 @@ export function ArhtiyaLoanFormFields({
         </div>
         <div className="space-y-1.5">
           <FieldLabel htmlFor="arhtiya-end" required>
-            End / Settlement Date
+            {t("endSettlementDateLabel")}
           </FieldLabel>
           <Input
             id="arhtiya-end"
@@ -485,25 +498,25 @@ export function ArhtiyaLoanFormFields({
         </div>
       </div>
       {!datesValid && form.startDate && form.endDate && (
-        <p className="text-xs text-loss">End date must be on or after Start date.</p>
+        <p className="text-xs text-loss">{t("arhtiyaDateOrderErr")}</p>
       )}
 
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1.5">
-          <Label htmlFor="arhtiya-rate">Annual Interest Rate (%)</Label>
+          <Label htmlFor="arhtiya-rate">{t("annualRatePctLabel")}</Label>
           <Input
             id="arhtiya-rate"
             type="number"
             step="0.01"
             min="0"
             className="num"
-            placeholder="Optional or auto"
+            placeholder={t("optionalOrAutoPlaceholder")}
             value={form.annualInterestRate}
             onChange={(e) => handleRateChange(e.target.value)}
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="arhtiya-interest">Pro-rata Interest Amount</Label>
+          <Label htmlFor="arhtiya-interest">{t("proRataInterestAmountLabel")}</Label>
           <MoneyInput
             id="arhtiya-interest"
             min="0"
@@ -517,18 +530,23 @@ export function ArhtiyaLoanFormFields({
         <div className="flex items-center justify-between gap-2">
           <span className="flex items-center gap-1 font-medium text-muted-foreground">
             <Percent className="size-3.5 text-primary" />
-            Exact {days} {days === 1 ? "day" : "days"} pro-rata interest
+            {formatLang(
+              `Exact ${days} ${days === 1 ? "day" : "days"} pro-rata interest`,
+              `ਠੀਕ ${days} ਦਿਨਾਂ ਦਾ ਵਿਆਜ`,
+              lang,
+            )}
           </span>
           <span className="num font-semibold text-primary">{money(parsedInterest)}</span>
         </div>
         <p className="mt-1 text-muted-foreground">
-          Total repayable: <span className="num font-medium">{money(totalRepayable)}</span>
+          {formatLang("Total repayable:", "ਕੁੱਲ ਵਾਪਸੀ ਰਕਮ:", lang)}{" "}
+          <span className="num font-medium">{money(totalRepayable)}</span>
         </p>
       </div>
 
       <div className="space-y-1.5">
         <FieldLabel htmlFor="arhtiya-account" required>
-          Deposit To / Pay From Account
+          {t("depositPayAccountLabel")}
         </FieldLabel>
         <NativeSelect
           id="arhtiya-account"
@@ -537,24 +555,20 @@ export function ArhtiyaLoanFormFields({
           value={form.accountId}
           onChange={(e) => onChange({ ...form, accountId: e.target.value })}
         >
-          <option value="">Select account…</option>
+          <option value="">{t("selectAccountOpt")}</option>
           {selectableAccounts.map((acc) => (
             <option key={acc.id} value={acc.id}>
               {acc.name}
             </option>
           ))}
         </NativeSelect>
-        <p className="text-xs text-muted-foreground">
-          Principal is automatically deposited into this account when creating the loan.
-        </p>
-        {!accountValid && (
-          <p className="text-xs text-loss">Deposit To / Pay From Account is required.</p>
-        )}
+        <p className="text-xs text-muted-foreground">{t("arhtiyaDepositHelp")}</p>
+        {!accountValid && <p className="text-xs text-loss">{t("depositPayAccountReqErr")}</p>}
       </div>
 
       <div className="flex flex-wrap gap-2 pt-1">
         <Button type="button" onClick={save} disabled={!canSave}>
-          {editId ? t("save") : "Add Arhtiya Loan"}
+          {editId ? t("save") : t("addArhtiyaLoanBtn")}
         </Button>
         {editId && onCancel && (
           <Button type="button" variant="outline" onClick={onCancel}>

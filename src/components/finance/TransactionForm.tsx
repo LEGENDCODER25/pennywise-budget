@@ -109,7 +109,7 @@ function TxForm({
   onDone: () => void;
 }) {
   const { data, update } = useFinance();
-  const { t, kindLabel } = useT();
+  const { t, tf, kindLabel, translateErr } = useT();
   const formRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -323,7 +323,7 @@ function TxForm({
         ? d.transactions.map((t) => (t.id === tx.id ? tx : t))
         : [...d.transactions, tx],
     }));
-    toast.success(initial ? "Transaction updated" : "Transaction added");
+    toast.success(initial ? t("txUpdated") : t("txAdded"));
     onDone();
   };
 
@@ -346,7 +346,7 @@ function TxForm({
       </div>
       {!noCats && (
         <div className="space-y-1.5">
-          <Label>Direction override</Label>
+          <Label>{t("directionOverride")}</Label>
           <div className="grid grid-cols-3 gap-1 rounded-md bg-muted p-1">
             {(["", "credit", "debit"] as const).map((d) => (
               <Button
@@ -357,7 +357,7 @@ function TxForm({
                 aria-pressed={direction === d}
                 onClick={() => setDirection(d)}
               >
-                {d === "" ? "Default" : d === "credit" ? "Credit (+)" : "Debit (-)"}
+                {d === "" ? t("defaultOpt") : d === "credit" ? t("creditPlus") : t("debitMinus")}
               </Button>
             ))}
           </div>
@@ -403,7 +403,7 @@ function TxForm({
               value={toAccountId}
               onChange={(e) => setToAccount(e.target.value)}
             >
-              <option value="">Choose account</option>
+              <option value="">{t("chooseAccountOpt")}</option>
               {(toAccountId && !shownAccounts.some((a) => a.id === toAccountId)
                 ? [...shownAccounts, ...data.accounts.filter((a) => a.id === toAccountId)]
                 : shownAccounts
@@ -420,14 +420,14 @@ function TxForm({
         {isRepayment && borrows.length > 0 && (
           <div className="space-y-1.5">
             <FieldLabel htmlFor="tx-borrow-original" required>
-              Original borrowing
+              {t("originalBorrowing")}
             </FieldLabel>
             <NativeSelect
               id="tx-borrow-original"
               value={repaymentOriginal}
               onChange={(event) => setOriginalBorrow(event.target.value)}
             >
-              <option value="">Choose borrowing</option>
+              <option value="">{t("chooseBorrowing")}</option>
               {borrows.map((tx) => (
                 <option key={tx.id} value={tx.id}>
                   {tx.date} · {tx.description} · {money(tx.amount)}
@@ -439,7 +439,7 @@ function TxForm({
         {kind === "lent" && (
           <div className="space-y-1.5">
             <FieldLabel htmlFor="tx-borrower" required>
-              Person account
+              {t("personAccount")}
             </FieldLabel>
             <PersonAccountSelect
               id="tx-borrower"
@@ -449,14 +449,14 @@ function TxForm({
                 setPersonId(sel.personId ?? "");
                 setBorrower(sel.name);
               }}
-              placeholder="Choose person…"
+              placeholder={t("choosePersonPlaceholder")}
             />
           </div>
         )}
         {isReturn && (
           <div className="space-y-1.5">
             <FieldLabel htmlFor="tx-original" required>
-              Original expense
+              {t("originalExpense")}
             </FieldLabel>
             <NativeSelect
               id="tx-original"
@@ -474,7 +474,7 @@ function TxForm({
                 }
               }}
             >
-              <option value="">Choose original expense</option>
+              <option value="">{t("chooseOriginalExpense")}</option>
               {data.transactions
                 .filter((x) => canReturn(x) && x.id !== initial?.id)
                 .map((x) => (
@@ -527,7 +527,7 @@ function TxForm({
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="tx-time">Time</Label>
+            <Label htmlFor="tx-time">{t("time")}</Label>
             <Input
               id="tx-time"
               type="time"
@@ -546,7 +546,7 @@ function TxForm({
             id="tx-desc"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="e.g. Weekly groceries"
+            placeholder={t("descPlaceholder")}
           />
         </div>
         <div className="space-y-1.5">
@@ -562,7 +562,7 @@ function TxForm({
             value={purpose}
             onChange={(e) => setPurpose(e.target.value)}
           >
-            <option value="">No purpose</option>
+            <option value="">{t("noPurpose")}</option>
             {[...new Set([...data.purposes, ...(purpose ? [purpose] : [])])].map((p) => (
               <option key={p} value={p}>
                 {p}
@@ -572,15 +572,15 @@ function TxForm({
         </div>
         {!initial && kind !== "lent" && (
           <div className="space-y-1.5">
-            <Label htmlFor="tx-repeat">Repeat</Label>
+            <Label htmlFor="tx-repeat">{t("repeatLabel")}</Label>
             <NativeSelect
               id="tx-repeat"
               value={repeat}
               onChange={(e) => setRepeat(e.target.value as "" | Frequency)}
             >
-              <option value="">Does not repeat</option>
-              <option value="weekly">Every week</option>
-              <option value="monthly">Every month</option>
+              <option value="">{t("doesNotRepeat")}</option>
+              <option value="weekly">{t("everyWeek")}</option>
+              <option value="monthly">{t("everyMonth")}</option>
             </NativeSelect>
           </div>
         )}
@@ -590,14 +590,14 @@ function TxForm({
             id="tx-tags"
             value={tags}
             onChange={(e) => setTags(e.target.value)}
-            placeholder="comma separated"
+            placeholder={t("tagsPlaceholder")}
           />
         </div>
         {kind === "expense" && (
           <div className="space-y-1.5">
-            <Label htmlFor="tx-debt">Loan / debt payment</Label>
+            <Label htmlFor="tx-debt">{t("loanDebtPayment")}</Label>
             <NativeSelect id="tx-debt" value={debtId} onChange={(e) => setDebtId(e.target.value)}>
-              <option value="">Not a debt payment</option>
+              <option value="">{t("notDebtPayment")}</option>
               {data.debts.map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.name}
@@ -612,7 +612,7 @@ function TxForm({
             id="tx-comment"
             value={comment}
             onChange={(e) => setComment(e.target.value)}
-            placeholder="Optional note or memo"
+            placeholder={t("commentPlaceholder")}
           />
         </div>
       </div>
@@ -631,7 +631,7 @@ function TxForm({
                 variant={!split ? "secondary" : "ghost"}
                 onClick={() => toggleSplit(false)}
               >
-                Single
+                {t("singleMode")}
               </Button>
               <Button
                 type="button"
@@ -639,7 +639,7 @@ function TxForm({
                 variant={split ? "secondary" : "ghost"}
                 onClick={() => toggleSplit(true)}
               >
-                Split (2+)
+                {t("splitMode")}
               </Button>
             </div>
           </div>
@@ -656,7 +656,7 @@ function TxForm({
                   {showLentControls && (
                     <div className="col-span-full flex items-center justify-between gap-2">
                       <span className="text-xs font-medium text-muted-foreground">
-                        Line {i + 1}
+                        {tf("lineNumber", { n: i + 1 })}
                       </span>
                       <div className="grid grid-cols-2 gap-1 rounded-md bg-muted p-0.5 text-xs">
                         <Button
@@ -694,7 +694,7 @@ function TxForm({
                       }
                     }}
                   >
-                    <option value="">Category…</option>
+                    <option value="">{t("categoryPlaceholderOpt")}</option>
                     {canLentSplit && <option value="__lent__">{t("markSplitAsLent")}</option>}
                     {(r.categoryId && !shownCategories.some((c) => c.id === r.categoryId)
                       ? [
@@ -719,7 +719,7 @@ function TxForm({
                           borrower: sel.name,
                         })
                       }
-                      placeholder="Choose person…"
+                      placeholder={t("choosePersonPlaceholder")}
                     />
                   ) : (
                     <NativeSelect
@@ -728,7 +728,9 @@ function TxForm({
                       onChange={(e) => setRow(r.key, { subcategoryId: e.target.value })}
                       disabled={!cat?.subcategories.length}
                     >
-                      <option value="">{cat ? "General" : "Subcategory…"}</option>
+                      <option value="">
+                        {cat ? t("generalOpt") : t("subcategoryPlaceholderOpt")}
+                      </option>
                       {cat?.subcategories.map((s) => (
                         <option key={s.id} value={s.id}>
                           {s.name}
@@ -759,7 +761,7 @@ function TxForm({
                         className="col-span-full"
                         value={r.tags}
                         onChange={(e) => setRow(r.key, { tags: e.target.value })}
-                        placeholder="Tags for this line (comma separated)"
+                        placeholder={t("splitTagsPlaceholder")}
                       />
                     </>
                   )}
@@ -780,17 +782,19 @@ function TxForm({
                   ])
                 }
               >
-                <Plus className="size-4" /> Add line
+                <Plus className="size-4" /> {t("addLine")}
               </Button>
               <span className={`num text-sm ${remaining === 0 ? "text-gain" : "text-loss"}`}>
-                {remaining === 0 ? "Balanced" : `Remaining ${money(remaining)}`}
+                {remaining === 0
+                  ? t("balancedWord")
+                  : tf("remainingAmountLabel", { amount: money(remaining) })}
               </span>
             </div>
           )}
         </div>
       )}
 
-      {error && <p className="text-sm text-loss">{error}</p>}
+      {error && <p className="text-sm text-loss">{translateErr(error)}</p>}
       <div className="flex justify-end gap-2">
         <Button variant="outline" onClick={onDone}>
           {t("cancel")}

@@ -41,7 +41,7 @@ export function BorrowDialog({
 
 function BorrowForm({ onDone }: { onDone: () => void }) {
   const { data, update } = useFinance();
-  const { t } = useT();
+  const { t, translateErr } = useT();
   const payables = data.accounts.filter((a) => a.type === "payable");
   const liquidAccounts = visibleAccounts(data).filter((a) => !isLongTermDebt(a));
   const options = personAccountOptions(data);
@@ -114,7 +114,7 @@ function BorrowForm({ onDone }: { onDone: () => void }) {
         },
       ],
     }));
-    toast.success("Borrowed funds recorded");
+    toast.success(t("borrowedRecorded"));
     onDone();
   };
 
@@ -122,7 +122,7 @@ function BorrowForm({ onDone }: { onDone: () => void }) {
     <div className="space-y-4">
       <div className="space-y-1.5">
         <FieldLabel htmlFor="borrow-person" required>
-          Person account
+          {t("personAccount")}
         </FieldLabel>
         <PersonAccountSelect
           id="borrow-person"
@@ -132,7 +132,7 @@ function BorrowForm({ onDone }: { onDone: () => void }) {
             setPersonId(sel.personId ?? "");
             setLenderName(sel.name);
           }}
-          placeholder="Choose person…"
+          placeholder={t("choosePersonPlaceholder")}
         />
       </div>
       <div className="space-y-1.5">
@@ -144,7 +144,7 @@ function BorrowForm({ onDone }: { onDone: () => void }) {
           value={toAccountId}
           onChange={(e) => setToAccountId(e.target.value)}
         >
-          <option value="">Choose account</option>
+          <option value="">{t("chooseAccountOpt")}</option>
           {liquidAccounts.map((a) => (
             <option key={a.id} value={a.id}>
               {a.name}
@@ -166,7 +166,7 @@ function BorrowForm({ onDone }: { onDone: () => void }) {
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="borrow-time">Time</Label>
+            <Label htmlFor="borrow-time">{t("time")}</Label>
             <Input
               id="borrow-time"
               type="time"
@@ -190,10 +190,10 @@ function BorrowForm({ onDone }: { onDone: () => void }) {
           id="borrow-comment"
           value={comment}
           onChange={(e) => setComment(e.target.value)}
-          placeholder="Optional note"
+          placeholder={t("optionalNotePlaceholder")}
         />
       </div>
-      {error && <p className="text-sm text-loss">{error}</p>}
+      {error && <p className="text-sm text-loss">{translateErr(error)}</p>}
       <div className="flex justify-end gap-2">
         <Button variant="outline" onClick={onDone}>
           {t("cancel")}

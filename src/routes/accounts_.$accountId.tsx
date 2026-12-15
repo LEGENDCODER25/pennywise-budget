@@ -60,7 +60,7 @@ import {
 import { downloadAccountPdf } from "@/lib/pdf";
 import { downloadFile } from "@/lib/sounds";
 import { today, useFinance } from "@/lib/finance-store";
-import { useT } from "@/lib/i18n";
+import { formatLang, tForLang, useT } from "@/lib/i18n";
 
 export const Route = createFileRoute("/accounts_/$accountId")({
   head: () => ({
@@ -76,16 +76,15 @@ export const Route = createFileRoute("/accounts_/$accountId")({
   component: AccountLedger,
 });
 
-function formatUpcomingRelative(days: number) {
-  if (days === 0) return "Today";
-  if (days === 1) return "Tomorrow";
-  return `in ${days} days`;
-}
-
 function AccountLedger() {
   const { accountId } = Route.useParams();
   const { data, update } = useFinance();
-  const { t, accountType, kindLabel } = useT();
+  const { t, tf, lang, accountType, kindLabel, loanPaymentBadge } = useT();
+  const formatUpcomingRelative = (days: number) => {
+    if (days === 0) return t("todayWord");
+    if (days === 1) return t("tomorrowWord");
+    return tf("inDaysWord", { n: days });
+  };
   const ask = useConfirm();
   const [txOpen, setTxOpen] = useState(false);
   const [defaultKind, setDefaultKind] = useState<TxKind | undefined>();
@@ -116,7 +115,7 @@ function AccountLedger() {
     return (
       <>
         {back}
-        <p className="text-sm text-muted-foreground">This account doesn't exist anymore.</p>
+        <p className="text-sm text-muted-foreground">{t("accountNotFound")}</p>
       </>
     );
 
@@ -133,17 +132,27 @@ function AccountLedger() {
       return next;
     });
   const txPreview = previewBulkDeleteTransactions(data, activeSelectedIds);
+  const selCount = txPreview.selected.length;
+  const linkedCount = txPreview.linkedUnselectedCount;
   const txDeleteDesc = [
-    `Move ${txPreview.selected.length} ${txPreview.selected.length === 1 ? "transaction" : "transactions"} to the Trashbin (kept for 15 days). Account, debt, and lending balances will recalculate automatically.`,
-    txPreview.linkedUnselectedCount > 0
-      ? `${txPreview.linkedUnselectedCount} related follow-up ${txPreview.linkedUnselectedCount === 1 ? "entry" : "entries"} not selected will remain in your ledger.`
+    formatLang(
+      `Move ${selCount} ${selCount === 1 ? "transaction" : "transactions"} to the Trashbin (kept for 15 days). Account, debt, and lending balances will recalculate automatically.`,
+      `${selCount} ਲੈਣ-ਦੇਣ ਨੂੰ ਰੱਦੀ ਵਿੱਚ ਭੇਜੋ (15 ਦਿਨਾਂ ਲਈ ਰੱਖੇ ਜਾਣਗੇ)। ਖਾਤੇ, ਕਰਜ਼ੇ ਅਤੇ ਉਧਾਰ ਬਕਾਏ ਆਪਣੇ ਆਪ ਮੁੜ ਗਣੇ ਜਾਣਗੇ।`,
+      lang,
+    ),
+    linkedCount > 0
+      ? formatLang(
+          `${linkedCount} related follow-up ${linkedCount === 1 ? "entry" : "entries"} not selected will remain in your ledger.`,
+          `${linkedCount} ਸੰਬੰਧਿਤ ਐਂਟਰੀਆਂ ਜੋ ਚੁਣੀਆਂ ਨਹੀਂ ਗਈਆਂ, ਤੁਹਾਡੇ ਖਾਤੇ ਵਿੱਚ ਰਹਿਣਗੀਆਂ।`,
+          lang,
+        )
       : "",
   ]
     .filter(Boolean)
     .join(" ");
   const balances = runningBalances(data, acc.id);
   const name = (id?: string) =>
-    id ? (data.accounts.find((a) => a.id === id)?.name ?? "Deleted account") : "No linked account";
+    id ? (data.accounts.find((a) => a.id === id)?.name ?? t("deletedAccount")) : t("noLinkedAccount");
   const now = today();
   const upcomingStatement = acc.statementDay ? nextDueDate(acc.statementDay, now) : null;
   const upcomingDue = acc.dueDay ? nextDueDate(acc.dueDay, now) : null;
@@ -169,11 +178,11 @@ function AccountLedger() {
 
   const setupOpeningPin = async () => {
     if (!isPin(pin)) {
-      setPinErr("Enter a 4-digit PIN (0000–9999).");
+      setPinErr(t("pinInvalidSetup"));
       return;
     }
     if (pin !== confirmPin) {
-      setPinErr("PINs do not match.");
+      setPinErr(t("pinMismatch"));
       return;
     }
     const hashed = await hashPin(pin);
@@ -182,17 +191,17 @@ function AccountLedger() {
     setPin("");
     setConfirmPin("");
     setOpeningUnlocked(true);
-    toast.success("PIN set");
+    toast.success(t("pinSetSuccess"));
   };
 
   const verifyOpeningPin = async () => {
     if (!isPin(pin)) {
-      setPinErr("Enter your 4-digit PIN.");
+      setPinErr(t("pinInvalidEnter"));
       return;
     }
     const hashed = await hashPin(pin);
     if (hashed !== data.settings.pinHash) {
-      setPinErr("Incorrect PIN.");
+      setPinErr(t("pinIncorrect"));
       return;
     }
     setPinErr("");
@@ -217,16 +226,21 @@ function AccountLedger() {
         x.id === acc.id ? { ...x, openingBalance: nextOpening } : x,
       ),
     }));
-    toast.success("Opening balance updated");
+    toast.success(t("openingBalanceUpdated"));
     closeOpeningModal();
   };
+
+  const txCountText =
+    txs.length === 1
+      ? tf("txCountOne", { n: txs.length })
+      : tf("txCountLabel", { n: txs.length });
 
   return (
     <>
       {back}
       <PageTitle
         title={acc.name}
-        sub={`${accountType(acc.type, accountTypeLabel(acc.type))} · ${txs.length} transaction${txs.length === 1 ? "" : "s"}`}
+        sub={`${accountType(acc.type, accountTypeLabel(acc.type))} · ${txCountText}`}
         action={
           <>
             <Button
@@ -235,7 +249,7 @@ function AccountLedger() {
               variant="outline"
               onClick={() => void downloadAccountPdf(data, acc)}
             >
-              <Printer className="size-4" /> Print / Download PDF
+              <Printer className="size-4" /> {t("printDownloadPdf")}
             </Button>
             <Button size="sm" variant="outline" asChild>
               <Link to="/accounts" search={{ edit: acc.id }}>
@@ -247,13 +261,13 @@ function AccountLedger() {
               variant="destructive"
               onClick={async () => {
                 if (txs.length) {
-                  toast.error("This account has transactions. Delete or move them first.");
+                  toast.error(t("accountHasTxErr"));
                   return;
                 }
                 if (
                   !(await ask({
-                    title: `Delete account "${acc.name}"?`,
-                    description: "It will stay in the Trashbin for 15 days.",
+                    title: tf("deleteAccountTitle", { name: acc.name }),
+                    description: t("staysInTrash15Days"),
                   }))
                 )
                   return;
@@ -274,7 +288,7 @@ function AccountLedger() {
                   )
                 }
               >
-                <CalendarPlus className="size-4" /> Calendar reminder
+                <CalendarPlus className="size-4" /> {t("calendarReminder")}
               </Button>
             )}
             <Button
@@ -330,7 +344,7 @@ function AccountLedger() {
                   variant="ghost"
                   size="icon"
                   className="size-6 text-muted-foreground hover:text-foreground"
-                  aria-label="Edit opening balance"
+                  aria-label={t("editOpeningBalanceAria")}
                   onClick={openOpeningModal}
                 >
                   <Pencil className="size-3.5" />
@@ -350,7 +364,7 @@ function AccountLedger() {
             {upcomingStatement && (
               <div>
                 <p className="text-xs uppercase tracking-widest text-muted-foreground">
-                  Upcoming statement date
+                  {t("upcomingStatementDate")}
                 </p>
                 <p className="mt-0.5">
                   <span className="num font-medium">{upcomingStatement}</span>{" "}
@@ -363,7 +377,7 @@ function AccountLedger() {
             {upcomingDue && (
               <div>
                 <p className="text-xs uppercase tracking-widest text-muted-foreground">
-                  Upcoming due date
+                  {t("upcomingDueDate")}
                 </p>
                 <p className="mt-0.5">
                   <span className="num font-medium">{upcomingDue}</span>{" "}
@@ -387,7 +401,7 @@ function AccountLedger() {
                 size="sm"
                 onClick={() => setSelectedIds(new Set(txs.map((tx) => tx.id)))}
               >
-                Select All
+                {t("selectAll")}
               </Button>
               {activeSelectedIds.length > 0 && (
                 <Button
@@ -396,17 +410,15 @@ function AccountLedger() {
                   size="sm"
                   onClick={() => setSelectedIds(new Set())}
                 >
-                  Clear
+                  {t("clear")}
                 </Button>
               )}
               <span className="text-xs font-medium text-muted-foreground">
-                {activeSelectedIds.length} of {txs.length} selected
+                {tf("selectedCountOfTotal", { n: activeSelectedIds.length, total: txs.length })}
               </span>
             </div>
           ) : (
-            <span className="text-xs text-muted-foreground">
-              Click any transaction to view or edit details
-            </span>
+            <span className="text-xs text-muted-foreground">{t("clickTxHint")}</span>
           )}
           <div className="flex items-center gap-2">
             {selecting && (
@@ -417,7 +429,8 @@ function AccountLedger() {
                 disabled={activeSelectedIds.length === 0}
                 onClick={() => setBulkPinOpen(true)}
               >
-                <Trash2 className="size-4" /> Delete ({activeSelectedIds.length})
+                <Trash2 className="size-4" />{" "}
+                {tf("deleteWithCount", { n: activeSelectedIds.length })}
               </Button>
             )}
             <Button
@@ -433,12 +446,12 @@ function AccountLedger() {
                 })
               }
             >
-              {selecting ? "Done" : "Select"}
+              {selecting ? t("done") : t("select")}
             </Button>
           </div>
         </div>
         {txs.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No transactions in this account yet.</p>
+          <p className="text-sm text-muted-foreground">{t("noTxInAccountYet")}</p>
         ) : (
           <ul className="divide-y divide-border">
             {txs.map((tx) => {
@@ -472,16 +485,16 @@ function AccountLedger() {
                       <span className="truncate">
                         {tx.kind === "transfer"
                           ? tx.toAccountId === acc.id
-                            ? `Transfer from ${name(tx.accountId)}`
-                            : `Transfer to ${name(tx.toAccountId)}`
+                            ? tf("transferFromPrefix", { name: name(tx.accountId) })
+                            : tf("transferToAccPrefix", { name: name(tx.toAccountId) })
                           : tx.kind === "lent"
-                            ? `Lent to ${tx.borrower ?? "—"}`
+                            ? tf("lentToPrefix", { name: tx.borrower ?? "—" })
                             : tx.kind === "collection"
-                              ? `Collected from ${tx.borrower ?? "—"}`
+                              ? tf("collectedFromPrefix", { name: tx.borrower ?? "—" })
                               : tx.cropPaymentType
-                                ? tx.cropPaymentType
+                                ? loanPaymentBadge(tx.cropPaymentType)
                                 : tx.arhtiyaPaymentType
-                                  ? tx.arhtiyaPaymentType
+                                  ? loanPaymentBadge(tx.arhtiyaPaymentType)
                                   : tx.splits.map((s) => categoryLabel(data, s)).join(", ")}
                       </span>
                     </p>
@@ -489,7 +502,7 @@ function AccountLedger() {
                       <Badge variant="secondary">{kindLabel(tx.kind, KIND_LABEL[tx.kind])}</Badge>
                       {(tx.cropPaymentType || tx.arhtiyaPaymentType) && (
                         <Badge variant="outline">
-                          {tx.cropPaymentType ?? tx.arhtiyaPaymentType}
+                          {loanPaymentBadge(tx.cropPaymentType ?? tx.arhtiyaPaymentType ?? "")}
                         </Badge>
                       )}
                       {tx.purpose && <Badge variant="outline">{tx.purpose}</Badge>}
@@ -550,7 +563,7 @@ function AccountLedger() {
       <PinVerifyDialog
         open={bulkPinOpen}
         onOpenChange={setBulkPinOpen}
-        title="Verify PIN to delete transactions"
+        title={t("verifyPinDeleteTx")}
         description={txDeleteDesc}
         onVerified={() => {
           const deletedCount = txPreview.selected.length;
@@ -558,7 +571,9 @@ function AccountLedger() {
           setSelectedIds(new Set());
           setSelecting(false);
           toast(
-            `Moved ${deletedCount} ${deletedCount === 1 ? "transaction" : "transactions"} to Trashbin`,
+            deletedCount === 1
+              ? t("bulkTxMovedOneToTrash")
+              : tf("bulkTxMovedToTrash", { n: deletedCount }),
           );
         }}
       />
@@ -568,10 +583,10 @@ function AccountLedger() {
           <DialogHeader>
             <DialogTitle>
               {openingUnlocked
-                ? "Edit opening balance"
+                ? t("editOpeningBalanceTitle")
                 : hasPin
-                  ? "Enter PIN to edit opening balance"
-                  : "Set a 4-digit PIN"}
+                  ? t("enterPinEditOpeningTitle")
+                  : t("setFourDigitPinTitle")}
             </DialogTitle>
           </DialogHeader>
           {!openingUnlocked ? (
@@ -585,11 +600,11 @@ function AccountLedger() {
               >
                 <div className="flex items-start gap-2 text-sm text-muted-foreground">
                   <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" />
-                  <span>Set a 4-digit PIN to protect opening balance edits and your Trashbin.</span>
+                  <span>{t("openingPinProtectDesc")}</span>
                 </div>
                 <div className="space-y-1.5">
                   <FieldLabel htmlFor="open-new-pin" required>
-                    4-digit PIN
+                    {t("fourDigitPin")}
                   </FieldLabel>
                   <Input
                     id="open-new-pin"
@@ -605,7 +620,7 @@ function AccountLedger() {
                 </div>
                 <div className="space-y-1.5">
                   <FieldLabel htmlFor="open-confirm-pin" required>
-                    Confirm 4-digit PIN
+                    {t("confirmFourDigitPin")}
                   </FieldLabel>
                   <Input
                     id="open-confirm-pin"
@@ -625,7 +640,7 @@ function AccountLedger() {
                     {t("cancel")}
                   </Button>
                   <Button type="submit" disabled={!isPin(pin) || !isPin(confirmPin)}>
-                    Set PIN &amp; Continue
+                    {t("setPinAndContinue")}
                   </Button>
                 </div>
               </form>
@@ -638,12 +653,16 @@ function AccountLedger() {
                 }}
               >
                 <p className="text-sm text-muted-foreground">
-                  Enter your 4-digit Trashbin PIN to adjust the original opening balance for{" "}
+                  {formatLang(
+                    "Enter your 4-digit Trashbin PIN to adjust the original opening balance for ",
+                    "ਇਸ ਖਾਤੇ ਦਾ ਮੂਲ ਸ਼ੁਰੂਆਤੀ ਬਕਾਇਆ ਬਦਲਣ ਲਈ ਆਪਣਾ 4-ਅੰਕਾਂ ਦਾ ਰੱਦੀ PIN ਦਰਜ ਕਰੋ: ",
+                    lang,
+                  )}
                   <span className="font-medium text-foreground">{acc.name}</span>.
                 </p>
                 <div className="space-y-1.5">
                   <FieldLabel htmlFor="open-pin" required>
-                    4-digit PIN
+                    {t("fourDigitPin")}
                   </FieldLabel>
                   <Input
                     id="open-pin"
@@ -663,7 +682,7 @@ function AccountLedger() {
                     {t("cancel")}
                   </Button>
                   <Button type="submit" disabled={!isPin(pin)}>
-                    Continue
+                    {t("continueWord")}
                   </Button>
                 </div>
               </form>
@@ -688,7 +707,7 @@ function AccountLedger() {
               </div>
               <div className="rounded-md bg-muted/50 px-3 py-2 text-sm">
                 <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground">Recalculated current balance</span>
+                  <span className="text-muted-foreground">{t("recalculatedCurrentBalance")}</span>
                   <Amount value={previewCurrentBalance} className="font-semibold" />
                 </div>
               </div>
@@ -753,13 +772,13 @@ function AccountLedger() {
         onDelete={async (tx) => {
           if (
             !(await ask({
-              title: `Delete "${tx.description}"?`,
-              description: "It will stay in the Trashbin for 15 days.",
+              title: tf("deleteNamedTitle", { name: tx.description }),
+              description: t("staysInTrash15Days"),
             }))
           )
             return;
           update((d) => moveToTrash(d, "transaction", tx.id));
-          toast("Moved to Trashbin");
+          toast(t("movedToTrash"));
         }}
         onQuickReturn={(expense, kind) => setQuick({ expense, kind })}
         onCollect={(target) => setCollect(target)}

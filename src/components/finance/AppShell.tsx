@@ -35,7 +35,7 @@ const NAV: { to: string; labelKey: DictKey }[] = [
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { data, ready, update } = useFinance();
-  const { t } = useT();
+  const { t, tf } = useT();
   const navigate = useNavigate();
   const ask = useConfirm();
   const [adding, setAdding] = useState(false);
@@ -85,7 +85,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               {query && (
                 <button
                   type="button"
-                  aria-label="Clear search"
+                  aria-label={t("clearSearch")}
                   onClick={() => setQuery("")}
                   className="absolute right-2 top-2 rounded-full p-0.5 text-muted-foreground hover:bg-muted"
                 >
@@ -95,7 +95,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               {results && (
                 <div
                   role="region"
-                  aria-label="Search results"
+                  aria-label={t("searchResults")}
                   className="absolute left-0 right-0 top-10 z-50 max-h-96 overflow-y-auto rounded-lg border border-border bg-popover p-3 shadow-lg"
                 >
                   {!hasResults ? (
@@ -229,7 +229,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </header>
       <main className="mx-auto max-w-6xl px-4 pt-8 pb-28 md:pb-8">
-        {ready ? children : <p className="text-sm text-muted-foreground">Opening your books…</p>}
+        {ready ? children : <p className="text-sm text-muted-foreground">{t("openingBooks")}</p>}
       </main>
       <BottomNav
         onAdd={() => {
@@ -257,13 +257,13 @@ export function AppShell({ children }: { children: ReactNode }) {
             onDelete={async (tx) => {
               if (
                 !(await ask({
-                  title: `Delete "${tx.description}"?`,
-                  description: "It will stay in the Trashbin for 15 days.",
+                  title: tf("deleteNamedTitle", { name: tx.description }),
+                  description: t("staysInTrash15Days"),
                 }))
               )
                 return;
               update((d) => moveToTrash(d, "transaction", tx.id));
-              toast("Moved to Trashbin");
+              toast(t("movedToTrash"));
             }}
             onQuickReturn={(expense, kind) => setQuickReturn({ expense, kind })}
             onCollect={(target) => setCollect(target)}
@@ -299,7 +299,7 @@ function BottomNav({ onAdd }: { onAdd: () => void }) {
   );
   return (
     <nav
-      aria-label="Bottom navigation"
+      aria-label={t("bottomNavLabel")}
       className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
     >
       <div className="mx-auto grid max-w-md grid-cols-5 items-center">
@@ -307,7 +307,7 @@ function BottomNav({ onAdd }: { onAdd: () => void }) {
         {tab(TABS[1]!)}
         <button
           type="button"
-          aria-label="Add transaction"
+          aria-label={t("addTransaction")}
           onClick={onAdd}
           className="mx-auto -mt-5 flex size-14 items-center justify-center rounded-full border border-blue-300/40 bg-gradient-to-br from-slate-800 via-blue-900 to-sky-900 text-white shadow-lg"
         >

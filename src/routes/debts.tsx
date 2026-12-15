@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useRef, useState } from "react";
-import { Printer, Sprout } from "lucide-react";
+import { Handshake, Landmark, Printer, Sprout } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,7 +29,7 @@ import {
   type Debt,
 } from "@/lib/finance";
 import { useFinance } from "@/lib/finance-store";
-import { useT } from "@/lib/i18n";
+import { useT, type DictKey } from "@/lib/i18n";
 import { downloadDebtPdf } from "@/lib/pdf";
 
 export const Route = createFileRoute("/debts")({
@@ -53,13 +53,14 @@ export const Route = createFileRoute("/debts")({
 });
 
 const FIELDS = [
-  ["name", "Name", "text", true],
-  ["lender", "Lender", "text", false],
-  ["principal", "Original principal", "money", false],
-  ["startingBalance", "Balance owed now", "money", false],
-  ["interestRate", "Interest rate (APR %)", "number", false],
-  ["minimumPayment", "Minimum payment", "money", false],
-] as const;
+  ["name", "debtNameLabel", "text", true],
+  ["lender", "debtLenderLabel", "text", false],
+  ["principal", "debtOriginalPrincipal", "money", false],
+  ["startingBalance", "debtBalanceOwedNow", "money", false],
+  ["interestRate", "debtAprInput", "number", false],
+  ["minimumPayment", "debtMinimumPayment", "money", false],
+] as const satisfies readonly (readonly [string, DictKey, string, boolean])[];
+
 type Form = Record<(typeof FIELDS)[number][0], string>;
 const blank: Form = {
   name: "",
@@ -70,23 +71,27 @@ const blank: Form = {
   minimumPayment: "0.00",
 };
 
+type DebtTab = "crop" | "standard" | "arhtiya";
+
 function Debts() {
   const { data, update } = useFinance();
-  const { t } = useT();
+  const { t, tf } = useT();
   const ask = useConfirm();
+  const [section, setSection] = useState<DebtTab>("crop");
   const [form, setForm] = useState<Form>(blank);
   const [editId, setEditId] = useState<string | null>(null);
-  const [loanFormKind, setLoanFormKind] = useState<"standard" | "arhtiya">("standard");
   const [arhtiyaForm, setArhtiyaForm] = useState<ArhtiyaFormState>(() => makeBlankArhtiyaForm());
   const [editArhtiyaId, setEditArhtiyaId] = useState<string | null>(null);
-  const [section, setSection] = useState<"debts" | "crop">("debts");
-  const loanFormPanelRef = useRef<HTMLDivElement>(null);
-  const activeCropCount = (data.cropLimits ?? []).filter((c) => c.status === "active").length;
-  const standardAndArhtiyaCount = data.debts.length + (data.arhtiyaLoans ?? []).length;
+  const standardFormPanelRef = useRef<HTMLDivElement>(null);
+  const arhtiyaFormPanelRef = useRef<HTMLDivElement>(null);
 
-  const scrollAndFocusForm = () => {
+  const activeCropCount = (data.cropLimits ?? []).filter((c) => c.status === "active").length;
+  const standardCount = data.debts.length;
+  const arhtiyaCount = (data.arhtiyaLoans ?? []).length;
+
+  const scrollAndFocus = (ref: { current: HTMLDivElement | null }) => {
     requestAnimationFrame(() => {
-      const container = loanFormPanelRef.current;
+      const container = ref.current;
       if (!container) return;
       container.scrollIntoView?.({ behavior: "smooth", block: "center" });
       const firstInput = container.querySelector<HTMLElement>(
@@ -113,94 +118,102 @@ function Debts() {
       ...x,
       debts: editId ? x.debts.map((y) => (y.id === editId ? d : y)) : [...x.debts, d],
     }));
-    toast.success(editId ? "Debt updated" : "Debt added");
+    toast.success(editId ? t("debtUpdatedToast") : t("debtAddedToast"));
     setForm(blank);
     setEditId(null);
   };
 
+  const subText =
+    section === "crop"
+      ? t("debtsSubCrop")
+      : section === "standard"
+        ? t("debtsSubStandard")
+        : t("debtsSubArhtiya");
+
+  const tabClass = (active: boolean) =>
+    `inline-flex items-center gap-1.5 rounded-md border-2 px-3.5 py-2 text-sm font-semibold transition ${
+      active
+        ? "border-transparent bg-gradient-to-r from-slate-800 via-blue-900 to-sky-900 text-white shadow-sm"
+        : "border-slate-600 bg-slate-200 font-semibold text-slate-900 hover:bg-slate-300 dark:border-slate-400 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+    }`;
+
   return (
     <>
-      <PageTitle
-        title={t("debtsTitle")}
-        sub={
-          section === "debts"
-            ? "Link a payment by choosing the debt when you add an expense transaction — it reduces the balance here."
-            : "Track 10-year revolving agricultural crop limits, transfers to bank accounts, implied interest rates, and cycle renewals."
-        }
-        action={
-          section === "debts" ? (
-            <Button
-              variant="outline"
-              size="sm"
-              className="border-2 border-slate-600 bg-slate-200 font-semibold text-slate-900 hover:bg-slate-300 dark:border-slate-400 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
-              onClick={() => setSection("crop")}
-            >
-              <Sprout className="size-4" /> Crop Limit / Revolving Loan ({activeCropCount})
-            </Button>
-          ) : (
-            <Button
-              variant="outline"
-              size="sm"
-              className="border-2 border-slate-600 bg-slate-200 font-semibold text-slate-900 hover:bg-slate-300 dark:border-slate-400 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
-              onClick={() => setSection("debts")}
-            >
-              Back to Debts &amp; Loans
-            </Button>
-          )
-        }
-      />
+      <PageTitle title={t("debtsTitle")} sub={subText} />
       <div
         role="tablist"
-        aria-label="Debts & Loans sections"
+        aria-label={t("debtsTabsAria")}
         className="mb-5 inline-flex flex-wrap gap-2 rounded-lg border border-slate-300 bg-slate-100 p-1.5 dark:border-slate-700 dark:bg-slate-900/70"
       >
         <button
           type="button"
           role="tab"
-          aria-selected={section === "debts"}
-          onClick={() => setSection("debts")}
-          className={`rounded-md border-2 px-3.5 py-1.5 text-sm font-semibold transition ${
-            section === "debts"
-              ? "border-transparent bg-gradient-to-r from-slate-800 via-blue-900 to-sky-900 text-white shadow-sm"
-              : "border-slate-600 bg-slate-200 text-slate-900 hover:bg-slate-300 dark:border-slate-400 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
-          }`}
+          aria-selected={section === "crop"}
+          onClick={() => setSection("crop")}
+          className={tabClass(section === "crop")}
         >
-          Debts &amp; Loans ({standardAndArhtiyaCount})
+          <Sprout className="size-4" /> {t("tabCropLimit")} ({activeCropCount})
         </button>
         <button
           type="button"
           role="tab"
-          aria-selected={section === "crop"}
-          onClick={() => setSection("crop")}
-          className={`inline-flex items-center gap-1.5 rounded-md border-2 px-3.5 py-1.5 text-sm font-semibold transition ${
-            section === "crop"
-              ? "border-transparent bg-gradient-to-r from-slate-800 via-blue-900 to-sky-900 text-white shadow-sm"
-              : "border-slate-600 bg-slate-200 text-slate-900 hover:bg-slate-300 dark:border-slate-400 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
-          }`}
+          aria-selected={section === "standard"}
+          onClick={() => setSection("standard")}
+          className={tabClass(section === "standard")}
         >
-          <Sprout className="size-4" /> Crop Limit / Revolving Loan ({activeCropCount})
+          <Landmark className="size-4" /> {t("tabStandardDebt")} ({standardCount})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={section === "arhtiya"}
+          onClick={() => setSection("arhtiya")}
+          className={tabClass(section === "arhtiya")}
+        >
+          <Handshake className="size-4" /> {t("tabArhtiyaLoan")} ({arhtiyaCount})
         </button>
       </div>
+
       {section === "crop" ? (
         <CropLimitsSection />
-      ) : (
-        <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
+      ) : section === "arhtiya" ? (
+        <div className="grid gap-6 lg:grid-cols-[1fr_21rem]">
           <div className="space-y-4">
-            {standardAndArhtiyaCount === 0 && (
+            {arhtiyaCount === 0 && (
               <Panel>
-                <p className="text-sm text-muted-foreground">No debts tracked.</p>
+                <p className="text-sm text-muted-foreground">{t("noArhtiyaLoansYet")}</p>
               </Panel>
             )}
             <ArhtiyaLoanCards
               onEditLoan={(loan) => {
-                setEditId(null);
-                setForm(blank);
-                setLoanFormKind("arhtiya");
                 setEditArhtiyaId(loan.id);
                 setArhtiyaForm(arhtiyaFormFromLoan(loan));
-                scrollAndFocusForm();
+                scrollAndFocus(arhtiyaFormPanelRef);
               }}
             />
+          </div>
+          <div ref={arhtiyaFormPanelRef}>
+            <Panel title={editArhtiyaId ? t("editArhtiyaLoanTitle") : t("newArhtiyaLoanTitle")}>
+              <ArhtiyaLoanFormFields
+                form={arhtiyaForm}
+                onChange={setArhtiyaForm}
+                editId={editArhtiyaId}
+                onCancel={() => {
+                  setEditArhtiyaId(null);
+                  setArhtiyaForm(makeBlankArhtiyaForm());
+                }}
+              />
+            </Panel>
+          </div>
+        </div>
+      ) : (
+        <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
+          <div className="space-y-4">
+            {standardCount === 0 && (
+              <Panel>
+                <p className="text-sm text-muted-foreground">{t("noDebtsTracked")}</p>
+              </Panel>
+            )}
             {data.debts.map((d) => {
               const remaining = debtRemaining(data, d.id);
               const paidPct = d.principal > 0 ? ((d.principal - remaining) / d.principal) * 100 : 0;
@@ -228,7 +241,7 @@ function Debts() {
                         {d.lender ? (
                           <InlineRename
                             value={d.lender}
-                            ariaLabel={`Rename lender ${d.lender}`}
+                            ariaLabel={`${t("edit")} ${d.lender}`}
                             onRename={(next) =>
                               update((x) => ({
                                 ...x,
@@ -245,7 +258,7 @@ function Debts() {
                     </div>
                     <div className="text-right">
                       <p className="text-xs uppercase tracking-widest text-muted-foreground">
-                        Remaining
+                        {t("remainingUpper")}
                       </p>
                       <p className="num text-2xl text-loss" data-testid={`remaining-${d.name}`}>
                         {money(remaining)}
@@ -255,28 +268,28 @@ function Debts() {
                   <Progress value={paidPct} className="my-4 h-2" />
                   <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
                     <div>
-                      <dt className="text-xs text-muted-foreground">Principal</dt>
+                      <dt className="text-xs text-muted-foreground">{t("principalWord")}</dt>
                       <dd className="num">{money(d.principal)}</dd>
                     </div>
                     <div>
-                      <dt className="text-xs text-muted-foreground">APR</dt>
+                      <dt className="text-xs text-muted-foreground">{t("aprWord")}</dt>
                       <dd className="num">{d.interestRate}%</dd>
                     </div>
                     <div>
-                      <dt className="text-xs text-muted-foreground">Min. payment</dt>
+                      <dt className="text-xs text-muted-foreground">{t("minPaymentShort")}</dt>
                       <dd className="num">{money(d.minimumPayment)}</dd>
                     </div>
                     <div>
-                      <dt className="text-xs text-muted-foreground">Est. interest / mo</dt>
+                      <dt className="text-xs text-muted-foreground">{t("estInterestMo")}</dt>
                       <dd className="num">{money(monthlyInterest)}</dd>
                     </div>
                   </dl>
                   <div className="mt-4 border-t border-border pt-3">
                     <p className="mb-1 text-xs text-muted-foreground">
-                      Linked payments · {money(debtPaid(data, d.id))} total
+                      {tf("linkedPaymentsTotal", { amount: money(debtPaid(data, d.id)) })}
                     </p>
                     {payments.length === 0 ? (
-                      <p className="text-xs text-muted-foreground">None yet.</p>
+                      <p className="text-xs text-muted-foreground">{t("noneYet")}</p>
                     ) : (
                       <ul className="space-y-0.5 text-sm">
                         {payments.slice(0, 5).map((tx) => (
@@ -296,7 +309,7 @@ function Debts() {
                   <div className="mt-3 flex flex-wrap gap-2">
                     <Button variant="outline" size="sm" asChild>
                       <Link to="/transactions" search={{ account: "", category: "", tag: "" }}>
-                        Record payment
+                        {t("recordPaymentBtn")}
                       </Link>
                     </Button>
                     <Button
@@ -305,14 +318,12 @@ function Debts() {
                       size="sm"
                       onClick={() => void downloadDebtPdf(data, d)}
                     >
-                      <Printer className="size-4" /> Print / Download PDF
+                      <Printer className="size-4" /> {t("printDownloadPdf")}
                     </Button>
                     <Button
                       variant="ghost"
                       size="sm"
                       onClick={() => {
-                        setEditArhtiyaId(null);
-                        setLoanFormKind("standard");
                         setEditId(d.id);
                         setForm({
                           name: d.name,
@@ -322,7 +333,7 @@ function Debts() {
                           interestRate: String(d.interestRate),
                           minimumPayment: formatMoneyInput(d.minimumPayment),
                         });
-                        scrollAndFocusForm();
+                        scrollAndFocus(standardFormPanelRef);
                       }}
                     >
                       {t("edit")}
@@ -333,18 +344,18 @@ function Debts() {
                       className="text-destructive"
                       onClick={async () => {
                         if (payments.length) {
-                          toast.error("Unlink or delete its payments first.");
+                          toast.error(t("unlinkPaymentsFirstErr"));
                           return;
                         }
                         if (
                           !(await ask({
-                            title: `Delete "${d.name}"?`,
-                            description: "It will stay in the Trashbin for 15 days.",
+                            title: tf("deleteNamedTitle", { name: d.name }),
+                            description: t("staysInTrash15Days"),
                           }))
                         )
                           return;
                         update((x) => moveToTrash(x, "debt", d.id));
-                        toast("Debt moved to Trashbin");
+                        toast(t("debtMovedTrashToast"));
                       }}
                     >
                       {t("delete")}
@@ -354,107 +365,49 @@ function Debts() {
               );
             })}
           </div>
-          <div ref={loanFormPanelRef}>
-            <Panel
-              title={
-                loanFormKind === "arhtiya"
-                  ? editArhtiyaId
-                    ? "Edit Arhtiya loan"
-                    : "New Arhtiya loan"
-                  : editId
-                    ? "Edit debt"
-                    : "New debt or loan"
-              }
-            >
-              <div
-                role="group"
-                aria-label="Loan type"
-                className="mb-4 grid grid-cols-2 gap-2 rounded-lg border border-slate-300 bg-slate-100 p-1.5 dark:border-slate-700 dark:bg-slate-900/70"
-              >
-                <button
-                  type="button"
-                  aria-pressed={loanFormKind === "standard"}
-                  onClick={() => {
-                    setLoanFormKind("standard");
-                    setEditArhtiyaId(null);
-                  }}
-                  className={`rounded-md border-2 px-2.5 py-1.5 text-xs font-semibold transition ${
-                    loanFormKind === "standard"
-                      ? "border-transparent bg-gradient-to-r from-slate-800 via-blue-900 to-sky-900 text-white shadow-sm"
-                      : "border-slate-600 bg-slate-200 text-slate-900 hover:bg-slate-300 dark:border-slate-400 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
-                  }`}
-                >
-                  Standard Debt / Loan
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={loanFormKind === "arhtiya"}
-                  onClick={() => {
-                    setLoanFormKind("arhtiya");
-                    setEditId(null);
-                  }}
-                  className={`rounded-md border-2 px-2.5 py-1.5 text-xs font-semibold transition ${
-                    loanFormKind === "arhtiya"
-                      ? "border-transparent bg-gradient-to-r from-slate-800 via-blue-900 to-sky-900 text-white shadow-sm"
-                      : "border-slate-600 bg-slate-200 text-slate-900 hover:bg-slate-300 dark:border-slate-400 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
-                  }`}
-                >
-                  Merchant / Arhtiya Loan
-                </button>
-              </div>
-              {loanFormKind === "arhtiya" ? (
-                <ArhtiyaLoanFormFields
-                  form={arhtiyaForm}
-                  onChange={setArhtiyaForm}
-                  editId={editArhtiyaId}
-                  onCancel={() => {
-                    setEditArhtiyaId(null);
-                    setArhtiyaForm(makeBlankArhtiyaForm());
-                  }}
-                />
-              ) : (
-                <div className="space-y-3">
-                  {FIELDS.map(([k, label, kind, req]) => (
-                    <div key={k} className="space-y-1.5">
-                      <FieldLabel htmlFor={`debt-${k}`} required={req}>
-                        {label}
-                      </FieldLabel>
-                      {kind === "money" ? (
-                        <MoneyInput
-                          id={`debt-${k}`}
-                          value={form[k]}
-                          onValueChange={(val) => setForm({ ...form, [k]: val })}
-                        />
-                      ) : (
-                        <Input
-                          id={`debt-${k}`}
-                          type={kind}
-                          step="0.01"
-                          className={kind === "number" ? "num" : ""}
-                          value={form[k]}
-                          onChange={(e) => setForm({ ...form, [k]: e.target.value })}
-                        />
-                      )}
-                    </div>
-                  ))}
-                  <div className="flex gap-2">
-                    <Button onClick={save} disabled={!form.name.trim()}>
-                      {editId ? t("save") : "Add debt"}
-                    </Button>
-                    {editId && (
-                      <Button
-                        variant="outline"
-                        onClick={() => {
-                          setEditId(null);
-                          setForm(blank);
-                        }}
-                      >
-                        {t("cancel")}
-                      </Button>
+          <div ref={standardFormPanelRef}>
+            <Panel title={editId ? t("editDebtTitle") : t("newDebtTitle")}>
+              <div className="space-y-3">
+                {FIELDS.map(([k, labelKey, kind, req]) => (
+                  <div key={k} className="space-y-1.5">
+                    <FieldLabel htmlFor={`debt-${k}`} required={req}>
+                      {t(labelKey)}
+                    </FieldLabel>
+                    {kind === "money" ? (
+                      <MoneyInput
+                        id={`debt-${k}`}
+                        value={form[k]}
+                        onValueChange={(val) => setForm({ ...form, [k]: val })}
+                      />
+                    ) : (
+                      <Input
+                        id={`debt-${k}`}
+                        type={kind}
+                        step="0.01"
+                        className={kind === "number" ? "num" : ""}
+                        value={form[k]}
+                        onChange={(e) => setForm({ ...form, [k]: e.target.value })}
+                      />
                     )}
                   </div>
+                ))}
+                <div className="flex gap-2">
+                  <Button onClick={save} disabled={!form.name.trim()}>
+                    {editId ? t("save") : t("addDebtBtn")}
+                  </Button>
+                  {editId && (
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        setEditId(null);
+                        setForm(blank);
+                      }}
+                    >
+                      {t("cancel")}
+                    </Button>
+                  )}
                 </div>
-              )}
+              </div>
             </Panel>
           </div>
         </div>
