@@ -99,7 +99,9 @@ export async function exportExcel(
         [colTime]: t.time ?? "",
         [colDesc]: t.description,
         [colType]: kindLabelForLang(lang, t.kind, KIND_LABEL[t.kind]),
-        [tl("account")]: acc(t.accountId),
+        [tl("account")]: t.accountSplits?.length
+          ? t.accountSplits.map((as) => `${acc(as.accountId)} (${as.amount.toFixed(2)})`).join("; ")
+          : acc(t.accountId),
         [colToAcc]: acc(t.toAccountId),
         [colTotal]: t.amount,
         [colCat]: s

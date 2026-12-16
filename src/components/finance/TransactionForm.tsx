@@ -7,9 +7,11 @@ import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
+  accountSplitRemaining,
   advance,
   canReturn,
   categoryLabel,
+  cents,
   isUncategorized,
   KIND_LABEL,
   legacyPersonKey,
@@ -20,11 +22,13 @@ import {
   splitRemaining,
   TX_TYPES,
   uid,
+  validateAccountSplits,
   validateReturn,
   validateSplits,
   validateTransfer,
   visibleAccounts,
   visibleCategories,
+  type AccountSplit,
   type Frequency,
   type Recurring,
   type Split,
@@ -59,6 +63,47 @@ interface Row {
   personId: string;
   personKey: string;
   lentId: string;
+}
+
+interface AccountRow {
+  key: string;
+  accountId: string;
+  amount: string;
+  percentage: string;
+}
+
+function recalculateAccountRowsForTotal(
+  rows: AccountRow[],
+  nextTotal: number,
+  isIncome: boolean,
+): AccountRow[] {
+  if (!isIncome) return rows;
+  const pctIndexes: number[] = [];
+  let sumPct = 0;
+  rows.forEach((r, idx) => {
+    const raw = r.percentage.trim();
+    if (!raw) return;
+    const pct = Number(raw);
+    if (Number.isFinite(pct) && pct >= 0) {
+      pctIndexes.push(idx);
+      sumPct += pct;
+    }
+  });
+  if (pctIndexes.length === 0) return rows;
+  const totalCents = Math.max(0, cents(nextTotal));
+  const exact100 = pctIndexes.length === rows.length && Math.abs(sumPct - 100) < 1e-4;
+  let allocatedCents = 0;
+  const lastPctIdx = pctIndexes[pctIndexes.length - 1]!;
+  return rows.map((r, idx) => {
+    if (!pctIndexes.includes(idx)) return r;
+    const pct = Number(r.percentage);
+    const rowCents =
+      exact100 && idx === lastPctIdx
+        ? Math.max(0, totalCents - allocatedCents)
+        : Math.round((totalCents * pct) / 100);
+    allocatedCents += rowCents;
+    return { ...r, amount: (rowCents / 100).toFixed(2) };
+  });
 }
 
 export function TransactionDialog({
@@ -169,7 +214,30 @@ function TxForm({
   const isTransfer = kind === "transfer";
   const noCats = isUncategorized(kind);
   const isReturn = kind === "refund" || kind === "reimbursement";
+  const canSplitAccount = kind === "expense" || kind === "income";
   const canLentSplit = kind === "expense" && direction !== "credit";
+  const [accountSplit, setAccountSplit] = useState((initial?.accountSplits?.length ?? 0) > 1);
+  const makeAccountRow = (accId = "", amt = "0.00", pct = ""): AccountRow => ({
+    key: uid(),
+    accountId: accId,
+    amount: amt,
+    percentage: pct,
+  });
+  const [accountRows, setAccountRows] = useState<AccountRow[]>(
+    initial?.accountSplits?.length
+      ? initial.accountSplits.map((s) =>
+          makeAccountRow(
+            s.accountId,
+            formatMoneyInput(s.amount),
+            s.percentage !== undefined ? String(s.percentage) : "",
+          ),
+        )
+      : [makeAccountRow(initialAccId, initial ? formatMoneyInput(initial.amount) : "0.00")],
+  );
+  const splitAccountPool = shownAccounts.filter(
+    (a) =>
+      a.type === "cash" || a.type === "checking" || a.type === "savings" || a.type === "credit",
+  );
   const [split, setSplit] = useState((initial?.splits.length ?? 0) > 1);
   const toRow = (s?: Split, existingLentId?: string): Row => {
     const p = resolvePerson(s?.personId, s?.borrower);
@@ -195,6 +263,22 @@ function TxForm({
   );
 
   const total = Number(amount) || 0;
+  const buildAccountSplits = (): AccountSplit[] =>
+    accountRows.map((r) => {
+      const pctNum = r.percentage.trim() !== "" ? Number(r.percentage) : undefined;
+      return {
+        accountId: r.accountId,
+        amount: Math.round((Number(r.amount) || 0) * 100) / 100,
+        ...(kind === "income" && pctNum !== undefined && Number.isFinite(pctNum) && pctNum >= 0
+          ? { percentage: Math.round(pctNum * 100) / 100 }
+          : {}),
+      };
+    });
+  const accountSplits = canSplitAccount && accountSplit ? buildAccountSplits() : [];
+  const accountAllocated = accountSplits.reduce((s, x) => s + cents(x.amount), 0) / 100;
+  const accountRemaining = accountSplitRemaining(total, accountSplits);
+  const accountSplitError =
+    canSplitAccount && accountSplit ? validateAccountSplits(total, accountSplits) : null;
   const effectiveRows = split ? rows : rows.slice(0, 1);
   const buildSplits = (assignNewLentIds: boolean): Split[] =>
     effectiveRows.map((r) => {
@@ -249,20 +333,51 @@ function TxForm({
         : hasInvalidCreditLent
           ? "Credit (+) transactions cannot include a Lent split."
           : validateSplits(total, splits);
-  const error = !accountId
-    ? "Add an account first."
-    : !date
-      ? "Choose a date."
-      : !Number.isFinite(total)
-        ? "Enter a valid amount."
-        : !description.trim()
-          ? "Add a description."
-          : !noCats && split && rows.length < 2
-            ? "A split needs at least two lines."
-            : isRepayment && borrows.length > 0 && !repaymentOriginal
-              ? "Choose the original borrowing."
-              : (returnErr ?? splitError);
+  const error =
+    !(canSplitAccount && accountSplit) && !accountId
+      ? "Add an account first."
+      : !date
+        ? "Choose a date."
+        : !Number.isFinite(total)
+          ? "Enter a valid amount."
+          : !description.trim()
+            ? "Add a description."
+            : !noCats && split && rows.length < 2
+              ? "A split needs at least two lines."
+              : isRepayment && borrows.length > 0 && !repaymentOriginal
+                ? "Choose the original borrowing."
+                : (accountSplitError ?? returnErr ?? splitError);
   const remaining = splitRemaining(total, splits);
+
+  const setAccountRow = (key: string, patch: Partial<AccountRow>) =>
+    setAccountRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+
+  const handleAccountPercentageChange = (key: string, nextPct: string) => {
+    setAccountRows((rs) => {
+      const updated = rs.map((r) => (r.key === key ? { ...r, percentage: nextPct } : r));
+      return recalculateAccountRowsForTotal(updated, total, kind === "income");
+    });
+  };
+
+  const handleTotalAmountChange = (nextVal: string) => {
+    setAmount(nextVal);
+    if (canSplitAccount && accountSplit && kind === "income") {
+      setAccountRows((rs) => recalculateAccountRowsForTotal(rs, Number(nextVal) || 0, true));
+    }
+  };
+
+  const toggleAccountSplit = (on: boolean) => {
+    setAccountSplit(on);
+    if (on) {
+      setAccountRows((rs) => {
+        const firstAccId = rs[0]?.accountId || accountId;
+        const firstAmt = rs[0]?.amount && Number(rs[0].amount) > 0 ? rs[0].amount : amount;
+        const first = { ...(rs[0] ?? makeAccountRow()), accountId: firstAccId, amount: firstAmt };
+        const second = rs[1] ?? makeAccountRow();
+        return rs.length >= 2 ? rs : [first, second];
+      });
+    }
+  };
 
   const setRow = (key: string, patch: Partial<Row>) =>
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
@@ -281,9 +396,12 @@ function TxForm({
   const save = () => {
     if (error) return;
     const savedSplits = noCats ? [] : buildSplits(true);
+    const savedAccountSplits = canSplitAccount && accountSplit ? buildAccountSplits() : undefined;
+    const primaryAccountId = savedAccountSplits?.[0]?.accountId ?? accountId;
     const tx: Transaction = {
       id: initial?.id ?? uid(),
-      accountId,
+      accountId: primaryAccountId,
+      ...(savedAccountSplits ? { accountSplits: savedAccountSplits } : {}),
       date,
       ...(time ? { time } : {}),
       description: description.trim(),
@@ -368,30 +486,172 @@ function TxForm({
         <Switch id="tx-include" checked={includeInTotal} onCheckedChange={setInclude} />
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <FieldLabel htmlFor="tx-account" required>
-            {isTransfer ? t("fromAccount") : t("account")}
-          </FieldLabel>
-          <NativeSelect
-            id="tx-account"
-            value={accountId}
-            onChange={(e) => {
-              setAccountId(e.target.value);
-              if (!initial && (kind === "income" || kind === "expense"))
-                setKind(
-                  data.accounts.find((a) => a.id === e.target.value)?.defaultMode ?? "expense",
-                );
-            }}
-          >
-            {(accountId && !shownAccounts.some((a) => a.id === accountId)
-              ? [...shownAccounts, ...data.accounts.filter((a) => a.id === accountId)]
-              : shownAccounts
-            ).map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-          </NativeSelect>
+        <div
+          data-testid="account-split-section"
+          className={`space-y-1.5 ${canSplitAccount && accountSplit ? "sm:col-span-2 rounded-md border border-border p-3" : ""}`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <FieldLabel
+              htmlFor={canSplitAccount && accountSplit ? undefined : "tx-account"}
+              required
+            >
+              {isTransfer ? t("fromAccount") : t("account")}
+            </FieldLabel>
+            {canSplitAccount && (
+              <div
+                role="group"
+                aria-label={t("accountSplitModeAria")}
+                className="grid grid-cols-2 gap-1 rounded-md bg-muted p-0.5 text-xs"
+              >
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={!accountSplit ? "secondary" : "ghost"}
+                  onClick={() => toggleAccountSplit(false)}
+                >
+                  {t("singleMode")}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={accountSplit ? "secondary" : "ghost"}
+                  onClick={() => toggleAccountSplit(true)}
+                >
+                  {t("splitMode")}
+                </Button>
+              </div>
+            )}
+          </div>
+          {!(canSplitAccount && accountSplit) ? (
+            <NativeSelect
+              id="tx-account"
+              value={accountId}
+              onChange={(e) => {
+                setAccountId(e.target.value);
+                if (!initial && (kind === "income" || kind === "expense"))
+                  setKind(
+                    data.accounts.find((a) => a.id === e.target.value)?.defaultMode ?? "expense",
+                  );
+              }}
+            >
+              {(accountId && !shownAccounts.some((a) => a.id === accountId)
+                ? [...shownAccounts, ...data.accounts.filter((a) => a.id === accountId)]
+                : shownAccounts
+              ).map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </NativeSelect>
+          ) : (
+            <>
+              <div className="space-y-2">
+                {accountRows.map((r, i) => {
+                  const rowAccounts =
+                    r.accountId && !splitAccountPool.some((a) => a.id === r.accountId)
+                      ? [...splitAccountPool, ...data.accounts.filter((a) => a.id === r.accountId)]
+                      : splitAccountPool;
+                  return (
+                    <div
+                      key={r.key}
+                      className={`grid gap-2 rounded-md border border-border p-2 ${
+                        kind === "income"
+                          ? "grid-cols-[1fr_4.75rem_7rem_auto]"
+                          : "grid-cols-[1fr_7.5rem_auto]"
+                      }`}
+                    >
+                      <NativeSelect
+                        aria-label={`Split account ${i + 1}`}
+                        value={r.accountId}
+                        onChange={(e) => setAccountRow(r.key, { accountId: e.target.value })}
+                      >
+                        <option value="">{t("chooseAccountOpt")}</option>
+                        {rowAccounts.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.name}
+                          </option>
+                        ))}
+                      </NativeSelect>
+                      {kind === "income" && (
+                        <div className="relative">
+                          <Input
+                            aria-label={tf("percentageAria", { n: i + 1 })}
+                            type="number"
+                            min="0"
+                            max="100"
+                            step="0.01"
+                            inputMode="decimal"
+                            className="num pr-6 text-right"
+                            placeholder="%"
+                            value={r.percentage}
+                            onChange={(e) => handleAccountPercentageChange(r.key, e.target.value)}
+                          />
+                          <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
+                            %
+                          </span>
+                        </div>
+                      )}
+                      <MoneyInput
+                        aria-label={`Split account amount ${i + 1}`}
+                        min="0"
+                        value={r.amount}
+                        onValueChange={(val) =>
+                          setAccountRow(r.key, { amount: val, percentage: "" })
+                        }
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label={t("removeAccountRowAria")}
+                        disabled={accountRows.length <= 2}
+                        onClick={() =>
+                          setAccountRows((rs) => {
+                            const next = rs.filter((x) => x.key !== r.key);
+                            return kind === "income"
+                              ? recalculateAccountRowsForTotal(next, total, true)
+                              : next;
+                          })
+                        }
+                      >
+                        <Trash2 className="size-4" />
+                      </Button>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    setAccountRows((rs) => [
+                      ...rs,
+                      makeAccountRow(
+                        "",
+                        accountRemaining > 0 ? accountRemaining.toFixed(2) : "0.00",
+                      ),
+                    ])
+                  }
+                >
+                  <Plus className="size-4" /> {t("addAccountRow")}
+                </Button>
+                <div className="flex flex-wrap items-center gap-3 text-sm">
+                  <span className="num text-muted-foreground">
+                    {tf("allocatedAmountLabel", { amount: money(accountAllocated) })}
+                  </span>
+                  <span
+                    className={`num font-medium ${accountRemaining === 0 ? "text-gain" : "text-loss"}`}
+                  >
+                    {accountRemaining === 0
+                      ? `${t("balancedWord")} (${money(0)})`
+                      : tf("remainingAmountLabel", { amount: money(accountRemaining) })}
+                  </span>
+                </div>
+              </div>
+            </>
+          )}
         </div>
         {isTransfer && (
           <div className="space-y-1.5">
@@ -553,7 +813,12 @@ function TxForm({
           <FieldLabel htmlFor="tx-amount" required>
             {t("totalAmount")}
           </FieldLabel>
-          <MoneyInput id="tx-amount" min="0" value={amount} onValueChange={setAmount} />
+          <MoneyInput
+            id="tx-amount"
+            min="0"
+            value={amount}
+            onValueChange={handleTotalAmountChange}
+          />
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="tx-purpose">{t("purpose")}</Label>

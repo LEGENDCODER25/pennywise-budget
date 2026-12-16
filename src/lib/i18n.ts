@@ -295,8 +295,16 @@ export const DICT = {
     pa: "ਇਸ ਲਾਈਨ ਲਈ ਟੈਗ (ਕੌਮੇ ਨਾਲ ਵੱਖ ਕਰੋ)",
   },
   addLine: { en: "Add line", pa: "ਲਾਈਨ ਸ਼ਾਮਲ ਕਰੋ" },
+  addAccountRow: { en: "Add account", pa: "ਖਾਤਾ ਸ਼ਾਮਲ ਕਰੋ" },
+  removeAccountRowAria: { en: "Remove account row", pa: "ਖਾਤਾ ਲਾਈਨ ਹਟਾਓ" },
   balancedWord: { en: "Balanced", pa: "ਸੰਤੁਲਿਤ" },
+  allocatedAmountLabel: { en: "Allocated {amount}", pa: "ਵੰਡੀ {amount}" },
   remainingAmountLabel: { en: "Remaining {amount}", pa: "ਬਾਕੀ {amount}" },
+  splitAccountBadge: { en: "Split Account", pa: "ਵੰਡਿਆ ਖਾਤਾ" },
+  accountBreakdown: { en: "Account breakdown", pa: "ਖਾਤਾ ਵੰਡ ਵੇਰਵਾ" },
+  accountSplitModeAria: { en: "Account split mode", pa: "ਖਾਤਾ ਵੰਡ ਮੋਡ" },
+  percentageAria: { en: "Percentage for account {n}", pa: "ਖਾਤੇ {n} ਲਈ ਪ੍ਰਤੀਸ਼ਤ" },
+  splitOfTotalLabel: { en: "{portion} of {total}", pa: "{total} ਵਿੱਚੋਂ {portion}" },
 
   // Tx Detail & Quick Actions
   recurringBadge: { en: "Recurring", pa: "ਦੁਹਰਾਇਆ" },
@@ -1229,6 +1237,10 @@ export const FINANCE_ERR_PA: Record<string, string> = {
   "Enter a valid amount.": "ਸਹੀ ਰਕਮ ਦਰਜ ਕਰੋ।",
   "Add a description.": "ਵੇਰਵਾ ਸ਼ਾਮਲ ਕਰੋ।",
   "A split needs at least two lines.": "ਵੰਡ ਲਈ ਘੱਟੋ-ਘੱਟ ਦੋ ਲਾਈਨਾਂ ਚਾਹੀਦੀਆਂ ਹਨ।",
+  "An account split needs at least two lines.": "ਖਾਤਾ ਵੰਡ ਲਈ ਘੱਟੋ-ਘੱਟ ਦੋ ਖਾਤੇ ਚਾਹੀਦੇ ਹਨ।",
+  "Every account line needs an account.": "ਹਰ ਲਾਈਨ ਲਈ ਖਾਤਾ ਚੁਣਨਾ ਜ਼ਰੂਰੀ ਹੈ।",
+  "Every split account line needs an amount greater than zero.":
+    "ਹਰ ਵੰਡੇ ਖਾਤੇ ਦੀ ਲਾਈਨ ਵਿੱਚ ਜ਼ੀਰੋ ਤੋਂ ਵੱਧ ਰਕਮ ਹੋਣੀ ਚਾਹੀਦੀ ਹੈ।",
   "Choose the original borrowing.": "ਮੂਲ ਉਧਾਰ ਚੁਣੋ।",
   "Choose or create a person account.": "ਕੋਈ ਵਿਅਕਤੀ ਖਾਤਾ ਚੁਣੋ ਜਾਂ ਬਣਾਓ।",
   "Nothing pending to collect.": "ਵਸੂਲਣ ਲਈ ਕੁਝ ਬਾਕੀ ਨਹੀਂ ਹੈ।",
@@ -1289,6 +1301,22 @@ export function useT() {
     if (!msg) return null;
     const pa = FINANCE_ERR_PA[msg];
     if (pa) return formatLang(msg, pa, lang);
+    const accRem = msg.match(/^(.+) still unassigned across accounts\.$/);
+    if (accRem) {
+      return formatLang(msg, `${accRem[1]} ਅਜੇ ਵੀ ਖਾਤਿਆਂ ਵਿੱਚ ਵੰਡਿਆ ਨਹੀਂ ਗਿਆ।`, lang);
+    }
+    const accExc = msg.match(/^Account splits exceed the total by (.+)\.$/);
+    if (accExc) {
+      return formatLang(msg, `ਖਾਤਾ ਵੰਡ ਕੁੱਲ ਰਕਮ ਤੋਂ ${accExc[1]} ਵੱਧ ਹੈ।`, lang);
+    }
+    const splitRem = msg.match(/^(.+) still unassigned\.$/);
+    if (splitRem) {
+      return formatLang(msg, `${splitRem[1]} ਅਜੇ ਵੀ ਅਣ-ਵੰਡਿਆ ਹੈ।`, lang);
+    }
+    const splitExc = msg.match(/^Splits exceed the total by (.+)\.$/);
+    if (splitExc) {
+      return formatLang(msg, `ਵੰਡ ਕੁੱਲ ਰਕਮ ਤੋਂ ${splitExc[1]} ਵੱਧ ਹੈ।`, lang);
+    }
     return msg;
   };
   return {

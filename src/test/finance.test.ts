@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   accountBalance,
+  accountEffect,
+  accountSplitRemaining,
   addYearsYmd,
   applyAtmMoneyInput,
   applyDefaultSetup,
@@ -87,11 +89,13 @@ import {
   tagBreakdown,
   toCSV,
   totalBalance,
+  transactionTouchesAccount,
   transferCropLimitToAccount,
   trashDaysLeft,
   TRASH_DAYS,
   updateArhtiyaPayment,
   updateCropLimitPayment,
+  validateAccountSplits,
   validateCollection,
   validateReturn,
   validateSplits,
@@ -2509,5 +2513,113 @@ describe("Merchant / Commission Agent Loan (Arhtiya Loan)", () => {
     expect(deleted.arhtiyaLoans).toHaveLength(0);
     expect(deleted.transactions).toHaveLength(0);
     expect(accountBalance(deleted, "cash-1")).toBe(10000);
+  });
+
+  it("handles Split Account validation, balances, running balances, filtering, search, and delete protection", () => {
+    setActiveCurrency("USD");
+    const base = data();
+    // Missing / unassigned / exceeding validation
+    expect(validateAccountSplits(100, [{ accountId: "chk", amount: 100 }])).toBe(
+      "An account split needs at least two lines.",
+    );
+    expect(
+      validateAccountSplits(100, [
+        { accountId: "chk", amount: 60 },
+        { accountId: "", amount: 40 },
+      ]),
+    ).toBe("Every account line needs an account.");
+    expect(
+      validateAccountSplits(100, [
+        { accountId: "chk", amount: 60 },
+        { accountId: "cash", amount: 25 },
+      ]),
+    ).toBe("$15.00 still unassigned across accounts.");
+    expect(
+      validateAccountSplits(100, [
+        { accountId: "chk", amount: 60 },
+        { accountId: "cash", amount: 50 },
+      ]),
+    ).toBe("Account splits exceed the total by $10.00.");
+    expect(
+      validateAccountSplits(100, [
+        { accountId: "chk", amount: 60 },
+        { accountId: "cash", amount: 40 },
+      ]),
+    ).toBeNull();
+    expect(accountSplitRemaining(100, [{ amount: 60 }, { amount: 15 }])).toBe(25);
+
+    const expTx: Transaction = {
+      id: "split-exp-1",
+      accountId: "chk",
+      accountSplits: [
+        { accountId: "chk", amount: 60 },
+        { accountId: "cash", amount: 25 },
+        { accountId: "cc", amount: 15 },
+      ],
+      date: "2026-03-01",
+      description: "Split Farm Supplies",
+      kind: "expense",
+      amount: 100,
+      splits: [{ categoryId: "groceries", amount: 100 }],
+      tags: ["farm"],
+    };
+    const incTx: Transaction = {
+      id: "split-inc-1",
+      accountId: "chk",
+      accountSplits: [
+        { accountId: "chk", amount: 800, percentage: 80 },
+        { accountId: "sav", amount: 200, percentage: 20 },
+      ],
+      date: "2026-03-02",
+      description: "Harvest Sale",
+      kind: "income",
+      amount: 1000,
+      splits: [{ categoryId: "salary", amount: 1000 }],
+      tags: [],
+    };
+    const d: FinanceData = {
+      ...base,
+      accounts: [
+        ...base.accounts,
+        { id: "cash", name: "Cash", type: "cash", openingBalance: 100 },
+        { id: "sav", name: "Savings", type: "savings", openingBalance: 5000 },
+      ],
+      transactions: [expTx, incTx],
+    };
+
+    // Balances adjust strictly once per split account
+    // Initial: chk=1000, sav=5000, cc=-200, cash=100
+    expect(accountEffect(expTx, "chk")).toBe(-60);
+    expect(accountEffect(expTx, "cash")).toBe(-25);
+    expect(accountEffect(expTx, "cc")).toBe(-15);
+    expect(accountEffect(expTx, "sav")).toBe(0);
+    expect(accountEffect(incTx, "chk")).toBe(800);
+    expect(accountEffect(incTx, "sav")).toBe(200);
+
+    expect(accountBalance(d, "chk")).toBe(1740); // 1000 - 60 + 800
+    expect(accountBalance(d, "cash")).toBe(75); // 100 - 25
+    expect(accountBalance(d, "cc")).toBe(-215); // -200 - 15
+    expect(accountBalance(d, "sav")).toBe(5200); // 5000 + 200
+    expect(totalBalance(d)).toBe(6800); // (1000+5000-200+100) - 100 + 1000 = 5900 + 900 = 6800
+    expect(netWorth(d).net).toBe(1800); // 6800 - 5000 loan debt
+
+    expect(runningBalances(d, "chk").get("split-exp-1")).toBe(940);
+    expect(runningBalances(d, "chk").get("split-inc-1")).toBe(1740);
+    expect(runningBalances(d, "cash").get("split-exp-1")).toBe(75);
+    expect(runningBalances(d, "sav").get("split-inc-1")).toBe(5200);
+
+    // Filter, search, bulk delete protection, and CSV export include split accounts
+    expect(transactionTouchesAccount(expTx, "cc")).toBe(true);
+    expect(filterTransactions(d, { account: "cc" }).map((t) => t.id)).toEqual(["split-exp-1"]);
+    expect(filterTransactions(d, { account: "sav" }).map((t) => t.id)).toEqual(["split-inc-1"]);
+    expect(searchAll(d, "Cash").transactions.map((t) => t.id)).toEqual(["split-exp-1"]);
+    expect(previewBulkDeleteAccounts(d, ["cc"]).blocked.map((a) => a.id)).toEqual(["cc"]);
+    expect(toCSV(d)).toContain("Checking (60.00); Cash (25.00); Card (15.00)");
+
+    // Editing / deleting restores split accounts cleanly
+    const deleted = moveToTrash(d, "transaction", "split-exp-1");
+    expect(accountBalance(deleted, "chk")).toBe(1800);
+    expect(accountBalance(deleted, "cash")).toBe(100);
+    expect(accountBalance(deleted, "cc")).toBe(-200);
   });
 });

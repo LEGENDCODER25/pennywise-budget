@@ -110,9 +110,17 @@ export const KIND_LABEL: Record<TxKind, string> = {
 /** Kinds with no category splits. */
 export const isUncategorized = (k: TxKind) =>
   k === "transfer" || k === "lent" || k === "collection";
+export interface AccountSplit {
+  accountId: string;
+  amount: number;
+  /** Optional percentage (e.g. 80 for 80%) used to auto-calculate from total on Income splits. */
+  percentage?: number;
+}
 export interface Transaction {
   id: string;
   accountId: string;
+  /** Optional multi-account split breakdown for Expenses and Income. */
+  accountSplits?: AccountSplit[];
   date: string;
   /** Local time with minutes (HH:mm) used for display and same-day sorting. */
   time?: string;
@@ -405,6 +413,34 @@ export function validateSplits(total: number, splits: Split[]): string | null {
   return null;
 }
 
+export function accountSplitRemaining(
+  total: number,
+  accountSplits: Pick<AccountSplit, "amount">[],
+) {
+  return (cents(total) - accountSplits.reduce((s, x) => s + cents(x.amount), 0)) / 100;
+}
+
+export function validateAccountSplits(total: number, accountSplits: AccountSplit[]): string | null {
+  if (!(total > 0)) return "Enter a total amount greater than zero.";
+  if (accountSplits.length < 2) return "An account split needs at least two lines.";
+  if (accountSplits.some((s) => !s.accountId)) return "Every account line needs an account.";
+  if (accountSplits.some((s) => !(s.amount > 0)))
+    return "Every split account line needs an amount greater than zero.";
+  const rem = accountSplitRemaining(total, accountSplits);
+  if (rem !== 0)
+    return rem > 0
+      ? `${money(rem)} still unassigned across accounts.`
+      : `Account splits exceed the total by ${money(-rem)}.`;
+  return null;
+}
+
+export function transactionTouchesAccount(t: Transaction, accountId: string): boolean {
+  if (t.accountSplits && t.accountSplits.length > 0) {
+    return t.accountSplits.some((s) => s.accountId === accountId);
+  }
+  return t.accountId === accountId || t.toAccountId === accountId;
+}
+
 export const signed = (t: Transaction) => {
   if (t.kind === "transfer" || t.kind === "lent") return -t.amount;
   if (t.kind === "collection") return t.amount;
@@ -413,10 +449,13 @@ export const signed = (t: Transaction) => {
 };
 
 export function includedTransaction(data: FinanceData, t: Transaction) {
-  return (
-    t.includeInTotal !== false &&
-    data.accounts.find((a) => a.id === t.accountId)?.includeInTotal !== false
-  );
+  if (t.includeInTotal === false) return false;
+  if (t.accountSplits && t.accountSplits.length > 0) {
+    return t.accountSplits.some(
+      (s) => data.accounts.find((a) => a.id === s.accountId)?.includeInTotal !== false,
+    );
+  }
+  return data.accounts.find((a) => a.id === t.accountId)?.includeInTotal !== false;
 }
 
 export function incomeTotal(data: FinanceData, txs = data.transactions) {
@@ -429,22 +468,26 @@ export function incomeTotal(data: FinanceData, txs = data.transactions) {
 
 /** How one transaction moves a given account's balance (signed). */
 export function accountEffect(t: Transaction, accountId: string) {
-  return t.kind === "transfer" && t.toAccountId === accountId ? t.amount : signed(t);
+  if (t.accountSplits && t.accountSplits.length > 0) {
+    const portionCents = t.accountSplits
+      .filter((s) => s.accountId === accountId)
+      .reduce((sum, s) => sum + cents(s.amount), 0);
+    if (portionCents === 0) return 0;
+    const dir = signed(t) >= 0 ? 1 : -1;
+    return (portionCents * dir) / 100;
+  }
+  if (t.kind === "transfer" && t.toAccountId === accountId) return t.amount;
+  if (t.accountId === accountId) return signed(t);
+  return 0;
 }
 
 export function accountBalance(data: FinanceData, accountId: string, totalsOnly = false) {
   const acc = data.accounts.find((a) => a.id === accountId);
   const flow = data.transactions
     .filter(
-      (t) =>
-        (t.accountId === accountId || t.toAccountId === accountId) &&
-        (!totalsOnly || t.includeInTotal !== false),
+      (t) => transactionTouchesAccount(t, accountId) && (!totalsOnly || t.includeInTotal !== false),
     )
-    .reduce(
-      (s, t) =>
-        s + cents(t.kind === "transfer" && t.toAccountId === accountId ? t.amount : signed(t)),
-      0,
-    );
+    .reduce((s, t) => s + cents(accountEffect(t, accountId)), 0);
   return (cents(acc?.openingBalance ?? 0) + flow) / 100;
 }
 
@@ -757,7 +800,7 @@ export interface LedgerFilter {
 export function filterTransactions(data: FinanceData, f: LedgerFilter) {
   return sortTransactionsDesc(
     data.transactions
-      .filter((t) => !f.account || t.accountId === f.account || t.toAccountId === f.account)
+      .filter((t) => !f.account || transactionTouchesAccount(t, f.account))
       .filter((t) => !f.category || t.splits.some((s) => !s.isLent && s.categoryId === f.category))
       .filter((t) => !f.tag || t.tags.includes(f.tag)),
     data.transactions,
@@ -805,10 +848,18 @@ export function toCSV(data: FinanceData, txs = data.transactions) {
     for (const s of t.splits.length ? t.splits : [{ categoryId: "", amount: t.amount }]) {
       const splitObj = s as Split;
       const c = splitObj.isLent ? undefined : data.categories.find((x) => x.id === s.categoryId);
+      const accountSummary = t.accountSplits?.length
+        ? t.accountSplits
+            .map(
+              (aSplit) =>
+                `${data.accounts.find((a) => a.id === aSplit.accountId)?.name ?? ""} (${aSplit.amount.toFixed(2)})`,
+            )
+            .join("; ")
+        : (data.accounts.find((a) => a.id === t.accountId)?.name ?? "");
       rows.push([
         t.date,
         t.description,
-        data.accounts.find((a) => a.id === t.accountId)?.name ?? "",
+        accountSummary,
         data.accounts.find((a) => a.id === t.toAccountId)?.name ?? "",
         t.kind,
         t.amount.toFixed(2),
@@ -1714,7 +1765,7 @@ export function runningBalances(data: FinanceData, accountId: string) {
   const indexMap = new Map<string, number>();
   data.transactions.forEach((t, i) => indexMap.set(t.id, i));
   data.transactions
-    .filter((t) => t.accountId === accountId || t.toAccountId === accountId)
+    .filter((t) => transactionTouchesAccount(t, accountId))
     .sort((a, b) => compareTransactionsDesc(b, a, indexMap))
     .forEach((t) => {
       bal += cents(accountEffect(t, accountId));
@@ -1835,7 +1886,7 @@ export function previewBulkDeleteAccounts(data: FinanceData, ids: string[]) {
   const uniqueIds = new Set(ids);
   const selected = data.accounts.filter((a) => uniqueIds.has(a.id));
   const blocked = selected.filter((a) =>
-    data.transactions.some((t) => t.accountId === a.id || t.toAccountId === a.id),
+    data.transactions.some((t) => transactionTouchesAccount(t, a.id)),
   );
   const blockedSet = new Set(blocked.map((a) => a.id));
   const eligible = selected.filter((a) => !blockedSet.has(a.id));
@@ -1844,7 +1895,8 @@ export function previewBulkDeleteAccounts(data: FinanceData, ids: string[]) {
     .filter(
       (r) =>
         eligibleSet.has(r.template.accountId) ||
-        (r.template.toAccountId ? eligibleSet.has(r.template.toAccountId) : false),
+        (r.template.toAccountId ? eligibleSet.has(r.template.toAccountId) : false) ||
+        (r.template.accountSplits?.some((s) => eligibleSet.has(s.accountId)) ?? false),
     )
     .map((r) => r.id);
   return { eligible, blocked, linkedRecurringIds };
@@ -2034,6 +2086,7 @@ export function searchAll(data: FinanceData, q: string) {
           has(t.purpose) ||
           has(accName(t.accountId)) ||
           has(accName(t.toAccountId)) ||
+          (t.accountSplits?.some((s) => has(accName(s.accountId))) ?? false) ||
           has(debtName(t.debtId)) ||
           has(t.amount.toFixed(2)) ||
           t.tags.some(has) ||

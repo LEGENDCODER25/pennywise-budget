@@ -54,6 +54,7 @@ import {
   previewBulkDeleteTransactions,
   runningBalances,
   sortTransactionsDesc,
+  transactionTouchesAccount,
   type Transaction,
   type TxKind,
 } from "@/lib/finance";
@@ -120,7 +121,7 @@ function AccountLedger() {
     );
 
   const txs = sortTransactionsDesc(
-    data.transactions.filter((tx) => tx.accountId === acc.id || tx.toAccountId === acc.id),
+    data.transactions.filter((tx) => transactionTouchesAccount(tx, acc.id)),
     data.transactions,
   );
   const activeSelectedIds = txs.filter((tx) => selectedIds.has(tx.id)).map((tx) => tx.id);
@@ -500,6 +501,17 @@ function AccountLedger() {
                     </p>
                     <div className="mt-1 flex flex-wrap gap-1">
                       <Badge variant="secondary">{kindLabel(tx.kind, KIND_LABEL[tx.kind])}</Badge>
+                      {tx.accountSplits && tx.accountSplits.length > 1 && (
+                        <>
+                          <Badge variant="outline">{t("splitAccountBadge")}</Badge>
+                          <Badge variant="outline">
+                            {tf("splitOfTotalLabel", {
+                              portion: money(Math.abs(accountEffect(tx, acc.id))),
+                              total: money(tx.amount),
+                            })}
+                          </Badge>
+                        </>
+                      )}
                       {(tx.cropPaymentType || tx.arhtiyaPaymentType) && (
                         <Badge variant="outline">
                           {loanPaymentBadge(tx.cropPaymentType ?? tx.arhtiyaPaymentType ?? "")}

@@ -24,12 +24,14 @@ import { TransactionDetailDialog } from "@/components/finance/TransactionDetailD
 import { TransactionDialog } from "@/components/finance/TransactionForm";
 import { CategoryIcon } from "@/lib/account-icons";
 import {
+  accountEffect,
   allTags,
   bulkDeleteTransactions,
   categoryLabel,
   filterTransactions,
   formatTxDateTime,
   KIND_LABEL,
+  money,
   moveToTrash,
   previewBulkDeleteTransactions,
   searchAll,
@@ -263,9 +265,21 @@ function Ledger() {
         ) : (
           <ul className="divide-y divide-border">
             {txs.map((tx) => {
-              const accName = tx.accountId
-                ? (data.accounts.find((a) => a.id === tx.accountId)?.name ?? t("deletedAccount"))
-                : t("noLinkedAccount");
+              const isSplitAccount = !!(tx.accountSplits && tx.accountSplits.length > 1);
+              const accName = isSplitAccount
+                ? tx
+                    .accountSplits!.map((s) => {
+                      const n =
+                        data.accounts.find((a) => a.id === s.accountId)?.name ??
+                        t("deletedAccount");
+                      return `${n} (${money(s.amount)}${s.percentage !== undefined ? ` · ${s.percentage}%` : ""})`;
+                    })
+                    .join(" · ")
+                : tx.accountId
+                  ? (data.accounts.find((a) => a.id === tx.accountId)?.name ?? t("deletedAccount"))
+                  : t("noLinkedAccount");
+              const displayAmount =
+                f.account && isSplitAccount ? accountEffect(tx, f.account) : signed(tx);
               const toAccName = tx.toAccountId
                 ? (data.accounts.find((a) => a.id === tx.toAccountId)?.name ?? t("deletedAccount"))
                 : null;
@@ -323,13 +337,18 @@ function Ledger() {
                       )
                     )}
                     <span className="truncate font-medium">{categoryText}</span>
+                    {isSplitAccount && (
+                      <Badge variant="outline" className="shrink-0 text-[10px]">
+                        {t("splitAccountBadge")}
+                      </Badge>
+                    )}
                     {(tx.cropPaymentType || tx.arhtiyaPaymentType) && (
                       <Badge variant="outline" className="shrink-0 text-[10px]">
                         {loanPaymentBadge(tx.cropPaymentType ?? tx.arhtiyaPaymentType ?? "")}
                       </Badge>
                     )}
                   </div>
-                  <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                  <p className="mt-0.5 break-words text-xs text-muted-foreground">
                     {accName}
                     {tx.comment ? ` · ${tx.comment}` : ""}
                   </p>
@@ -362,7 +381,7 @@ function Ledger() {
                       />
                       {titleContent}
                       <Amount
-                        value={signed(tx)}
+                        value={displayAmount}
                         className={`shrink-0 text-right font-medium ${tx.kind === "income" ? "text-gain" : ""}`}
                       />
                     </div>
@@ -375,7 +394,7 @@ function Ledger() {
                     >
                       {titleContent}
                       <Amount
-                        value={signed(tx)}
+                        value={displayAmount}
                         className={`shrink-0 text-right font-medium ${tx.kind === "income" ? "text-gain" : ""}`}
                       />
                     </button>

@@ -97,6 +97,9 @@ export function TransactionDetailDialog({
 
           <div className="flex flex-wrap gap-1.5">
             <Badge variant="secondary">{kindLabel(tx.kind, KIND_LABEL[tx.kind])}</Badge>
+            {tx.accountSplits && tx.accountSplits.length > 1 && (
+              <Badge variant="outline">{t("splitAccountBadge")}</Badge>
+            )}
             {tx.cropPaymentType && (
               <Badge variant="outline">{loanPaymentBadge(tx.cropPaymentType)}</Badge>
             )}
@@ -114,12 +117,44 @@ export function TransactionDetailDialog({
           </div>
 
           <dl className="grid grid-cols-2 gap-3 rounded-md border border-border p-3">
-            <div>
-              <dt className="text-xs text-muted-foreground">
-                {tx.kind === "transfer" ? t("fromAccount") : t("account")}
-              </dt>
-              <dd className="font-medium">{acc}</dd>
-            </div>
+            {tx.accountSplits && tx.accountSplits.length > 1 ? (
+              <div className="col-span-2">
+                <dt className="text-xs text-muted-foreground">{t("accountBreakdown")}</dt>
+                <dd className="mt-1 space-y-1">
+                  {tx.accountSplits.map((s, idx) => {
+                    const splitAccName =
+                      data.accounts.find((a) => a.id === s.accountId)?.name ?? t("deletedAccount");
+                    const splitBal = runningBalances(data, s.accountId).get(tx.id);
+                    return (
+                      <div
+                        key={`${s.accountId}-${idx}`}
+                        className="flex flex-wrap items-baseline justify-between gap-2 text-sm"
+                      >
+                        <span className="font-medium">
+                          {splitAccName}
+                          {s.percentage !== undefined ? ` (${s.percentage}%)` : ""}
+                        </span>
+                        <span className="num text-right">
+                          {money(s.amount)}
+                          {splitBal !== undefined && (
+                            <span className="ml-2 text-xs text-muted-foreground">
+                              · {t("balanceAfter")}: {money(splitBal)}
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </dd>
+              </div>
+            ) : (
+              <div>
+                <dt className="text-xs text-muted-foreground">
+                  {tx.kind === "transfer" ? t("fromAccount") : t("account")}
+                </dt>
+                <dd className="font-medium">{acc}</dd>
+              </div>
+            )}
             {toAcc && (
               <div>
                 <dt className="text-xs text-muted-foreground">{t("toAccount")}</dt>
@@ -200,7 +235,7 @@ export function TransactionDetailDialog({
                 </dd>
               </div>
             )}
-            {afterBal !== undefined && (
+            {!(tx.accountSplits && tx.accountSplits.length > 1) && afterBal !== undefined && (
               <div>
                 <dt className="text-xs text-muted-foreground">
                   {acc} {t("balanceAfter").toLowerCase()}

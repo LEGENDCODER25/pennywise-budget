@@ -29,6 +29,7 @@ import {
   signed,
   sortTransactionsDesc,
   totalBalance,
+  transactionTouchesAccount,
   type Account,
   type ArhtiyaLoan,
   type Category,
@@ -93,7 +94,7 @@ export async function downloadAccountPdf(data: FinanceData, account: Account) {
   );
   const currentBal = accountBalance(data, account.id);
   const txs = sortTransactionsDesc(
-    data.transactions.filter((tx) => tx.accountId === account.id || tx.toAccountId === account.id),
+    data.transactions.filter((tx) => transactionTouchesAccount(tx, account.id)),
     data.transactions,
   );
   const balances = runningBalances(data, account.id);
@@ -135,7 +136,9 @@ export async function downloadAccountPdf(data: FinanceData, account: Account) {
                     ? tx.cropPaymentType
                     : tx.arhtiyaPaymentType
                       ? tx.arhtiyaPaymentType
-                      : tx.splits.map((s) => categoryLabel(data, s)).join(", ");
+                      : tx.accountSplits?.length
+                        ? `Split Account: ${tx.splits.map((s) => categoryLabel(data, s)).join(", ")}`
+                        : tx.splits.map((s) => categoryLabel(data, s)).join(", ");
           const afterBal = balances.get(tx.id);
           return [
             formatTxDateTime(tx.date, tx.time),
@@ -423,7 +426,13 @@ export async function downloadCategoryPdf(data: FinanceData, category: Category)
       .map((s) => [
         formatTxDateTime(tx.date, tx.time),
         safeText(tx.description),
-        safeText(accName(tx.accountId)),
+        safeText(
+          tx.accountSplits?.length
+            ? tx.accountSplits
+                .map((as) => `${accName(as.accountId)} (${pdfMoney(as.amount)})`)
+                .join(", ")
+            : accName(tx.accountId),
+        ),
         safeText(subName(s.subcategoryId)),
         KIND_LABEL[tx.kind],
         pdfMoney(s.amount * (signed(tx) < 0 ? -1 : 1)),
@@ -606,7 +615,13 @@ export async function downloadFullReportPdf(
           return [
             formatTxDateTime(tx.date, tx.time),
             safeText(tx.description),
-            safeText(accName(tx.accountId)),
+            safeText(
+              tx.accountSplits?.length
+                ? tx.accountSplits
+                    .map((as) => `${accName(as.accountId)} (${pdfMoney(as.amount)})`)
+                    .join(", ")
+                : accName(tx.accountId),
+            ),
             safeText(catText),
             KIND_LABEL[tx.kind],
             pdfMoney(signed(tx)),
