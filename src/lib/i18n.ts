@@ -284,6 +284,8 @@ export const DICT = {
   loanDebtPayment: { en: "Loan / debt payment", pa: "ਕਰਜ਼ਾ / ਲੋਨ ਭੁਗਤਾਨ" },
   notDebtPayment: { en: "Not a debt payment", pa: "ਕਰਜ਼ਾ ਭੁਗਤਾਨ ਨਹੀਂ" },
   commentPlaceholder: { en: "Optional note or memo", pa: "ਵਿਕਲਪਿਕ ਨੋਟ ਜਾਂ ਮੈਮੋ" },
+  advancedOptions: { en: "Advanced Options", pa: "ਉੱਨਤ ਵਿਕਲਪ" },
+  categoryAndSubcategory: { en: "Category & Subcategory", pa: "ਸ਼੍ਰੇਣੀ ਅਤੇ ਉਪ-ਸ਼੍ਰੇਣੀ" },
   singleMode: { en: "Single", pa: "ਇੱਕਲਾ" },
   splitMode: { en: "Split (2+)", pa: "ਵੰਡ (2+)" },
   lineNumber: { en: "Line {n}", pa: "ਲਾਈਨ {n}" },

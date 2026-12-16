@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -260,6 +260,11 @@ function TxForm({
   const [personKey, setPersonKey] = useState(initPerson.key);
   const [purpose, setPurpose] = useState(initial?.purpose ?? "");
   const [repeat, setRepeat] = useState<"" | Frequency>("");
+  const hasInitialAdvancedValues = Boolean(
+    initial &&
+    (initial.purpose || initial.tags.length > 0 || initial.debtId || initial.comment?.trim()),
+  );
+  const [advancedOpen, setAdvancedOpen] = useState(hasInitialAdvancedValues);
   const isTransfer = kind === "transfer";
   const noCats = isUncategorized(kind);
   const isReturn = kind === "refund" || kind === "reimbursement";
@@ -538,30 +543,37 @@ function TxForm({
           ))}
         </NativeSelect>
       </div>
-      {!noCats && (
-        <div className="space-y-1.5">
-          <Label>{t("directionOverride")}</Label>
-          <div className="grid grid-cols-3 gap-1 rounded-md bg-muted p-1">
-            {(["", "credit", "debit"] as const).map((d) => (
-              <Button
-                key={d}
-                type="button"
-                size="sm"
-                variant={direction === d ? "secondary" : "ghost"}
-                aria-pressed={direction === d}
-                onClick={() => setDirection(d)}
-              >
-                {d === "" ? t("defaultOpt") : d === "credit" ? t("creditPlus") : t("debitMinus")}
-              </Button>
-            ))}
+      <div className="space-y-1.5" data-testid="tx-amount-section">
+        <FieldLabel htmlFor="tx-amount" required>
+          {t("totalAmount")}
+        </FieldLabel>
+        <MoneyInput id="tx-amount" min="0" value={amount} onValueChange={handleTotalAmountChange} />
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2" data-testid="tx-core-section">
+        <div className="grid grid-cols-[1fr_auto] gap-2">
+          <div className="space-y-1.5">
+            <FieldLabel htmlFor="tx-date" required>
+              {t("date")}
+            </FieldLabel>
+            <Input
+              id="tx-date"
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="tx-time">{t("time")}</Label>
+            <Input
+              id="tx-time"
+              type="time"
+              step={60}
+              value={time}
+              onChange={(e) => setTime(e.target.value)}
+              className="num w-[8.5rem]"
+            />
           </div>
         </div>
-      )}
-      <div className="flex items-center justify-between">
-        <Label htmlFor="tx-include">{t("includeInTotal")}</Label>
-        <Switch id="tx-include" checked={includeInTotal} onCheckedChange={setInclude} />
-      </div>
-      <div className="grid gap-3 sm:grid-cols-2">
         <div
           data-testid="account-split-section"
           className={`space-y-1.5 ${canSplitAccount && accountSplit ? "sm:col-span-2 rounded-md border border-border p-3" : ""}`}
@@ -984,31 +996,7 @@ function TxForm({
             )}
           </div>
         )}
-        <div className="grid grid-cols-[1fr_auto] gap-2">
-          <div className="space-y-1.5">
-            <FieldLabel htmlFor="tx-date" required>
-              {t("date")}
-            </FieldLabel>
-            <Input
-              id="tx-date"
-              type="date"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="tx-time">{t("time")}</Label>
-            <Input
-              id="tx-time"
-              type="time"
-              step={60}
-              value={time}
-              onChange={(e) => setTime(e.target.value)}
-              className="num w-[8.5rem]"
-            />
-          </div>
-        </div>
-        <div className="space-y-1.5">
+        <div className="space-y-1.5 sm:col-span-2">
           <FieldLabel htmlFor="tx-desc" required>
             {t("description")}
           </FieldLabel>
@@ -1019,84 +1007,36 @@ function TxForm({
             placeholder={t("descPlaceholder")}
           />
         </div>
-        <div className="space-y-1.5">
-          <FieldLabel htmlFor="tx-amount" required>
-            {t("totalAmount")}
-          </FieldLabel>
-          <MoneyInput
-            id="tx-amount"
-            min="0"
-            value={amount}
-            onValueChange={handleTotalAmountChange}
-          />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="tx-purpose">{t("purpose")}</Label>
-          <NativeSelect
-            id="tx-purpose"
-            value={purpose}
-            onChange={(e) => setPurpose(e.target.value)}
-          >
-            <option value="">{t("noPurpose")}</option>
-            {[...new Set([...data.purposes, ...(purpose ? [purpose] : [])])].map((p) => (
-              <option key={p} value={p}>
-                {p}
-              </option>
-            ))}
-          </NativeSelect>
-        </div>
-        {!initial && kind !== "lent" && (
-          <div className="space-y-1.5">
-            <Label htmlFor="tx-repeat">{t("repeatLabel")}</Label>
-            <NativeSelect
-              id="tx-repeat"
-              value={repeat}
-              onChange={(e) => setRepeat(e.target.value as "" | Frequency)}
-            >
-              <option value="">{t("doesNotRepeat")}</option>
-              <option value="weekly">{t("everyWeek")}</option>
-              <option value="monthly">{t("everyMonth")}</option>
-            </NativeSelect>
-          </div>
-        )}
-        <div className="space-y-1.5">
-          <Label htmlFor="tx-tags">{t("tags")}</Label>
-          <Input
-            id="tx-tags"
-            value={tags}
-            onChange={(e) => setTags(e.target.value)}
-            placeholder={t("tagsPlaceholder")}
-          />
-        </div>
-        {kind === "expense" && (
-          <div className="space-y-1.5">
-            <Label htmlFor="tx-debt">{t("loanDebtPayment")}</Label>
-            <NativeSelect id="tx-debt" value={debtId} onChange={(e) => setDebtId(e.target.value)}>
-              <option value="">{t("notDebtPayment")}</option>
-              {data.debts.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
-                </option>
+        {!noCats && (
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label>{t("directionOverride")}</Label>
+            <div className="grid grid-cols-3 gap-1 rounded-md bg-muted p-1">
+              {(["", "credit", "debit"] as const).map((d) => (
+                <Button
+                  key={d}
+                  type="button"
+                  size="sm"
+                  variant={direction === d ? "secondary" : "ghost"}
+                  aria-pressed={direction === d}
+                  onClick={() => setDirection(d)}
+                >
+                  {d === "" ? t("defaultOpt") : d === "credit" ? t("creditPlus") : t("debitMinus")}
+                </Button>
               ))}
-            </NativeSelect>
+            </div>
           </div>
         )}
-        <div className="space-y-1.5 sm:col-span-2">
-          <Label htmlFor="tx-comment">{t("comments")}</Label>
-          <Input
-            id="tx-comment"
-            value={comment}
-            onChange={(e) => setComment(e.target.value)}
-            placeholder={t("commentPlaceholder")}
-          />
+        <div className="flex items-center justify-between sm:col-span-2">
+          <Label htmlFor="tx-include">{t("includeInTotal")}</Label>
+          <Switch id="tx-include" checked={includeInTotal} onCheckedChange={setInclude} />
         </div>
       </div>
 
       {!noCats && (
-        <div className="border-t border-border pt-3">
+        <div className="border-t border-border pt-3" data-testid="tx-category-section">
           <div className="mb-3 flex items-center justify-between gap-2">
             <span className="text-sm font-medium">
-              {t("category")}
+              {t("categoryAndSubcategory")}
               <RequiredMark />
             </span>
             <div className="grid grid-cols-2 gap-1 rounded-md bg-muted p-0.5 text-xs">
@@ -1268,6 +1208,90 @@ function TxForm({
           )}
         </div>
       )}
+
+      <div className="border-t border-border pt-3" data-testid="advanced-options-section">
+        <button
+          type="button"
+          aria-expanded={advancedOpen}
+          onClick={() => setAdvancedOpen((o) => !o)}
+          className="flex w-full items-center justify-between rounded-md border border-border bg-muted/40 px-3 py-2 text-left text-sm font-medium transition-colors hover:bg-muted/70"
+        >
+          <span>{t("advancedOptions")}</span>
+          {advancedOpen ? (
+            <ChevronDown className="size-4 text-muted-foreground" />
+          ) : (
+            <ChevronRight className="size-4 text-muted-foreground" />
+          )}
+        </button>
+        {advancedOpen && (
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="tx-purpose">{t("purpose")}</Label>
+              <NativeSelect
+                id="tx-purpose"
+                value={purpose}
+                onChange={(e) => setPurpose(e.target.value)}
+              >
+                <option value="">{t("noPurpose")}</option>
+                {[...new Set([...data.purposes, ...(purpose ? [purpose] : [])])].map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+              </NativeSelect>
+            </div>
+            {!initial && kind !== "lent" && (
+              <div className="space-y-1.5">
+                <Label htmlFor="tx-repeat">{t("repeatLabel")}</Label>
+                <NativeSelect
+                  id="tx-repeat"
+                  value={repeat}
+                  onChange={(e) => setRepeat(e.target.value as "" | Frequency)}
+                >
+                  <option value="">{t("doesNotRepeat")}</option>
+                  <option value="weekly">{t("everyWeek")}</option>
+                  <option value="monthly">{t("everyMonth")}</option>
+                </NativeSelect>
+              </div>
+            )}
+            <div className="space-y-1.5">
+              <Label htmlFor="tx-tags">{t("tags")}</Label>
+              <Input
+                id="tx-tags"
+                value={tags}
+                onChange={(e) => setTags(e.target.value)}
+                placeholder={t("tagsPlaceholder")}
+              />
+            </div>
+            {kind === "expense" && (
+              <div className="space-y-1.5">
+                <Label htmlFor="tx-debt">{t("loanDebtPayment")}</Label>
+                <NativeSelect
+                  id="tx-debt"
+                  value={debtId}
+                  onChange={(e) => setDebtId(e.target.value)}
+                >
+                  <option value="">{t("notDebtPayment")}</option>
+                  {data.debts.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </div>
+            )}
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="tx-comment">{t("comments")}</Label>
+              <Input
+                id="tx-comment"
+                value={comment}
+                onChange={(e) => setComment(e.target.value)}
+                placeholder={t("commentPlaceholder")}
+              />
+            </div>
+          </div>
+        )}
+      </div>
 
       {error && <p className="text-sm text-loss">{translateErr(error)}</p>}
       <div className="flex justify-end gap-2">
