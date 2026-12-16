@@ -36,6 +36,7 @@ import {
   previewBulkDeleteTransactions,
   searchAll,
   signed,
+  statementPeriodLabelForTx,
   visibleAccounts,
   visibleCategories,
   type Transaction,
@@ -340,6 +341,11 @@ function Ledger() {
                     {isSplitAccount && (
                       <Badge variant="outline" className="shrink-0 text-[10px]">
                         {t("splitAccountBadge")}
+                      </Badge>
+                    )}
+                    {tx.statementPeriodId && (
+                      <Badge variant="outline" className="shrink-0 text-[10px]">
+                        {t("statementPeriod")}: {statementPeriodLabelForTx(data, tx)}
                       </Badge>
                     )}
                     {(tx.cropPaymentType || tx.arhtiyaPaymentType) && (

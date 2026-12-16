@@ -1,5 +1,6 @@
 import {
   accountBalance,
+  accountEffect,
   accountTypeLabel,
   arhtiyaLoanDays,
   arhtiyaTotalDueRemaining,
@@ -16,9 +17,12 @@ import {
   lentEntries,
   lentRemaining,
   netWorth,
+  runningBalances,
   totalBalance,
+  type Account,
   type FinanceData,
   type Language,
+  type StatementCycle,
   type Transaction,
 } from "./finance";
 import {
@@ -219,4 +223,102 @@ export async function exportExcel(
     })),
   );
   XLSX.writeFile(wb, fileName);
+}
+
+const slugExcel = (s: string) =>
+  s
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "") || "statement";
+
+/** Exports a single monthly statement cycle (summary + transactions) to an .xlsx workbook. */
+export async function exportAccountStatementExcel(
+  data: FinanceData,
+  account: Account,
+  cycle: StatementCycle,
+) {
+  const lang: Language = data.settings?.language ?? "en";
+  const tl = (key: DictKey) => tForLang(lang, key);
+  const sheetName = (en: string, pa: string) => formatLang(en, pa, lang).slice(0, 31);
+
+  const XLSX = await import("xlsx");
+  const wb = XLSX.utils.book_new();
+  const add = (name: string, rows: Record<string, unknown>[]) =>
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), name);
+  const acc = (id?: string) => data.accounts.find((a) => a.id === id)?.name ?? "";
+  const balances = runningBalances(data, account.id);
+
+  const metricCol = formatLang("Metric", "ਵੇਰਵਾ", lang);
+  const valueCol = formatLang("Value", "ਮੁੱਲ", lang);
+  const summaryRows: Record<string, unknown>[] = [
+    { [metricCol]: tl("accountName"), [valueCol]: account.name },
+    {
+      [metricCol]: tl("accountType"),
+      [valueCol]: accountTypeForLang(lang, account.type, accountTypeLabel(account.type)),
+    },
+    { [metricCol]: tl("statementPeriod"), [valueCol]: `${cycle.startDate} – ${cycle.endDate}` },
+    { [metricCol]: tl("startingBalanceLabel"), [valueCol]: cycle.startingBalance },
+    { [metricCol]: tl("statementNetLabel"), [valueCol]: cycle.periodNet },
+    { [metricCol]: tl("endingBalanceLabel"), [valueCol]: cycle.endingBalance },
+    { [metricCol]: tl("transactionsTitle"), [valueCol]: cycle.transactions.length },
+  ];
+  if (account.type === "credit" && cycle.statementOwed > 0) {
+    summaryRows.push(
+      { [metricCol]: tl("statementTotalLabel"), [valueCol]: cycle.statementOwed },
+      { [metricCol]: tl("paidTowardStatementLabel"), [valueCol]: cycle.paidTowardStatement },
+      { [metricCol]: tl("remainingStatementBalance"), [valueCol]: cycle.remainingStatementBalance },
+      {
+        [metricCol]: formatLang("Status", "ਸਥਿਤੀ", lang),
+        [valueCol]:
+          cycle.paymentStatus === "paid"
+            ? tl("paidBadge")
+            : cycle.paymentStatus === "partial"
+              ? tl("partiallyPaidBadge")
+              : tl("unpaidBadge"),
+      },
+    );
+  }
+  add(sheetName("Statement Summary", "ਸਟੇਟਮੈਂਟ ਸੰਖੇਪ"), summaryRows);
+
+  const colDate = tl("date");
+  const colTime = tl("time");
+  const colDesc = tl("description");
+  const colType = tl("transactionType");
+  const colToAcc = tl("toAccount");
+  const colAmount = tl("amount");
+  const colTotal = formatLang("Total", "ਕੁੱਲ", lang);
+  const colBalanceAfter = tl("balanceAfter");
+  const colDetails = tl("category");
+  const colTags = tl("tags");
+  const colPurpose = tl("purpose");
+
+  add(
+    sheetName("Transactions", "ਲੈਣ-ਦੇਣ"),
+    cycle.transactions.map((t) => ({
+      [colDate]: t.date,
+      [colTime]: t.time ?? "",
+      [colDesc]: t.description,
+      [colType]: kindLabelForLang(lang, t.kind, KIND_LABEL[t.kind]),
+      [tl("account")]: t.accountSplits?.length
+        ? t.accountSplits.map((as) => `${acc(as.accountId)} (${as.amount.toFixed(2)})`).join("; ")
+        : acc(t.accountId),
+      [colToAcc]: acc(t.toAccountId),
+      [colAmount]: accountEffect(t, account.id),
+      [colTotal]: t.amount,
+      [colBalanceAfter]: balances.get(t.id) ?? "",
+      [colDetails]: t.cropPaymentType
+        ? loanPaymentBadgeForLang(lang, t.cropPaymentType)
+        : t.arhtiyaPaymentType
+          ? loanPaymentBadgeForLang(lang, t.arhtiyaPaymentType)
+          : t.splits.map((s) => categoryLabel(data, s)).join(", "),
+      [colTags]: t.tags.join(", "),
+      [colPurpose]: t.purpose ?? "",
+    })),
+  );
+
+  XLSX.writeFile(
+    wb,
+    `${slugExcel(account.name)}-statement-${cycle.startDate}-to-${cycle.endDate}.xlsx`,
+  );
 }

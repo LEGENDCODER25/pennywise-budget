@@ -17,6 +17,7 @@ import {
   runningBalances,
   signed,
   splitLentId,
+  statementPeriodLabelForTx,
   type Transaction,
 } from "@/lib/finance";
 import { useFinance } from "@/lib/finance-store";
@@ -74,6 +75,7 @@ export function TransactionDetailDialog({
   const splitLentEntries = lentEntries(data).filter((e) => e.fromSplit && e.txId === tx.id);
   const afterBal = tx.accountId ? runningBalances(data, tx.accountId).get(tx.id) : undefined;
   const toAfterBal = tx.toAccountId ? runningBalances(data, tx.toAccountId).get(tx.id) : undefined;
+  const statementLabel = statementPeriodLabelForTx(data, tx);
 
   return (
     <Dialog open={!!initialTx} onOpenChange={(o) => !o && close()}>
@@ -99,6 +101,11 @@ export function TransactionDetailDialog({
             <Badge variant="secondary">{kindLabel(tx.kind, KIND_LABEL[tx.kind])}</Badge>
             {tx.accountSplits && tx.accountSplits.length > 1 && (
               <Badge variant="outline">{t("splitAccountBadge")}</Badge>
+            )}
+            {statementLabel && (
+              <Badge variant="outline">
+                {t("statementPeriod")}: {statementLabel}
+              </Badge>
             )}
             {tx.cropPaymentType && (
               <Badge variant="outline">{loanPaymentBadge(tx.cropPaymentType)}</Badge>

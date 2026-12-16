@@ -36,6 +36,7 @@ import {
   type CropLimit,
   type Debt,
   type FinanceData,
+  type StatementCycle,
   type Transaction,
 } from "./finance";
 
@@ -156,6 +157,95 @@ export async function downloadAccountPdf(data: FinanceData, account: Account) {
   });
 
   doc.save(`${slug(account.name)}-statement-${stamp}.pdf`);
+}
+
+export async function downloadAccountStatementPdf(
+  data: FinanceData,
+  account: Account,
+  cycle: StatementCycle,
+) {
+  const stamp = todayStamp();
+  const { doc, autoTable, nextY } = await createPdf(
+    `Statement Period — ${account.name}`,
+    `${cycle.startDate} to ${cycle.endDate} · ${accountTypeLabel(account.type)} · Exported ${stamp}`,
+  );
+  const balances = runningBalances(data, account.id);
+  const accName = (id?: string) =>
+    id ? (data.accounts.find((a) => a.id === id)?.name ?? "Deleted account") : "No linked account";
+
+  const summaryRows: [string, string][] = [
+    ["Account Name", safeText(account.name)],
+    ["Account Type", accountTypeLabel(account.type)],
+    ["Statement Period", `${cycle.startDate} to ${cycle.endDate}`],
+    ["Starting Balance", pdfMoney(cycle.startingBalance)],
+    ["Period Net", pdfMoney(cycle.periodNet)],
+    ["Ending Balance", pdfMoney(cycle.endingBalance)],
+    ["Transactions", String(cycle.transactions.length)],
+  ];
+  if (account.type === "credit" && cycle.statementOwed > 0) {
+    summaryRows.push(
+      ["Statement Charges", pdfMoney(cycle.statementOwed)],
+      ["Paid Toward Statement", pdfMoney(cycle.paidTowardStatement)],
+      ["Remaining Statement Balance", pdfMoney(cycle.remainingStatementBalance)],
+      [
+        "Status",
+        cycle.paymentStatus === "paid"
+          ? "Paid"
+          : cycle.paymentStatus === "partial"
+            ? "Partially Paid"
+            : "Unpaid",
+      ],
+    );
+  }
+
+  autoTable(doc, {
+    startY: 78,
+    head: [["Statement Summary", "Value"]],
+    body: summaryRows,
+    theme: "grid",
+    headStyles: { fillColor: [30, 58, 138] },
+    styles: { fontSize: 9 },
+  });
+
+  const y = sectionHeading(doc, "Statement Transactions", nextY());
+  autoTable(doc, {
+    startY: y,
+    head: [["Date & Time", "Description", "Category / Details", "Type", "Amount", "Balance After"]],
+    body: cycle.transactions.length
+      ? cycle.transactions.map((tx) => {
+          const details =
+            tx.kind === "transfer"
+              ? tx.toAccountId === account.id
+                ? `From ${accName(tx.accountId)}`
+                : `To ${accName(tx.toAccountId)}`
+              : tx.kind === "lent"
+                ? `Lent to ${tx.borrower ?? "—"}`
+                : tx.kind === "collection"
+                  ? `Collected from ${tx.borrower ?? "—"}`
+                  : tx.cropPaymentType
+                    ? tx.cropPaymentType
+                    : tx.arhtiyaPaymentType
+                      ? tx.arhtiyaPaymentType
+                      : tx.accountSplits?.length
+                        ? `Split Account: ${tx.splits.map((s) => categoryLabel(data, s)).join(", ")}`
+                        : tx.splits.map((s) => categoryLabel(data, s)).join(", ");
+          const afterBal = balances.get(tx.id);
+          return [
+            formatTxDateTime(tx.date, tx.time),
+            safeText(tx.description),
+            safeText(details),
+            KIND_LABEL[tx.kind],
+            pdfMoney(accountEffect(tx, account.id)),
+            afterBal !== undefined ? pdfMoney(afterBal) : "—",
+          ];
+        })
+      : [["—", "No transactions in this statement period", "", "", "", ""]],
+    theme: "striped",
+    headStyles: { fillColor: [30, 58, 138] },
+    styles: { fontSize: 8.5 },
+  });
+
+  doc.save(`${slug(account.name)}-statement-${cycle.startDate}-to-${cycle.endDate}.pdf`);
 }
 
 export async function downloadCropLimitPdf(data: FinanceData, limit: CropLimit) {

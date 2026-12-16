@@ -391,6 +391,10 @@ export const DICT = {
   },
   defaultModeLabel: { en: "Default mode", pa: "ਪਹਿਲਾਂ ਤੋਂ ਚੁਣਿਆ ਮੋਡ" },
   statementDateOpt: { en: "Statement Date (optional)", pa: "ਸਟੇਟਮੈਂਟ ਤਾਰੀਖ਼ (ਵਿਕਲਪਿਕ)" },
+  monthlyStatementDayOpt: {
+    en: "Monthly Statement Day (1–31)",
+    pa: "ਮਹੀਨਾਵਾਰ ਸਟੇਟਮੈਂਟ ਦਿਨ (1–31)",
+  },
   dueDateOpt: { en: "Due Date (optional)", pa: "ਭੁਗਤਾਨ ਤਾਰੀਖ਼ (ਵਿਕਲਪਿਕ)" },
   paymentDueDayOpt: { en: "Payment due day (optional)", pa: "ਭੁਗਤਾਨ ਦਾ ਦਿਨ (ਵਿਕਲਪਿਕ)" },
   dayPlaceholderCredit: { en: "Day of month (1–31), e.g. 25", pa: "ਮਹੀਨੇ ਦਾ ਦਿਨ (1–31), ਜਿਵੇਂ 25" },
@@ -468,6 +472,50 @@ export const DICT = {
   moneyBorrowedHeading: { en: "Money Borrowed", pa: "ਉਧਾਰ ਲਿਆ ਪੈਸਾ" },
   collectBtn: { en: "Collect", pa: "ਵਸੂਲ ਕਰੋ" },
   splitBadge: { en: "Split", pa: "ਵੰਡ" },
+  statementPeriod: { en: "Statement Period", pa: "ਸਟੇਟਮੈਂਟ ਮਿਆਦ" },
+  expandAll: { en: "Expand All", pa: "ਸਭ ਖੋਲ੍ਹੋ" },
+  collapseAll: { en: "Collapse All", pa: "ਸਭ ਬੰਦ ਕਰੋ" },
+  statementNetLabel: { en: "Period Net", pa: "ਮਿਆਦ ਦਾ ਕੁੱਲ" },
+  startingBalanceLabel: { en: "Starting Balance", pa: "ਸ਼ੁਰੂਆਤੀ ਬਕਾਇਆ" },
+  endingBalanceLabel: { en: "Ending Balance", pa: "ਅੰਤਿਮ ਬਕਾਇਆ" },
+  pdfShort: { en: "PDF", pa: "PDF" },
+  excelShort: { en: "Excel", pa: "Excel" },
+  payCreditCard: { en: "Pay Card", pa: "ਕਾਰਡ ਭੁਗਤਾਨ" },
+  creditCardPaymentLabel: { en: "Credit Card Payment", pa: "ਕ੍ਰੈਡਿਟ ਕਾਰਡ ਭੁਗਤਾਨ" },
+  creditCardPaymentModeAria: {
+    en: "Credit card payment mode",
+    pa: "ਕ੍ਰੈਡਿਟ ਕਾਰਡ ਭੁਗਤਾਨ ਢੰਗ",
+  },
+  paySpecificStatement: { en: "Pay Specific Statement", pa: "ਖ਼ਾਸ ਸਟੇਟਮੈਂਟ ਭਰੋ" },
+  generalPayment: { en: "General Payment", pa: "ਆਮ ਭੁਗਤਾਨ" },
+  chooseStatementOpt: { en: "Choose statement period", pa: "ਸਟੇਟਮੈਂਟ ਮਿਆਦ ਚੁਣੋ" },
+  paidBadge: { en: "Paid", pa: "ਭੁਗਤਾਨ ਹੋਇਆ" },
+  partiallyPaidBadge: { en: "Partially Paid", pa: "ਅੰਸ਼ਕ ਭੁਗਤਾਨ" },
+  unpaidBadge: { en: "Unpaid", pa: "ਬਕਾਇਆ" },
+  remainingStatementBalance: {
+    en: "Remaining Statement Balance",
+    pa: "ਬਾਕੀ ਸਟੇਟਮੈਂਟ ਬਕਾਇਆ",
+  },
+  statementTotalLabel: { en: "Statement Charges", pa: "ਸਟੇਟਮੈਂਟ ਬਿੱਲ" },
+  paidTowardStatementLabel: { en: "Paid Toward Statement", pa: "ਸਟੇਟਮੈਂਟ ਲਈ ਭਰਿਆ" },
+  overallCardBalanceLabel: { en: "Overall Card Balance", pa: "ਕੁੱਲ ਕਾਰਡ ਬਕਾਇਆ" },
+  noCardStatementsHint: {
+    en: "No statement cycles generated yet. Set a Statement Date on this card or use General Payment.",
+    pa: "ਅਜੇ ਕੋਈ ਸਟੇਟਮੈਂਟ ਚੱਕਰ ਨਹੀਂ ਬਣਿਆ। ਇਸ ਕਾਰਡ 'ਤੇ ਸਟੇਟਮੈਂਟ ਤਾਰੀਖ਼ ਸੈੱਟ ਕਰੋ ਜਾਂ ਆਮ ਭੁਗਤਾਨ ਵਰਤੋ।",
+  },
+  generalPaymentHint: {
+    en: "Applies directly toward the overall credit card balance.",
+    pa: "ਸਿੱਧਾ ਕੁੱਲ ਕ੍ਰੈਡਿਟ ਕਾਰਡ ਬਕਾਏ ਵਿੱਚ ਜੁੜਦਾ ਹੈ।",
+  },
+  payStatementBtn: { en: "Pay Statement", pa: "ਸਟੇਟਮੈਂਟ ਭਰੋ" },
+  downloadStatementPdfAria: {
+    en: "Download statement PDF for {period}",
+    pa: "{period} ਲਈ ਸਟੇਟਮੈਂਟ PDF ਡਾਊਨਲੋਡ ਕਰੋ",
+  },
+  downloadStatementExcelAria: {
+    en: "Download statement Excel for {period}",
+    pa: "{period} ਲਈ ਸਟੇਟਮੈਂਟ Excel ਡਾਊਨਲੋਡ ਕਰੋ",
+  },
 
   // Categories
   categoriesTitle: { en: "Categories", pa: "ਸ਼੍ਰੇਣੀਆਂ" },
@@ -1244,6 +1292,7 @@ export const FINANCE_ERR_PA: Record<string, string> = {
   "Choose the original borrowing.": "ਮੂਲ ਉਧਾਰ ਚੁਣੋ।",
   "Choose or create a person account.": "ਕੋਈ ਵਿਅਕਤੀ ਖਾਤਾ ਚੁਣੋ ਜਾਂ ਬਣਾਓ।",
   "Nothing pending to collect.": "ਵਸੂਲਣ ਲਈ ਕੁਝ ਬਾਕੀ ਨਹੀਂ ਹੈ।",
+  "Choose a statement period.": "ਇੱਕ ਸਟੇਟਮੈਂਟ ਮਿਆਦ ਚੁਣੋ।",
 };
 
 export function formatLang(en: string, pa: string, lang: Language): string {

@@ -3,6 +3,10 @@ import { useState } from "react";
 import {
   ArrowLeft,
   ArrowLeftRight,
+  ChevronDown,
+  ChevronRight,
+  CreditCard,
+  FileSpreadsheet,
   Plus,
   Pencil,
   Printer,
@@ -39,6 +43,7 @@ import {
   icsReminder,
   accountBalance,
   accountEffect,
+  accountStatementCycles,
   accountTypeLabel,
   bulkDeleteTransactions,
   categoryLabel,
@@ -54,14 +59,16 @@ import {
   previewBulkDeleteTransactions,
   runningBalances,
   sortTransactionsDesc,
+  statementPeriodLabelForTx,
   transactionTouchesAccount,
   type Transaction,
   type TxKind,
 } from "@/lib/finance";
-import { downloadAccountPdf } from "@/lib/pdf";
+import { exportAccountStatementExcel } from "@/lib/excel";
+import { downloadAccountPdf, downloadAccountStatementPdf } from "@/lib/pdf";
 import { downloadFile } from "@/lib/sounds";
 import { today, useFinance } from "@/lib/finance-store";
-import { formatLang, tForLang, useT } from "@/lib/i18n";
+import { formatLang, useT } from "@/lib/i18n";
 
 export const Route = createFileRoute("/accounts_/$accountId")({
   head: () => ({
@@ -89,7 +96,10 @@ function AccountLedger() {
   const ask = useConfirm();
   const [txOpen, setTxOpen] = useState(false);
   const [defaultKind, setDefaultKind] = useState<TxKind | undefined>();
+  const [defaultToAccountId, setDefaultToAccountId] = useState<string | undefined>();
+  const [defaultStatementPeriodId, setDefaultStatementPeriodId] = useState<string | undefined>();
   const [editing, setEditing] = useState<Transaction | undefined>();
+  const [expandedMap, setExpandedMap] = useState<Record<string, boolean>>({});
   const [cropEditTarget, setCropEditTarget] = useState<CropLimitPaymentEditTarget | null>(null);
   const [arhtiyaEditTarget, setArhtiyaEditTarget] = useState<ArhtiyaPaymentEditTarget | null>(null);
   const [detailTx, setDetailTx] = useState<Transaction | null>(null);
@@ -152,6 +162,14 @@ function AccountLedger() {
     .filter(Boolean)
     .join(" ");
   const balances = runningBalances(data, acc.id);
+  const statementCycles = acc.statementDay ? accountStatementCycles(data, acc.id) : [];
+  const hasStatementGrouping = !!acc.statementDay && statementCycles.length > 0;
+  const isCycleExpanded = (cycleId: string, idx: number) =>
+    cycleId in expandedMap ? !!expandedMap[cycleId] : idx === 0;
+  const expandAllCycles = () =>
+    setExpandedMap(Object.fromEntries(statementCycles.map((c) => [c.id, true])));
+  const collapseAllCycles = () =>
+    setExpandedMap(Object.fromEntries(statementCycles.map((c) => [c.id, false])));
   const name = (id?: string) =>
     id
       ? (data.accounts.find((a) => a.id === id)?.name ?? t("deletedAccount"))
@@ -296,18 +314,38 @@ function AccountLedger() {
               size="sm"
               onClick={() => {
                 setEditing(undefined);
+                setDefaultToAccountId(undefined);
+                setDefaultStatementPeriodId(undefined);
                 setDefaultKind(acc.defaultMode ?? "expense");
                 setTxOpen(true);
               }}
             >
               <Plus className="size-4" /> {t("addTransaction")}
             </Button>
+            {acc.type === "credit" && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={data.accounts.length < 2}
+                onClick={() => {
+                  setEditing(undefined);
+                  setDefaultToAccountId(acc.id);
+                  setDefaultStatementPeriodId(undefined);
+                  setDefaultKind("transfer");
+                  setTxOpen(true);
+                }}
+              >
+                <CreditCard className="size-4" /> {t("payCreditCard")}
+              </Button>
+            )}
             <Button
               size="sm"
               variant="outline"
               disabled={data.accounts.length < 2}
               onClick={() => {
                 setEditing(undefined);
+                setDefaultToAccountId(undefined);
+                setDefaultStatementPeriodId(undefined);
                 setDefaultKind("transfer");
                 setTxOpen(true);
               }}
@@ -360,7 +398,7 @@ function AccountLedger() {
             <Amount value={currentTotalBalance} className="text-2xl font-semibold" />
           </div>
         </div>
-        {acc.type === "credit" && (upcomingStatement || upcomingDue) && (
+        {(upcomingStatement || upcomingDue) && (
           <div className="mt-4 flex flex-wrap gap-x-8 gap-y-2 border-t border-border pt-3 text-sm">
             {upcomingStatement && (
               <div>
@@ -421,7 +459,17 @@ function AccountLedger() {
           ) : (
             <span className="text-xs text-muted-foreground">{t("clickTxHint")}</span>
           )}
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {hasStatementGrouping && (
+              <>
+                <Button type="button" variant="outline" size="sm" onClick={expandAllCycles}>
+                  {t("expandAll")}
+                </Button>
+                <Button type="button" variant="outline" size="sm" onClick={collapseAllCycles}>
+                  {t("collapseAll")}
+                </Button>
+              </>
+            )}
             {selecting && (
               <Button
                 type="button"
@@ -451,126 +499,259 @@ function AccountLedger() {
             </Button>
           </div>
         </div>
-        {txs.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t("noTxInAccountYet")}</p>
-        ) : (
-          <ul className="divide-y divide-border">
-            {txs.map((tx) => {
-              const afterBal = balances.get(tx.id);
-              const firstSplit = tx.splits.find((s) => !s.isLent);
-              const splitCat = firstSplit
-                ? data.categories.find((c) => c.id === firstSplit.categoryId)
+        {(() => {
+          const renderTxRow = (tx: Transaction) => {
+            const afterBal = balances.get(tx.id);
+            const firstSplit = tx.splits.find((s) => !s.isLent);
+            const splitCat = firstSplit
+              ? data.categories.find((c) => c.id === firstSplit.categoryId)
+              : undefined;
+            const splitSub =
+              splitCat && firstSplit?.subcategoryId
+                ? splitCat.subcategories.find((s) => s.id === firstSplit.subcategoryId)
                 : undefined;
-              const splitSub =
-                splitCat && firstSplit?.subcategoryId
-                  ? splitCat.subcategories.find((s) => s.id === firstSplit.subcategoryId)
-                  : undefined;
-              const checked = selectedIds.has(tx.id);
-              const body = (
-                <>
-                  <div className="min-w-0">
-                    <div className="flex items-baseline gap-2">
-                      <span className="num shrink-0 text-xs text-muted-foreground">
-                        {formatTxDateTime(tx.date, tx.time)}
-                      </span>
-                      <span className="truncate font-medium">{tx.description}</span>
-                    </div>
-                    <p className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
-                      {splitCat && (
-                        <CategoryIcon
-                          icon={splitSub?.icon ?? splitCat.icon}
-                          name={splitSub?.name ?? splitCat.name}
-                          className="size-3.5 shrink-0"
-                        />
-                      )}
-                      <span className="truncate">
-                        {tx.kind === "transfer"
-                          ? tx.toAccountId === acc.id
-                            ? tf("transferFromPrefix", { name: name(tx.accountId) })
-                            : tf("transferToAccPrefix", { name: name(tx.toAccountId) })
-                          : tx.kind === "lent"
-                            ? tf("lentToPrefix", { name: tx.borrower ?? "—" })
-                            : tx.kind === "collection"
-                              ? tf("collectedFromPrefix", { name: tx.borrower ?? "—" })
-                              : tx.cropPaymentType
-                                ? loanPaymentBadge(tx.cropPaymentType)
-                                : tx.arhtiyaPaymentType
-                                  ? loanPaymentBadge(tx.arhtiyaPaymentType)
-                                  : tx.splits.map((s) => categoryLabel(data, s)).join(", ")}
-                      </span>
-                    </p>
-                    <div className="mt-1 flex flex-wrap gap-1">
-                      <Badge variant="secondary">{kindLabel(tx.kind, KIND_LABEL[tx.kind])}</Badge>
-                      {tx.accountSplits && tx.accountSplits.length > 1 && (
-                        <>
-                          <Badge variant="outline">{t("splitAccountBadge")}</Badge>
-                          <Badge variant="outline">
-                            {tf("splitOfTotalLabel", {
-                              portion: money(Math.abs(accountEffect(tx, acc.id))),
-                              total: money(tx.amount),
-                            })}
-                          </Badge>
-                        </>
-                      )}
-                      {(tx.cropPaymentType || tx.arhtiyaPaymentType) && (
+            const checked = selectedIds.has(tx.id);
+            const stmtLabel = statementPeriodLabelForTx(data, tx);
+            const body = (
+              <>
+                <div className="min-w-0">
+                  <div className="flex items-baseline gap-2">
+                    <span className="num shrink-0 text-xs text-muted-foreground">
+                      {formatTxDateTime(tx.date, tx.time)}
+                    </span>
+                    <span className="truncate font-medium">{tx.description}</span>
+                  </div>
+                  <p className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
+                    {splitCat && (
+                      <CategoryIcon
+                        icon={splitSub?.icon ?? splitCat.icon}
+                        name={splitSub?.name ?? splitCat.name}
+                        className="size-3.5 shrink-0"
+                      />
+                    )}
+                    <span className="truncate">
+                      {tx.kind === "transfer"
+                        ? tx.toAccountId === acc.id
+                          ? tf("transferFromPrefix", { name: name(tx.accountId) })
+                          : tf("transferToAccPrefix", { name: name(tx.toAccountId) })
+                        : tx.kind === "lent"
+                          ? tf("lentToPrefix", { name: tx.borrower ?? "—" })
+                          : tx.kind === "collection"
+                            ? tf("collectedFromPrefix", { name: tx.borrower ?? "—" })
+                            : tx.cropPaymentType
+                              ? loanPaymentBadge(tx.cropPaymentType)
+                              : tx.arhtiyaPaymentType
+                                ? loanPaymentBadge(tx.arhtiyaPaymentType)
+                                : tx.splits.map((s) => categoryLabel(data, s)).join(", ")}
+                    </span>
+                  </p>
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    <Badge variant="secondary">{kindLabel(tx.kind, KIND_LABEL[tx.kind])}</Badge>
+                    {tx.accountSplits && tx.accountSplits.length > 1 && (
+                      <>
+                        <Badge variant="outline">{t("splitAccountBadge")}</Badge>
                         <Badge variant="outline">
-                          {loanPaymentBadge(tx.cropPaymentType ?? tx.arhtiyaPaymentType ?? "")}
+                          {tf("splitOfTotalLabel", {
+                            portion: money(Math.abs(accountEffect(tx, acc.id))),
+                            total: money(tx.amount),
+                          })}
                         </Badge>
-                      )}
-                      {tx.purpose && <Badge variant="outline">{tx.purpose}</Badge>}
-                      {tx.includeInTotal === false && (
-                        <Badge variant="outline">{t("excluded")}</Badge>
-                      )}
-                    </div>
-                    {afterBal !== undefined && (
-                      <p className="num mt-1 text-xs text-muted-foreground">
-                        {t("balanceAfter")}: {money(afterBal)}
-                      </p>
+                      </>
+                    )}
+                    {stmtLabel && (
+                      <Badge variant="outline">
+                        {t("statementPeriod")}: {stmtLabel}
+                      </Badge>
+                    )}
+                    {(tx.cropPaymentType || tx.arhtiyaPaymentType) && (
+                      <Badge variant="outline">
+                        {loanPaymentBadge(tx.cropPaymentType ?? tx.arhtiyaPaymentType ?? "")}
+                      </Badge>
+                    )}
+                    {tx.purpose && <Badge variant="outline">{tx.purpose}</Badge>}
+                    {tx.includeInTotal === false && (
+                      <Badge variant="outline">{t("excluded")}</Badge>
                     )}
                   </div>
-                  <Amount value={accountEffect(tx, acc.id)} className="pt-0.5" />
-                </>
-              );
-              return (
-                <li key={tx.id}>
-                  {selecting ? (
-                    <div
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => toggleSelected(tx.id)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault();
-                          toggleSelected(tx.id);
-                        }
-                      }}
-                      className={`grid w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-3 px-2 py-3 text-left transition-colors ${
-                        checked ? "bg-primary/5" : "hover:bg-muted/30"
-                      }`}
-                    >
-                      <Checkbox
-                        aria-label={`Select ${tx.description}`}
-                        checked={checked}
-                        className="mt-1"
-                        onClick={(e) => e.stopPropagation()}
-                        onCheckedChange={() => toggleSelected(tx.id)}
-                      />
-                      {body}
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setDetailTx(tx)}
-                      className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-start gap-3 py-3 text-left transition-colors hover:bg-muted/30"
-                    >
-                      {body}
-                    </button>
+                  {afterBal !== undefined && (
+                    <p className="num mt-1 text-xs text-muted-foreground">
+                      {t("balanceAfter")}: {money(afterBal)}
+                    </p>
                   )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
+                </div>
+                <Amount value={accountEffect(tx, acc.id)} className="pt-0.5" />
+              </>
+            );
+            return (
+              <li key={tx.id}>
+                {selecting ? (
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => toggleSelected(tx.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        toggleSelected(tx.id);
+                      }
+                    }}
+                    className={`grid w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-3 px-2 py-3 text-left transition-colors ${
+                      checked ? "bg-primary/5" : "hover:bg-muted/30"
+                    }`}
+                  >
+                    <Checkbox
+                      aria-label={`Select ${tx.description}`}
+                      checked={checked}
+                      className="mt-1"
+                      onClick={(e) => e.stopPropagation()}
+                      onCheckedChange={() => toggleSelected(tx.id)}
+                    />
+                    {body}
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setDetailTx(tx)}
+                    className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-start gap-3 py-3 text-left transition-colors hover:bg-muted/30"
+                  >
+                    {body}
+                  </button>
+                )}
+              </li>
+            );
+          };
+
+          if (txs.length === 0) {
+            return <p className="text-sm text-muted-foreground">{t("noTxInAccountYet")}</p>;
+          }
+          if (!hasStatementGrouping) {
+            return <ul className="divide-y divide-border">{txs.map(renderTxRow)}</ul>;
+          }
+          return (
+            <div className="space-y-3" data-testid="statement-cycles-list">
+              {statementCycles.map((cycle, idx) => {
+                const expanded = isCycleExpanded(cycle.id, idx);
+                const periodLabel = `${cycle.startDate} – ${cycle.endDate}`;
+                const cycleCountText =
+                  cycle.transactions.length === 1
+                    ? tf("txCountOne", { n: cycle.transactions.length })
+                    : tf("txCountLabel", { n: cycle.transactions.length });
+                return (
+                  <section
+                    key={cycle.id}
+                    data-testid={`statement-cycle-${cycle.id}`}
+                    className="overflow-hidden rounded-lg border border-border bg-paper"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 bg-muted/40 px-3 py-2.5">
+                      <button
+                        type="button"
+                        aria-expanded={expanded}
+                        onClick={() =>
+                          setExpandedMap((prev) => ({ ...prev, [cycle.id]: !expanded }))
+                        }
+                        className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-left"
+                      >
+                        {expanded ? (
+                          <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
+                        ) : (
+                          <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+                        )}
+                        <span className="num font-semibold text-foreground">{periodLabel}</span>
+                        <Badge variant="secondary" className="text-xs">
+                          {cycleCountText}
+                        </Badge>
+                        {acc.type === "credit" && cycle.statementOwed > 0 && (
+                          <Badge
+                            variant="outline"
+                            className={
+                              cycle.paymentStatus === "paid"
+                                ? "border-gain/50 text-gain"
+                                : cycle.paymentStatus === "partial"
+                                  ? "border-amber-500/60 text-amber-700 dark:text-amber-300"
+                                  : ""
+                            }
+                          >
+                            {cycle.paymentStatus === "paid"
+                              ? t("paidBadge")
+                              : cycle.paymentStatus === "partial"
+                                ? t("partiallyPaidBadge")
+                                : t("unpaidBadge")}
+                          </Badge>
+                        )}
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
+                          <span>
+                            {t("statementNetLabel")}:{" "}
+                            <Amount value={cycle.periodNet} className="font-medium" />
+                          </span>
+                          <span>
+                            {t("endingBalanceLabel")}:{" "}
+                            <strong className="num font-medium text-foreground">
+                              {money(cycle.endingBalance)}
+                            </strong>
+                          </span>
+                          {acc.type === "credit" && cycle.statementOwed > 0 && (
+                            <span>
+                              {t("remainingStatementBalance")}:{" "}
+                              <strong className="num font-medium text-foreground">
+                                {money(cycle.remainingStatementBalance)}
+                              </strong>
+                            </span>
+                          )}
+                        </div>
+                      </button>
+                      <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                        {acc.type === "credit" &&
+                          cycle.remainingStatementBalance > 0 &&
+                          data.accounts.length >= 2 && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-7 px-2 text-xs"
+                              onClick={() => {
+                                setEditing(undefined);
+                                setDefaultToAccountId(acc.id);
+                                setDefaultStatementPeriodId(cycle.id);
+                                setDefaultKind("transfer");
+                                setTxOpen(true);
+                              }}
+                            >
+                              <CreditCard className="size-3.5" /> {t("payStatementBtn")}
+                            </Button>
+                          )}
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-7 px-2 text-xs"
+                          aria-label={tf("downloadStatementPdfAria", { period: periodLabel })}
+                          onClick={() => void downloadAccountStatementPdf(data, acc, cycle)}
+                        >
+                          <Printer className="size-3.5" /> {t("pdfShort")}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-7 px-2 text-xs"
+                          aria-label={tf("downloadStatementExcelAria", { period: periodLabel })}
+                          onClick={() => void exportAccountStatementExcel(data, acc, cycle)}
+                        >
+                          <FileSpreadsheet className="size-3.5" /> {t("excelShort")}
+                        </Button>
+                      </div>
+                    </div>
+                    {expanded && (
+                      <ul className="divide-y divide-border px-3">
+                        {cycle.transactions.map(renderTxRow)}
+                      </ul>
+                    )}
+                  </section>
+                );
+              })}
+            </div>
+          );
+        })()}
       </Panel>
       <PinVerifyDialog
         open={bulkPinOpen}
@@ -740,11 +921,17 @@ function AccountLedger() {
         open={txOpen}
         onOpenChange={(o) => {
           setTxOpen(o);
-          if (!o) setEditing(undefined);
+          if (!o) {
+            setEditing(undefined);
+            setDefaultToAccountId(undefined);
+            setDefaultStatementPeriodId(undefined);
+          }
         }}
         initial={editing}
-        defaultAccountId={acc.id}
+        defaultAccountId={defaultToAccountId ? undefined : acc.id}
+        defaultToAccountId={defaultToAccountId}
         defaultKind={defaultKind}
+        defaultStatementPeriodId={defaultStatementPeriodId}
       />
       <TransactionDetailDialog
         tx={detailTx}

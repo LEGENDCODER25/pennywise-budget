@@ -3,6 +3,7 @@ import {
   accountBalance,
   accountEffect,
   accountSplitRemaining,
+  accountStatementCycles,
   addYearsYmd,
   applyAtmMoneyInput,
   applyDefaultSetup,
@@ -85,6 +86,8 @@ import {
   sortTransactionsDesc,
   spendingBreakdown,
   splitLentId,
+  statementPeriodForDate,
+  statementPeriodLabelForTx,
   subcategoryTransactions,
   tagBreakdown,
   toCSV,
@@ -2621,5 +2624,182 @@ describe("Merchant / Commission Agent Loan (Arhtiya Loan)", () => {
     expect(accountBalance(deleted, "chk")).toBe(1800);
     expect(accountBalance(deleted, "cash")).toBe(100);
     expect(accountBalance(deleted, "cc")).toBe(-200);
+  });
+
+  it("groups monthly statement cycles with month-end clamping and tracks credit card statement vs general payments", () => {
+    setActiveCurrency("USD");
+    // Mid-month statement day 15 -> 16th of prior month through 15th of current month
+    expect(statementPeriodForDate(15, "2026-03-10")).toEqual({
+      id: "2026-03-15",
+      startDate: "2026-02-16",
+      endDate: "2026-03-15",
+    });
+    expect(statementPeriodForDate(15, "2026-03-16")).toEqual({
+      id: "2026-04-15",
+      startDate: "2026-03-16",
+      endDate: "2026-04-15",
+    });
+
+    // Shorter month clamping (statementDay 31 in Feb non-leap & leap years)
+    expect(statementPeriodForDate(31, "2025-02-28")).toEqual({
+      id: "2025-02-28",
+      startDate: "2025-02-01",
+      endDate: "2025-02-28",
+    });
+    expect(statementPeriodForDate(31, "2024-02-29")).toEqual({
+      id: "2024-02-29",
+      startDate: "2024-02-01",
+      endDate: "2024-02-29",
+    });
+    expect(statementPeriodForDate(30, "2025-03-01")).toEqual({
+      id: "2025-03-30",
+      startDate: "2025-03-01",
+      endDate: "2025-03-30",
+    });
+
+    const base = data();
+    const d: FinanceData = {
+      ...base,
+      accounts: [
+        {
+          id: "chk",
+          name: "Farm Checking",
+          type: "checking",
+          openingBalance: 2000,
+          statementDay: 15,
+        },
+        { id: "cash-flat", name: "Petty Cash", type: "cash", openingBalance: 500 },
+        { id: "cc", name: "Agri Card", type: "credit", openingBalance: 0, statementDay: 15 },
+      ],
+      transactions: [
+        {
+          id: "t1",
+          accountId: "cc",
+          date: "2026-02-20",
+          description: "Seeds",
+          kind: "expense",
+          amount: 300,
+          splits: [{ categoryId: "c", amount: 300 }],
+          tags: [],
+        },
+        {
+          id: "t2",
+          accountId: "cc",
+          date: "2026-03-10",
+          description: "Fertilizer",
+          kind: "expense",
+          amount: 200,
+          splits: [{ categoryId: "c", amount: 200 }],
+          tags: [],
+        },
+        {
+          id: "t3",
+          accountId: "cc",
+          date: "2026-03-20",
+          description: "Diesel",
+          kind: "expense",
+          amount: 100,
+          splits: [{ categoryId: "c", amount: 100 }],
+          tags: [],
+        },
+        // Partial payment ($200) toward Feb 16 – Mar 15 statement recorded during Mar 16 – Apr 15 cycle
+        {
+          id: "p1",
+          accountId: "chk",
+          toAccountId: "cc",
+          statementPeriodId: "2026-03-15",
+          date: "2026-03-25",
+          description: "Partial Card Payment",
+          kind: "transfer",
+          amount: 200,
+          splits: [],
+          tags: [],
+        },
+        // General payment ($50) not tied to any specific statement cycle
+        {
+          id: "p-gen",
+          accountId: "chk",
+          toAccountId: "cc",
+          date: "2026-03-26",
+          description: "General Card Payment",
+          kind: "transfer",
+          amount: 50,
+          splits: [],
+          tags: [],
+        },
+      ],
+    };
+
+    // Fallback rule: account without statementDay produces no statement cycles
+    expect(accountStatementCycles(d, "cash-flat")).toEqual([]);
+
+    // Checking account cycles (with statementDay 15)
+    const chkCycles = accountStatementCycles(d, "chk");
+    expect(chkCycles).toHaveLength(1);
+    expect(chkCycles[0]).toMatchObject({
+      id: "2026-04-15",
+      startDate: "2026-03-16",
+      endDate: "2026-04-15",
+      startingBalance: 2000,
+      periodNet: -250,
+      endingBalance: 1750,
+    });
+    expect(accountBalance(d, "chk")).toBe(1750);
+
+    // Credit card cycles (newest first)
+    const ccCycles = accountStatementCycles(d, "cc");
+    expect(ccCycles).toHaveLength(2);
+    expect(ccCycles[0]).toMatchObject({
+      id: "2026-04-15",
+      startDate: "2026-03-16",
+      endDate: "2026-04-15",
+      statementOwed: 100,
+      paidTowardStatement: 0,
+      remainingStatementBalance: 100,
+      paymentStatus: "unpaid",
+    });
+    expect(ccCycles[1]).toMatchObject({
+      id: "2026-03-15",
+      startDate: "2026-02-16",
+      endDate: "2026-03-15",
+      statementOwed: 500,
+      paidTowardStatement: 200,
+      remainingStatementBalance: 300,
+      paymentStatus: "partial",
+    });
+    expect(accountBalance(d, "cc")).toBe(-350); // -600 charges + 200 + 50 payments
+
+    // Paying remaining $300 marks 2026-03-15 statement cycle Paid and adjusts both accounts once
+    const fullyPaid: FinanceData = {
+      ...d,
+      transactions: [
+        ...d.transactions,
+        {
+          id: "p2",
+          accountId: "chk",
+          toAccountId: "cc",
+          statementPeriodId: "2026-03-15",
+          date: "2026-03-28",
+          description: "Final Card Payment",
+          kind: "transfer",
+          amount: 300,
+          splits: [],
+          tags: [],
+        },
+      ],
+    };
+    const cyclesAfter = accountStatementCycles(fullyPaid, "cc");
+    expect(cyclesAfter[1]).toMatchObject({
+      id: "2026-03-15",
+      statementOwed: 500,
+      paidTowardStatement: 500,
+      remainingStatementBalance: 0,
+      paymentStatus: "paid",
+    });
+    expect(accountBalance(fullyPaid, "chk")).toBe(1450);
+    expect(accountBalance(fullyPaid, "cc")).toBe(-50);
+    expect(statementPeriodLabelForTx(fullyPaid, fullyPaid.transactions[3]!)).toBe(
+      "2026-02-16 – 2026-03-15",
+    );
   });
 });

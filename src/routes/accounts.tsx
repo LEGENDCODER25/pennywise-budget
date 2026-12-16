@@ -162,9 +162,11 @@ function Accounts() {
   };
   const dueNum = Number(dueDay);
   const dueOk = dueDay === "" || (Number.isInteger(dueNum) && dueNum >= 1 && dueNum <= 31);
+  const supportsStatementDay =
+    type === "credit" || type === "checking" || type === "savings" || type === "cash";
   const statementNum = Number(statementDay);
   const statementOk =
-    type !== "credit" ||
+    !supportsStatementDay ||
     statementDay === "" ||
     (Number.isInteger(statementNum) && statementNum >= 1 && statementNum <= 31);
   const save = () => {
@@ -196,7 +198,7 @@ function Accounts() {
       defaultMode,
       includeInTotal,
       ...(type === "payable" && lender.trim() ? { lender: lender.trim() } : {}),
-      ...(type === "credit" && statementDay ? { statementDay: statementNum } : {}),
+      ...(supportsStatementDay && statementDay ? { statementDay: statementNum } : {}),
       ...(dueDay ? { dueDay: dueNum, reminderSound: sound } : {}),
       ...(!editId ? { source: "custom" as const } : {}),
     };
@@ -325,9 +327,11 @@ function Accounts() {
             <option value="income">{t("income")}</option>
           </NativeSelect>
         </div>
-        {type === "credit" && (
+        {supportsStatementDay && (
           <div className="space-y-1.5">
-            <Label htmlFor="acc-statement">{t("statementDateOpt")}</Label>
+            <Label htmlFor="acc-statement">
+              {type === "credit" ? t("statementDateOpt") : t("monthlyStatementDayOpt")}
+            </Label>
             <Input
               id="acc-statement"
               className="num"

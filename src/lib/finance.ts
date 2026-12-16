@@ -29,7 +29,7 @@ export interface Account {
   personId?: string;
   /** Day of month (1-31) a payment is due; enables reminders. */
   dueDay?: number;
-  /** Day of month (1-31) a credit card statement closes. */
+  /** Day of month (1-31) a monthly statement closes (credit card, bank, or cash). */
   statementDay?: number;
   reminderSound?: ReminderSound;
   /** Key from ACCOUNT_ICONS shown next to the account. */
@@ -166,6 +166,8 @@ export interface Transaction {
   arhtiyaPaymentId?: string;
   /** Display payment type label for Arhtiya loan transactions. */
   arhtiyaPaymentType?: "Arhtiya Loan Repayment" | "Arhtiya Loan Disbursement";
+  /** Target credit card statement cycle closing date (YYYY-MM-DD) for statement-specific payments. */
+  statementPeriodId?: string;
 }
 export interface Debt {
   id: string;
@@ -1633,6 +1635,144 @@ export function nextDueDate(dueDay: number, today: string) {
 }
 export const daysBetween = (a: string, b: string) =>
   Math.round((parse(b).getTime() - parse(a).getTime()) / 86400000);
+
+export interface StatementPeriodRange {
+  id: string;
+  startDate: string;
+  endDate: string;
+}
+
+export interface StatementCycle {
+  id: string;
+  startDate: string;
+  endDate: string;
+  transactions: Transaction[];
+  periodNet: number;
+  startingBalance: number;
+  endingBalance: number;
+  statementOwed: number;
+  paidTowardStatement: number;
+  remainingStatementBalance: number;
+  paymentStatus: "none" | "unpaid" | "partial" | "paid";
+}
+
+function clampedMonthDate(year: number, month0: number, day: number): string {
+  const norm = new Date(Date.UTC(year, month0, 1));
+  const y = norm.getUTCFullYear();
+  const m = norm.getUTCMonth();
+  const clamped = Math.min(Math.max(1, Math.trunc(day)), daysIn(y, m));
+  return ymd(new Date(Date.UTC(y, m, clamped)));
+}
+
+/** Returns the monthly statement cycle (startDate..endDate) containing `dateStr` for a configured closing day (1–31). */
+export function statementPeriodForDate(
+  statementDay: number,
+  dateStr: string,
+): StatementPeriodRange {
+  const d = parse(dateStr);
+  const y = d.getUTCFullYear();
+  const m = d.getUTCMonth();
+  const thisClose = clampedMonthDate(y, m, statementDay);
+  if (dateStr <= thisClose) {
+    const prevClose = clampedMonthDate(y, m - 1, statementDay);
+    return {
+      id: thisClose,
+      startDate: addDaysYmd(prevClose, 1),
+      endDate: thisClose,
+    };
+  }
+  const nextClose = clampedMonthDate(y, m + 1, statementDay);
+  return {
+    id: nextClose,
+    startDate: addDaysYmd(thisClose, 1),
+    endDate: nextClose,
+  };
+}
+
+/** Groups an account's transactions into newest-first monthly statement cycles when `account.statementDay` is set. */
+export function accountStatementCycles(
+  data: FinanceData,
+  accountId: string,
+  excludeTxId?: string,
+): StatementCycle[] {
+  const acc = data.accounts.find((a) => a.id === accountId);
+  if (!acc || !acc.statementDay || acc.statementDay < 1) return [];
+  const statementDay = acc.statementDay;
+  const allAccTxs = data.transactions.filter((tx) => transactionTouchesAccount(tx, accountId));
+  if (allAccTxs.length === 0) return [];
+  const sortedDesc = sortTransactionsDesc(allAccTxs, data.transactions);
+  const balances = runningBalances(data, accountId);
+
+  const buckets = new Map<string, { range: StatementPeriodRange; txs: Transaction[] }>();
+  for (const tx of sortedDesc) {
+    const range = statementPeriodForDate(statementDay, tx.date);
+    const existing = buckets.get(range.id);
+    if (existing) existing.txs.push(tx);
+    else buckets.set(range.id, { range, txs: [tx] });
+  }
+
+  return [...buckets.values()]
+    .sort((a, b) => b.range.endDate.localeCompare(a.range.endDate))
+    .map(({ range, txs }) => {
+      const periodNetCents = txs.reduce((s, tx) => s + cents(accountEffect(tx, accountId)), 0);
+      const endingBalance = balances.get(txs[0]!.id) ?? acc.openingBalance;
+      const startingBalance = (cents(endingBalance) - periodNetCents) / 100;
+
+      const nonPaymentNetCents = txs
+        .filter((tx) => !(tx.kind === "transfer" && tx.toAccountId === accountId))
+        .reduce((s, tx) => s + cents(accountEffect(tx, accountId)), 0);
+      const statementOwedCents = acc.type === "credit" ? Math.max(0, -nonPaymentNetCents) : 0;
+
+      const paidTowardCents =
+        acc.type === "credit"
+          ? allAccTxs
+              .filter(
+                (tx) =>
+                  tx.id !== excludeTxId &&
+                  tx.statementPeriodId === range.id &&
+                  accountEffect(tx, accountId) > 0,
+              )
+              .reduce((s, tx) => s + cents(accountEffect(tx, accountId)), 0)
+          : 0;
+
+      const remainingCents = Math.max(0, statementOwedCents - paidTowardCents);
+      const paymentStatus: StatementCycle["paymentStatus"] =
+        acc.type !== "credit" || statementOwedCents === 0
+          ? "none"
+          : remainingCents === 0
+            ? "paid"
+            : paidTowardCents > 0
+              ? "partial"
+              : "unpaid";
+
+      return {
+        id: range.id,
+        startDate: range.startDate,
+        endDate: range.endDate,
+        transactions: txs,
+        periodNet: periodNetCents / 100,
+        startingBalance,
+        endingBalance,
+        statementOwed: statementOwedCents / 100,
+        paidTowardStatement: paidTowardCents / 100,
+        remainingStatementBalance: remainingCents / 100,
+        paymentStatus,
+      };
+    });
+}
+
+/** Resolves a human-readable statement period range (`YYYY-MM-DD – YYYY-MM-DD`) for a statement-linked transaction. */
+export function statementPeriodLabelForTx(data: FinanceData, tx: Transaction): string | null {
+  if (!tx.statementPeriodId) return null;
+  const targetAcc = tx.toAccountId
+    ? data.accounts.find((a) => a.id === tx.toAccountId)
+    : data.accounts.find((a) => a.id === tx.accountId);
+  if (targetAcc?.statementDay) {
+    const r = statementPeriodForDate(targetAcc.statementDay, tx.statementPeriodId);
+    return `${r.startDate} – ${r.endDate}`;
+  }
+  return tx.statementPeriodId;
+}
 
 const icsText = (s: string) => s.replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\n/g, "\\n");
 export function icsReminder(account: Account, today: string, stamp = new Date()) {

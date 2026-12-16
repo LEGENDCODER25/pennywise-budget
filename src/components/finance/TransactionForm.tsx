@@ -7,7 +7,9 @@ import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
+  accountBalance,
   accountSplitRemaining,
+  accountStatementCycles,
   advance,
   canReturn,
   categoryLabel,
@@ -111,13 +113,17 @@ export function TransactionDialog({
   onOpenChange,
   initial,
   defaultAccountId,
+  defaultToAccountId,
   defaultKind,
+  defaultStatementPeriodId,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   initial?: Transaction | undefined;
   defaultAccountId?: string | undefined;
+  defaultToAccountId?: string | undefined;
   defaultKind?: TxKind | undefined;
+  defaultStatementPeriodId?: string | undefined;
 }) {
   const { t } = useT();
   return (
@@ -130,10 +136,12 @@ export function TransactionDialog({
         </DialogHeader>
         {open && (
           <TxForm
-            key={`${initial?.id ?? "new"}-${defaultAccountId ?? ""}-${defaultKind ?? ""}`}
+            key={`${initial?.id ?? "new"}-${defaultAccountId ?? ""}-${defaultToAccountId ?? ""}-${defaultKind ?? ""}-${defaultStatementPeriodId ?? ""}`}
             initial={initial}
             defaultAccountId={defaultAccountId}
+            defaultToAccountId={defaultToAccountId}
             defaultKind={defaultKind}
+            defaultStatementPeriodId={defaultStatementPeriodId}
             onDone={() => onOpenChange(false)}
           />
         )}
@@ -145,12 +153,16 @@ export function TransactionDialog({
 function TxForm({
   initial,
   defaultAccountId,
+  defaultToAccountId,
   defaultKind,
+  defaultStatementPeriodId,
   onDone,
 }: {
   initial?: Transaction | undefined;
   defaultAccountId?: string | undefined;
+  defaultToAccountId?: string | undefined;
   defaultKind?: TxKind | undefined;
+  defaultStatementPeriodId?: string | undefined;
   onDone: () => void;
 }) {
   const { data, update } = useFinance();
@@ -173,21 +185,58 @@ function TxForm({
 
   const shownAccounts = visibleAccounts(data);
   const shownCategories = visibleCategories(data);
+  const fallbackPayFromAcc = defaultToAccountId
+    ? (shownAccounts.find(
+        (a) =>
+          a.id !== defaultToAccountId &&
+          (a.type === "checking" || a.type === "savings" || a.type === "cash"),
+      ) ??
+      shownAccounts.find((a) => a.id !== defaultToAccountId) ??
+      data.accounts.find((a) => a.id !== defaultToAccountId))
+    : undefined;
   const initialAccId =
-    initial?.accountId ?? defaultAccountId ?? shownAccounts[0]?.id ?? data.accounts[0]?.id ?? "";
+    initial?.accountId ??
+    defaultAccountId ??
+    fallbackPayFromAcc?.id ??
+    shownAccounts[0]?.id ??
+    data.accounts[0]?.id ??
+    "";
   const initialAcc = data.accounts.find((a) => a.id === initialAccId);
+  const initialStmtCycle =
+    !initial && defaultToAccountId && defaultStatementPeriodId
+      ? accountStatementCycles(data, defaultToAccountId).find(
+          (c) => c.id === defaultStatementPeriodId,
+        )
+      : undefined;
   const [accountId, setAccountId] = useState(initialAccId);
   const [date, setDate] = useState(initial?.date ?? today());
   const [time, setTime] = useState(initial ? (initial.time ?? "") : nowTime());
-  const [description, setDescription] = useState(initial?.description ?? "");
+  const [description, setDescription] = useState(
+    initial?.description ??
+      (defaultToAccountId
+        ? `${data.accounts.find((a) => a.id === defaultToAccountId)?.name ?? ""} Payment`.trim()
+        : ""),
+  );
   const [kind, setKind] = useState<TxKind>(
     initial?.kind ?? defaultKind ?? initialAcc?.defaultMode ?? "expense",
   );
-  const [amount, setAmount] = useState(initial ? formatMoneyInput(initial.amount) : "0.00");
+  const [amount, setAmount] = useState(
+    initial
+      ? formatMoneyInput(initial.amount)
+      : initialStmtCycle
+        ? formatMoneyInput(initialStmtCycle.remainingStatementBalance)
+        : "0.00",
+  );
   const [tags, setTags] = useState(initial?.tags.join(", ") ?? "");
   const [comment, setComment] = useState(initial?.comment ?? "");
   const [debtId, setDebtId] = useState(initial?.debtId ?? "");
-  const [toAccountId, setToAccount] = useState(initial?.toAccountId ?? "");
+  const [toAccountId, setToAccount] = useState(initial?.toAccountId ?? defaultToAccountId ?? "");
+  const [cardPayMode, setCardPayMode] = useState<"general" | "statement">(
+    initial?.statementPeriodId || defaultStatementPeriodId ? "statement" : "general",
+  );
+  const [statementPeriodId, setStatementPeriodId] = useState(
+    initial?.statementPeriodId ?? defaultStatementPeriodId ?? "",
+  );
   const [originalBorrowId, setOriginalBorrow] = useState(initial?.originalTransactionId ?? "");
   const [originalExpenseId, setOriginalExpense] = useState(initial?.originalExpenseId ?? "");
   const [direction, setDirection] = useState<"" | "credit" | "debit">(initial?.direction ?? "");
@@ -310,6 +359,20 @@ function TxForm({
       : undefined;
   const isRepayment =
     isTransfer && data.accounts.some((a) => a.id === toAccountId && a.type === "payable");
+  const targetCreditAcc = isTransfer
+    ? data.accounts.find((a) => a.id === toAccountId && a.type === "credit")
+    : undefined;
+  const isCardPayment = !!targetCreditAcc;
+  const cardCycles = targetCreditAcc
+    ? accountStatementCycles(data, targetCreditAcc.id, initial?.id)
+    : [];
+  const payableCardCycles = cardCycles.filter(
+    (c) => c.statementOwed > 0 || c.id === statementPeriodId,
+  );
+  const selectorCardCycles = payableCardCycles.length > 0 ? payableCardCycles : cardCycles;
+  const selectedCardCycle = selectorCardCycles.find((c) => c.id === statementPeriodId);
+  const overallCardBalance = targetCreditAcc ? accountBalance(data, targetCreditAcc.id) : 0;
+
   const borrows = isRepayment ? borrowingTransactions(data, toAccountId) : [];
   const repaymentOriginal = borrows.some((tx) => tx.id === originalBorrowId)
     ? originalBorrowId
@@ -333,6 +396,10 @@ function TxForm({
         : hasInvalidCreditLent
           ? "Credit (+) transactions cannot include a Lent split."
           : validateSplits(total, splits);
+  const cardPaymentErr =
+    isCardPayment && cardPayMode === "statement" && !statementPeriodId
+      ? "Choose a statement period."
+      : null;
   const error =
     !(canSplitAccount && accountSplit) && !accountId
       ? "Add an account first."
@@ -346,7 +413,7 @@ function TxForm({
               ? "A split needs at least two lines."
               : isRepayment && borrows.length > 0 && !repaymentOriginal
                 ? "Choose the original borrowing."
-                : (accountSplitError ?? returnErr ?? splitError);
+                : (cardPaymentErr ?? accountSplitError ?? returnErr ?? splitError);
   const remaining = splitRemaining(total, splits);
 
   const setAccountRow = (key: string, patch: Partial<AccountRow>) =>
@@ -409,7 +476,16 @@ function TxForm({
       amount: Math.round(total * 100) / 100,
       splits: savedSplits,
       includeInTotal,
-      ...(isTransfer ? { toAccountId } : !noCats && direction ? { direction } : {}),
+      ...(isTransfer
+        ? {
+            toAccountId,
+            ...(isCardPayment && cardPayMode === "statement" && statementPeriodId
+              ? { statementPeriodId }
+              : {}),
+          }
+        : !noCats && direction
+          ? { direction }
+          : {}),
       ...(noCats && kind !== "transfer" && borrower.trim() ? { borrower: borrower.trim() } : {}),
       ...(noCats && kind !== "transfer" && personId ? { personId } : {}),
       ...(kind === "collection" && initial?.lentId ? { lentId: initial.lentId } : {}),
@@ -661,7 +737,30 @@ function TxForm({
             <NativeSelect
               id="tx-to"
               value={toAccountId}
-              onChange={(e) => setToAccount(e.target.value)}
+              onChange={(e) => {
+                const nextTo = e.target.value;
+                setToAccount(nextTo);
+                const nextCard = data.accounts.find((a) => a.id === nextTo && a.type === "credit");
+                if (!nextCard) {
+                  setCardPayMode("general");
+                  setStatementPeriodId("");
+                } else {
+                  const cycles = accountStatementCycles(data, nextCard.id, initial?.id);
+                  const eligible = cycles.filter((c) => c.statementOwed > 0);
+                  const firstUnpaid =
+                    eligible.find((c) => c.remainingStatementBalance > 0) ??
+                    eligible[0] ??
+                    cycles[0];
+                  if (cardPayMode === "statement") {
+                    setStatementPeriodId(firstUnpaid?.id ?? "");
+                    if (firstUnpaid && firstUnpaid.remainingStatementBalance > 0) {
+                      setAmount(formatMoneyInput(firstUnpaid.remainingStatementBalance));
+                    }
+                  } else {
+                    setStatementPeriodId("");
+                  }
+                }
+              }}
             >
               <option value="">{t("chooseAccountOpt")}</option>
               {(toAccountId && !shownAccounts.some((a) => a.id === toAccountId)
@@ -675,6 +774,117 @@ function TxForm({
                   </option>
                 ))}
             </NativeSelect>
+          </div>
+        )}
+        {isCardPayment && (
+          <div
+            data-testid="card-payment-section"
+            className="space-y-2.5 rounded-md border border-border bg-muted/30 p-3 sm:col-span-2"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-sm font-medium">{t("creditCardPaymentLabel")}</span>
+              <div
+                role="group"
+                aria-label={t("creditCardPaymentModeAria")}
+                className="grid grid-cols-2 gap-1 rounded-md bg-muted p-0.5 text-xs"
+              >
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={cardPayMode === "statement" ? "secondary" : "ghost"}
+                  onClick={() => {
+                    setCardPayMode("statement");
+                    const fallbackCycle =
+                      selectorCardCycles.find((c) => c.remainingStatementBalance > 0) ??
+                      selectorCardCycles[0];
+                    const nextId = selectedCardCycle?.id ?? fallbackCycle?.id ?? "";
+                    setStatementPeriodId(nextId);
+                    const targetCycle = selectorCardCycles.find((c) => c.id === nextId);
+                    if (targetCycle) {
+                      setAmount(formatMoneyInput(targetCycle.remainingStatementBalance));
+                    }
+                  }}
+                >
+                  {t("paySpecificStatement")}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={cardPayMode === "general" ? "secondary" : "ghost"}
+                  onClick={() => {
+                    setCardPayMode("general");
+                    setStatementPeriodId("");
+                  }}
+                >
+                  {t("generalPayment")}
+                </Button>
+              </div>
+            </div>
+            {cardPayMode === "statement" ? (
+              selectorCardCycles.length === 0 ? (
+                <p className="text-xs text-muted-foreground">{t("noCardStatementsHint")}</p>
+              ) : (
+                <div className="space-y-2">
+                  <div className="space-y-1.5">
+                    <FieldLabel htmlFor="tx-statement-period" required>
+                      {t("statementPeriod")}
+                    </FieldLabel>
+                    <NativeSelect
+                      id="tx-statement-period"
+                      value={statementPeriodId}
+                      onChange={(e) => {
+                        const nextId = e.target.value;
+                        setStatementPeriodId(nextId);
+                        const chosen = selectorCardCycles.find((c) => c.id === nextId);
+                        if (chosen) {
+                          setAmount(formatMoneyInput(chosen.remainingStatementBalance));
+                        }
+                      }}
+                    >
+                      <option value="">{t("chooseStatementOpt")}</option>
+                      {selectorCardCycles.map((c) => {
+                        const statusLabel =
+                          c.paymentStatus === "paid"
+                            ? t("paidBadge")
+                            : c.paymentStatus === "partial"
+                              ? t("partiallyPaidBadge")
+                              : t("unpaidBadge");
+                        return (
+                          <option key={c.id} value={c.id}>
+                            {c.startDate} – {c.endDate} · {money(c.remainingStatementBalance)} (
+                            {statusLabel})
+                          </option>
+                        );
+                      })}
+                    </NativeSelect>
+                  </div>
+                  {selectedCardCycle && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                      <span>
+                        {t("statementTotalLabel")}:{" "}
+                        <strong className="num text-foreground">
+                          {money(selectedCardCycle.statementOwed)}
+                        </strong>
+                      </span>
+                      <span>
+                        {t("remainingStatementBalance")}:{" "}
+                        <strong className="num text-foreground">
+                          {money(selectedCardCycle.remainingStatementBalance)}
+                        </strong>
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                <span>{t("generalPaymentHint")}</span>
+                <span>
+                  {t("overallCardBalanceLabel")}:{" "}
+                  <strong className="num text-foreground">{money(overallCardBalance)}</strong>
+                </span>
+              </div>
+            )}
           </div>
         )}
         {isRepayment && borrows.length > 0 && (
