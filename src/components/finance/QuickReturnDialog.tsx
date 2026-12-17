@@ -153,7 +153,7 @@ function Form({ expense, kind, onClose }: QuickReturn & { onClose: () => void })
         />
       </div>
       {error && <p className="text-sm text-loss">{translateErr(error)}</p>}
-      <div className="flex justify-end gap-2">
+      <div className="flex justify-end gap-2 pb-10 sm:pb-8">
         <Button variant="outline" onClick={onClose}>
           {t("cancel")}
         </Button>

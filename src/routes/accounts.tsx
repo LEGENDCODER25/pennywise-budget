@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Download, HandCoins, Trash2, Volume2 } from "lucide-react";
+import { Download, FileSpreadsheet, FileText, HandCoins, Trash2, Volume2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -35,7 +35,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { ReorderItems } from "@/components/finance/ReorderItems";
 import { today, useFinance } from "@/lib/finance-store";
 import { formatLang, useT } from "@/lib/i18n";
-import { downloadFullReportBundle } from "@/lib/pdf";
+import { downloadFullReportBundle, downloadPersonLedgerPdf } from "@/lib/pdf";
+import { exportPersonLedgerExcel } from "@/lib/excel";
 import { SOUNDS, playSound } from "@/lib/sounds";
 
 export const Route = createFileRoute("/accounts")({
@@ -394,7 +395,7 @@ function Accounts() {
           <Label htmlFor="acc-include">{t("includeInTotal")}</Label>
           <Switch id="acc-include" checked={includeInTotal} onCheckedChange={setInclude} />
         </div>
-        <div className="flex gap-2">
+        <div className="flex gap-2 pb-8">
           <Button
             onClick={save}
             disabled={!name.trim() || !Number.isFinite(Number(opening)) || !dueOk || !statementOk}
@@ -726,33 +727,61 @@ function Accounts() {
                     )}
                   </div>
                 </Link>
-                {p.personId && p.transactionCount === 0 && p.payables.length === 0 && (
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label={`Delete person account ${p.name}`}
-                    onClick={async () => {
-                      if (
-                        !(await ask({
-                          title: tf("deleteNamedTitle", { name: p.name }),
-                          description: formatLang(
-                            "This person has no transactions.",
-                            "ਇਸ ਵਿਅਕਤੀ ਦਾ ਕੋਈ ਲੈਣ-ਦੇਣ ਨਹੀਂ ਹੈ।",
-                            lang,
-                          ),
-                        }))
-                      )
-                        return;
-                      update((d) => ({
-                        ...d,
-                        personAccounts: d.personAccounts.filter((x) => x.id !== p.personId),
-                      }));
-                      toast(formatLang("Person account removed", "ਵਿਅਕਤੀ ਖਾਤਾ ਹਟਾਇਆ ਗਿਆ", lang));
-                    }}
-                  >
-                    <Trash2 className="size-4" />
-                  </Button>
-                )}
+                <div className="flex items-center gap-1">
+                  {p.transactionCount > 0 && (
+                    <>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 px-2 text-xs"
+                        aria-label={`Export PDF for ${p.name}`}
+                        onClick={() => void downloadPersonLedgerPdf(data, p)}
+                      >
+                        <FileText className="size-3.5" />
+                        <span className="hidden sm:inline">{t("exportPdfBtn")}</span>
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 px-2 text-xs"
+                        aria-label={`Export Excel for ${p.name}`}
+                        onClick={() => void exportPersonLedgerExcel(data, p)}
+                      >
+                        <FileSpreadsheet className="size-3.5" />
+                        <span className="hidden sm:inline">{t("exportExcelBtn")}</span>
+                      </Button>
+                    </>
+                  )}
+                  {p.personId && p.transactionCount === 0 && p.payables.length === 0 && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Delete person account ${p.name}`}
+                      onClick={async () => {
+                        if (
+                          !(await ask({
+                            title: tf("deleteNamedTitle", { name: p.name }),
+                            description: formatLang(
+                              "This person has no transactions.",
+                              "ਇਸ ਵਿਅਕਤੀ ਦਾ ਕੋਈ ਲੈਣ-ਦੇਣ ਨਹੀਂ ਹੈ।",
+                              lang,
+                            ),
+                          }))
+                        )
+                          return;
+                        update((d) => ({
+                          ...d,
+                          personAccounts: d.personAccounts.filter((x) => x.id !== p.personId),
+                        }));
+                        toast(formatLang("Person account removed", "ਵਿਅਕਤੀ ਖਾਤਾ ਹਟਾਇਆ ਗਿਆ", lang));
+                      }}
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
+                  )}
+                </div>
               </li>
             ))}
           </ul>

@@ -6,6 +6,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { X } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { useSwipeDownClose } from "./use-swipe-down-close";
 
 const Sheet = SheetPrimitive.Root;
 
@@ -57,18 +58,45 @@ interface SheetContentProps
 const SheetContent = React.forwardRef<
   React.ElementRef<typeof SheetPrimitive.Content>,
   SheetContentProps
->(({ side = "right", className, children, ...props }, ref) => (
-  <SheetPortal>
-    <SheetOverlay />
-    <SheetPrimitive.Content ref={ref} className={cn(sheetVariants({ side }), className)} {...props}>
-      <SheetPrimitive.Close className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background cursor-pointer transition-opacity hover:opacity-100 focus:outline-hidden focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-secondary">
-        <X className="h-4 w-4" />
-        <span className="sr-only">Close</span>
-      </SheetPrimitive.Close>
-      {children}
-    </SheetPrimitive.Content>
-  </SheetPortal>
-));
+>(({ side = "right", className, children, style, ...props }, ref) => {
+  const closeRef = React.useRef<HTMLButtonElement>(null);
+  const { dragY, dragging, handleProps } = useSwipeDownClose(() => {
+    closeRef.current?.click();
+  });
+
+  return (
+    <SheetPortal>
+      <SheetOverlay />
+      <SheetPrimitive.Content
+        ref={ref}
+        style={{
+          ...style,
+          transform: dragY > 0 ? `translateY(${dragY}px)` : style?.transform,
+          transition: dragging ? "none" : (style?.transition ?? "transform 180ms ease-out"),
+        }}
+        className={cn(sheetVariants({ side }), className)}
+        {...props}
+      >
+        <div
+          data-testid="sheet-swipe-handle"
+          aria-hidden="true"
+          {...handleProps}
+          className="-mx-4 -mt-4 mb-2 flex cursor-grab touch-none select-none items-center justify-center pt-2.5 pb-1 active:cursor-grabbing"
+        >
+          <span className="h-1.5 w-11 rounded-full bg-muted-foreground/35" />
+        </div>
+        <SheetPrimitive.Close
+          ref={closeRef}
+          className="absolute right-4 top-4 z-10 rounded-sm opacity-70 ring-offset-background cursor-pointer transition-opacity hover:opacity-100 focus:outline-hidden focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-secondary"
+        >
+          <X className="h-4 w-4" />
+          <span className="sr-only">Close</span>
+        </SheetPrimitive.Close>
+        {children}
+      </SheetPrimitive.Content>
+    </SheetPortal>
+  );
+});
 SheetContent.displayName = SheetPrimitive.Content.displayName;
 
 const SheetHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (

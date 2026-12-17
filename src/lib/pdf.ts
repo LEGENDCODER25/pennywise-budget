@@ -25,6 +25,7 @@ import {
   KIND_LABEL,
   money,
   netWorth,
+  personTransactionExportRows,
   runningBalances,
   signed,
   sortTransactionsDesc,
@@ -36,6 +37,7 @@ import {
   type CropLimit,
   type Debt,
   type FinanceData,
+  type PersonAccountSummary,
   type StatementCycle,
   type Transaction,
 } from "./finance";
@@ -733,4 +735,90 @@ export async function downloadFullReportBundle(
 ) {
   await downloadFullReportPdf(data, txs, fileBase);
   await exportExcel(data, txs, `${fileBase}.xlsx`);
+}
+
+export async function downloadPersonLedgerPdf(
+  data: FinanceData,
+  summary: PersonAccountSummary,
+  selectedRowIds?: ReadonlySet<string>,
+) {
+  const allRows = personTransactionExportRows(data, summary);
+  const rows = selectedRowIds
+    ? personTransactionExportRows(data, summary, selectedRowIds)
+    : allRows;
+  const isFiltered = Boolean(selectedRowIds);
+  const selectedTotal = rows.reduce((s, r) => s + Math.round(r.amount * 100), 0) / 100;
+
+  const { doc, autoTable, nextY } = await createPdf(
+    `Ledgerly — ${safeText(summary.name)}`,
+    isFiltered
+      ? `Lent & Borrow Statement · ${rows.length} of ${allRows.length} selected transactions · Exported ${todayStamp()}`
+      : `Lent & Borrow Statement · ${rows.length} transactions · Exported ${todayStamp()}`,
+  );
+
+  const summaryRows: string[][] = [["Person Name", safeText(summary.name)]];
+  if (
+    summary.lentTotal > 0 ||
+    rows.some((r) => r.section === "lent" || r.section === "collection")
+  ) {
+    summaryRows.push(
+      ["Total Lent", pdfMoney(summary.lentTotal)],
+      ["Total Collected", pdfMoney(summary.collectedTotal)],
+      ["Pending to Collect", pdfMoney(summary.lentRemaining)],
+    );
+  }
+  if (
+    summary.borrowedTotal > 0 ||
+    rows.some((r) => r.section === "borrow" || r.section === "payback" || r.section === "opening")
+  ) {
+    summaryRows.push(
+      ["Total Borrowed", pdfMoney(summary.borrowedTotal)],
+      ["Total Paid Back", pdfMoney(summary.paidBackTotal)],
+      ["Remaining Owed", pdfMoney(summary.borrowedRemaining)],
+    );
+  }
+  summaryRows.push([
+    "Net Balance",
+    summary.netBalance === 0 && summary.transactionCount > 0
+      ? "Settled"
+      : summary.netBalance > 0
+        ? `${pdfMoney(summary.netBalance)} (They owe you)`
+        : `${pdfMoney(Math.abs(summary.netBalance))} (You owe them)`,
+  ]);
+  if (isFiltered) {
+    summaryRows.push(
+      ["Selected Transactions", String(rows.length)],
+      ["Selected Subtotal", pdfMoney(selectedTotal)],
+    );
+  }
+
+  autoTable(doc, {
+    startY: 78,
+    head: [["Summary", "Value"]],
+    body: summaryRows,
+    theme: "grid",
+    headStyles: { fillColor: [30, 58, 138] },
+    styles: { fontSize: 9 },
+  });
+
+  const y = sectionHeading(doc, isFiltered ? "Selected Transactions" : "Transactions", nextY());
+  autoTable(doc, {
+    startY: y,
+    head: [["Date & Time", "Type", "Description", "Account", "Amount", "Notes"]],
+    body: rows.length
+      ? rows.map((r) => [
+          r.date ? formatTxDateTime(r.date, r.time) : "Opening",
+          r.typeEn,
+          safeText(r.description),
+          safeText(r.accountName),
+          pdfMoney(r.amount),
+          safeText(r.note || "—"),
+        ])
+      : [["—", "—", "No transactions", "—", "—", "—"]],
+    theme: "striped",
+    headStyles: { fillColor: [30, 58, 138] },
+    styles: { fontSize: 8.5 },
+  });
+
+  doc.save(`${slug(summary.name)}-lent-borrow${isFiltered ? "-selected" : ""}-${todayStamp()}.pdf`);
 }

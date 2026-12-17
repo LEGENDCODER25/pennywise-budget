@@ -128,7 +128,12 @@ export function TransactionDialog({
   const { t } = useT();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-xl">
+      <DialogContent
+        className="max-h-[92vh] overflow-y-auto sm:max-w-xl"
+        onOpenAutoFocus={(e) => {
+          if (!initial) e.preventDefault();
+        }}
+      >
         <DialogHeader>
           <DialogTitle className="font-display text-2xl">
             {initial ? t("editTransaction") : t("newTransaction")}
@@ -194,14 +199,19 @@ function TxForm({
       shownAccounts.find((a) => a.id !== defaultToAccountId) ??
       data.accounts.find((a) => a.id !== defaultToAccountId))
     : undefined;
+  const savedDefaultAccountId =
+    data.settings.defaultAccountId &&
+    shownAccounts.some((a) => a.id === data.settings.defaultAccountId)
+      ? data.settings.defaultAccountId
+      : undefined;
   const initialAccId =
     initial?.accountId ??
     defaultAccountId ??
     fallbackPayFromAcc?.id ??
+    savedDefaultAccountId ??
     shownAccounts[0]?.id ??
     data.accounts[0]?.id ??
     "";
-  const initialAcc = data.accounts.find((a) => a.id === initialAccId);
   const initialStmtCycle =
     !initial && defaultToAccountId && defaultStatementPeriodId
       ? accountStatementCycles(data, defaultToAccountId).find(
@@ -217,9 +227,7 @@ function TxForm({
         ? `${data.accounts.find((a) => a.id === defaultToAccountId)?.name ?? ""} Payment`.trim()
         : ""),
   );
-  const [kind, setKind] = useState<TxKind>(
-    initial?.kind ?? defaultKind ?? initialAcc?.defaultMode ?? "expense",
-  );
+  const [kind, setKind] = useState<TxKind>(initial?.kind ?? defaultKind ?? "expense");
   const [amount, setAmount] = useState(
     initial
       ? formatMoneyInput(initial.amount)
@@ -1294,7 +1302,7 @@ function TxForm({
       </div>
 
       {error && <p className="text-sm text-loss">{translateErr(error)}</p>}
-      <div className="flex justify-end gap-2">
+      <div className="flex justify-end gap-2 pb-10 sm:pb-8">
         <Button variant="outline" onClick={onDone}>
           {t("cancel")}
         </Button>

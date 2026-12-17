@@ -12,17 +12,21 @@ const exportMocks = vi.hoisted(() => ({
   downloadAccountPdf: vi.fn(async (..._args: unknown[]) => undefined),
   downloadAccountStatementPdf: vi.fn(async (..._args: unknown[]) => undefined),
   downloadFullReportBundle: vi.fn(async (..._args: unknown[]) => undefined),
+  downloadPersonLedgerPdf: vi.fn(async (..._args: unknown[]) => undefined),
   exportAccountStatementExcel: vi.fn(async (..._args: unknown[]) => undefined),
+  exportPersonLedgerExcel: vi.fn(async (..._args: unknown[]) => undefined),
 }));
 
 vi.mock("@/lib/pdf", () => ({
   downloadAccountPdf: exportMocks.downloadAccountPdf,
   downloadAccountStatementPdf: exportMocks.downloadAccountStatementPdf,
   downloadFullReportBundle: exportMocks.downloadFullReportBundle,
+  downloadPersonLedgerPdf: exportMocks.downloadPersonLedgerPdf,
 }));
 
 vi.mock("@/lib/excel", () => ({
   exportAccountStatementExcel: exportMocks.exportAccountStatementExcel,
+  exportPersonLedgerExcel: exportMocks.exportPersonLedgerExcel,
 }));
 
 vi.mock("@tanstack/react-router", async (importOriginal) => {

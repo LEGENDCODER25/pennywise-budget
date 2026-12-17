@@ -565,7 +565,7 @@ export function ArhtiyaLoanFormFields({
         {!accountValid && <p className="text-xs text-loss">{t("depositPayAccountReqErr")}</p>}
       </div>
 
-      <div className="flex flex-wrap gap-2 pt-1">
+      <div className="flex flex-wrap gap-2 pt-1 pb-8">
         <Button type="button" onClick={save} disabled={!canSave}>
           {editId ? t("save") : t("addArhtiyaLoanBtn")}
         </Button>

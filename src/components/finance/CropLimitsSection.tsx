@@ -1244,7 +1244,7 @@ function CropLimitActionForm({
 
       <div
         data-testid="crop-modal-footer"
-        className="sticky bottom-0 z-10 border-t border-border bg-background/95 px-5 py-3.5 backdrop-blur"
+        className="sticky bottom-0 z-10 border-t border-border bg-background/95 px-5 pt-3.5 pb-8 backdrop-blur"
       >
         {kind === "transfer" ? (
           <div className="flex flex-wrap justify-end gap-2">

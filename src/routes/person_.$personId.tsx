@@ -1,9 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { ArrowLeft, HandCoins, Trash2 } from "lucide-react";
+import { ArrowLeft, FileSpreadsheet, FileText, HandCoins, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Amount, PageTitle, Panel } from "@/components/finance/AppShell";
 import {
   CollectionDialog,
@@ -25,12 +26,15 @@ import {
   payableOwed,
   paybacks,
   personAccountSummaries,
+  personTransactionExportRows,
   sortTransactionsDesc,
   type Account,
   type Transaction,
 } from "@/lib/finance";
 import { today, useFinance } from "@/lib/finance-store";
 import { formatLang, useT } from "@/lib/i18n";
+import { exportPersonLedgerExcel } from "@/lib/excel";
+import { downloadPersonLedgerPdf } from "@/lib/pdf";
 
 export const Route = createFileRoute("/person_/$personId")({
   head: () => ({
@@ -60,6 +64,8 @@ function PersonAccountPage() {
   const [detailTx, setDetailTx] = useState<Transaction | null>(null);
   const [editing, setEditing] = useState<Transaction | undefined>();
   const [txOpen, setTxOpen] = useState(false);
+  const [selecting, setSelecting] = useState(false);
+  const [selectedRowIds, setSelectedRowIds] = useState<Set<string>>(() => new Set());
 
   const summary = personAccountSummaries(data).find((p) => p.key === personId);
   const back = (
@@ -115,6 +121,17 @@ function PersonAccountPage() {
     summary.transactionCount === 1
       ? tf("txCountOne", { n: summary.transactionCount })
       : tf("txCountLabel", { n: summary.transactionCount });
+  const allExportRows = personTransactionExportRows(data, summary);
+  const activeSelectedIds = new Set(
+    allExportRows.filter((r) => selectedRowIds.has(r.id)).map((r) => r.id),
+  );
+  const toggleRow = (rowId: string) =>
+    setSelectedRowIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(rowId)) next.delete(rowId);
+      else next.add(rowId);
+      return next;
+    });
 
   return (
     <>
@@ -199,6 +216,91 @@ function PersonAccountPage() {
       </Panel>
 
       <Panel title={t("individualTransactions")}>
+        {allExportRows.length > 0 && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant={selecting ? "default" : "outline"}
+                onClick={() => {
+                  setSelecting((prev) => {
+                    if (prev) setSelectedRowIds(new Set());
+                    return !prev;
+                  });
+                }}
+              >
+                {selecting ? t("doneSelectingBtn") : t("selectTransactionsBtn")}
+              </Button>
+              {selecting && (
+                <>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setSelectedRowIds(new Set(allExportRows.map((r) => r.id)))}
+                  >
+                    {t("selectAll")}
+                  </Button>
+                  {activeSelectedIds.size > 0 && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setSelectedRowIds(new Set())}
+                    >
+                      {t("clear")}
+                    </Button>
+                  )}
+                  <span className="text-xs font-medium text-muted-foreground">
+                    {tf("selectedCountOfTotal", {
+                      n: activeSelectedIds.size,
+                      total: allExportRows.length,
+                    })}
+                  </span>
+                </>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={selecting && activeSelectedIds.size === 0}
+                onClick={() =>
+                  void downloadPersonLedgerPdf(
+                    data,
+                    summary,
+                    selecting ? activeSelectedIds : undefined,
+                  )
+                }
+              >
+                <FileText className="size-4" />{" "}
+                {selecting
+                  ? tf("exportSelectedPdfCount", { n: activeSelectedIds.size })
+                  : t("exportAllPdfBtn")}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={selecting && activeSelectedIds.size === 0}
+                onClick={() =>
+                  void exportPersonLedgerExcel(
+                    data,
+                    summary,
+                    selecting ? activeSelectedIds : undefined,
+                  )
+                }
+              >
+                <FileSpreadsheet className="size-4" />{" "}
+                {selecting
+                  ? tf("exportSelectedExcelCount", { n: activeSelectedIds.size })
+                  : t("exportAllExcelBtn")}
+              </Button>
+            </div>
+          </div>
+        )}
         {summary.lentEntries.length === 0 && summary.payables.length === 0 ? (
           <p className="text-sm text-muted-foreground">
             {formatLang(
@@ -227,30 +329,43 @@ function PersonAccountPage() {
                       ),
                       data.transactions,
                     );
+                    const lentRowId = `lent:${l.id}`;
+                    const lentChecked = activeSelectedIds.has(lentRowId);
                     return (
                       <li key={l.id} className="py-3">
                         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
-                          <button
-                            type="button"
-                            className="min-w-0 text-left transition-colors hover:opacity-80"
-                            onClick={() => {
-                              if (sourceTx) setDetailTx(sourceTx);
-                            }}
-                          >
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="num text-xs text-muted-foreground">
-                                {formatTxDateTime(l.date, l.time)}
-                              </span>
-                              <span className="truncate font-medium">{l.description}</span>
-                              {l.fromSplit && <Badge variant="outline">{t("splitBadge")}</Badge>}
-                            </div>
-                            <p className="mt-0.5 text-xs text-muted-foreground">
-                              {t("lent")} <span className="num">{money(l.amount)}</span>{" "}
-                              {formatLang("from", "ਤੋਂ", lang)} {accName(l.accountId)} ·{" "}
-                              {t("collectedWord")} <span className="num">{money(collected)}</span>
-                              {sourceTx?.comment ? ` — ${sourceTx.comment}` : ""}
-                            </p>
-                          </button>
+                          <div className="flex min-w-0 items-start gap-2.5">
+                            {selecting && (
+                              <Checkbox
+                                aria-label={`Select lent ${l.description} ${l.date}`}
+                                checked={lentChecked}
+                                className="mt-1 shrink-0"
+                                onCheckedChange={() => toggleRow(lentRowId)}
+                              />
+                            )}
+                            <button
+                              type="button"
+                              className="min-w-0 flex-1 text-left transition-colors hover:opacity-80"
+                              onClick={() => {
+                                if (selecting) toggleRow(lentRowId);
+                                else if (sourceTx) setDetailTx(sourceTx);
+                              }}
+                            >
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="num text-xs text-muted-foreground">
+                                  {formatTxDateTime(l.date, l.time)}
+                                </span>
+                                <span className="truncate font-medium">{l.description}</span>
+                                {l.fromSplit && <Badge variant="outline">{t("splitBadge")}</Badge>}
+                              </div>
+                              <p className="mt-0.5 text-xs text-muted-foreground">
+                                {t("lent")} <span className="num">{money(l.amount)}</span>{" "}
+                                {formatLang("from", "ਤੋਂ", lang)} {accName(l.accountId)} ·{" "}
+                                {t("collectedWord")} <span className="num">{money(collected)}</span>
+                                {sourceTx?.comment ? ` — ${sourceTx.comment}` : ""}
+                              </p>
+                            </button>
+                          </div>
                           <div className="flex items-center gap-1.5">
                             <span className={`num font-medium ${pending > 0 ? "" : "text-gain"}`}>
                               {pending > 0 ? money(pending) : t("settledWord")}
@@ -297,20 +412,33 @@ function PersonAccountPage() {
                         </div>
                         {collections.length > 0 && (
                           <ul className="mt-2 space-y-1 border-l-2 border-border pl-3 text-xs text-muted-foreground">
-                            {collections.map((c) => (
-                              <li key={c.id}>
-                                <button
-                                  type="button"
-                                  className="text-left hover:underline"
-                                  onClick={() => setDetailTx(c)}
-                                >
-                                  <span className="num">{formatTxDateTime(c.date, c.time)}</span> ·{" "}
-                                  <span className="num">{money(c.amount)}</span>{" "}
-                                  {formatLang("into", "ਵਿੱਚ", lang)} {accName(c.accountId)}
-                                  {c.comment ? ` — ${c.comment}` : ""}
-                                </button>
-                              </li>
-                            ))}
+                            {collections.map((c) => {
+                              const colRowId = `col:${c.id}`;
+                              return (
+                                <li key={c.id} className="flex items-center gap-2">
+                                  {selecting && (
+                                    <Checkbox
+                                      aria-label={`Select collection ${c.date} ${money(c.amount)}`}
+                                      checked={activeSelectedIds.has(colRowId)}
+                                      onCheckedChange={() => toggleRow(colRowId)}
+                                    />
+                                  )}
+                                  <button
+                                    type="button"
+                                    className="text-left hover:underline"
+                                    onClick={() => {
+                                      if (selecting) toggleRow(colRowId);
+                                      else setDetailTx(c);
+                                    }}
+                                  >
+                                    <span className="num">{formatTxDateTime(c.date, c.time)}</span>{" "}
+                                    · <span className="num">{money(c.amount)}</span>{" "}
+                                    {formatLang("into", "ਵਿੱਚ", lang)} {accName(c.accountId)}
+                                    {c.comment ? ` — ${c.comment}` : ""}
+                                  </button>
+                                </li>
+                              );
+                            })}
                           </ul>
                         )}
                       </li>
@@ -330,7 +458,7 @@ function PersonAccountPage() {
                 <ul className="divide-y divide-border">
                   {summary.payables.map((p) => {
                     const owed = payableOwed(data, p.id);
-                    const paid = paybacks(data, p.id);
+                    const paid = sortTransactionsDesc(paybacks(data, p.id), data.transactions);
                     const borrows = sortTransactionsDesc(
                       data.transactions.filter(
                         (tx) => tx.kind === "transfer" && tx.accountId === p.id,
@@ -339,22 +467,35 @@ function PersonAccountPage() {
                     );
                     const borrowedTotal =
                       Math.abs(p.openingBalance) + borrows.reduce((s, tx) => s + tx.amount, 0);
+                    const openingRowId = `opening:${p.id}`;
+                    const showOpeningCheckbox =
+                      selecting && p.openingBalance !== 0 && borrows.length === 0;
                     return (
                       <li key={p.id} className="py-3">
                         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
-                          <div className="min-w-0">
-                            <p className="truncate font-medium">{p.name}</p>
-                            <p className="text-xs text-muted-foreground">
-                              {formatLang("Borrowed", "ਉਧਾਰ ਲਿਆ", lang)}{" "}
-                              <span className="num">{money(borrowedTotal)}</span> ·{" "}
-                              {formatLang("paid back", "ਵਾਪਸ ਕੀਤਾ", lang)}{" "}
-                              <span className="num">
-                                {money(paid.reduce((s, tx) => s + tx.amount, 0))}
-                              </span>
-                              {p.dueDay
-                                ? ` · ${formatLang("next due", "ਅਗਲਾ ਭੁਗਤਾਨ", lang)} ${nextDueDate(p.dueDay, today())}`
-                                : ""}
-                            </p>
+                          <div className="flex min-w-0 items-start gap-2.5">
+                            {showOpeningCheckbox && (
+                              <Checkbox
+                                aria-label={`Select opening borrowed ${p.name}`}
+                                checked={activeSelectedIds.has(openingRowId)}
+                                className="mt-1 shrink-0"
+                                onCheckedChange={() => toggleRow(openingRowId)}
+                              />
+                            )}
+                            <div className="min-w-0">
+                              <p className="truncate font-medium">{p.name}</p>
+                              <p className="text-xs text-muted-foreground">
+                                {formatLang("Borrowed", "ਉਧਾਰ ਲਿਆ", lang)}{" "}
+                                <span className="num">{money(borrowedTotal)}</span> ·{" "}
+                                {formatLang("paid back", "ਵਾਪਸ ਕੀਤਾ", lang)}{" "}
+                                <span className="num">
+                                  {money(paid.reduce((s, tx) => s + tx.amount, 0))}
+                                </span>
+                                {p.dueDay
+                                  ? ` · ${formatLang("next due", "ਅਗਲਾ ਭੁਗਤਾਨ", lang)} ${nextDueDate(p.dueDay, today())}`
+                                  : ""}
+                              </p>
+                            </div>
                           </div>
                           <div className="flex items-center gap-1.5">
                             <span
@@ -406,36 +547,66 @@ function PersonAccountPage() {
                         </div>
                         {(borrows.length > 0 || paid.length > 0) && (
                           <ul className="mt-2 space-y-1 border-l-2 border-border pl-3 text-xs text-muted-foreground">
-                            {borrows.map((tx) => (
-                              <li key={tx.id}>
-                                <button
-                                  type="button"
-                                  className="text-left hover:underline"
-                                  onClick={() => setDetailTx(tx)}
-                                >
-                                  <span className="num">{formatTxDateTime(tx.date, tx.time)}</span>{" "}
-                                  · {formatLang("Borrowed", "ਉਧਾਰ ਲਿਆ", lang)}{" "}
-                                  <span className="num">{money(tx.amount)}</span>{" "}
-                                  {formatLang("into", "ਵਿੱਚ", lang)} {accName(tx.toAccountId)}
-                                  {tx.comment ? ` — ${tx.comment}` : ""}
-                                </button>
-                              </li>
-                            ))}
-                            {paid.map((tx) => (
-                              <li key={tx.id}>
-                                <button
-                                  type="button"
-                                  className="text-left hover:underline"
-                                  onClick={() => setDetailTx(tx)}
-                                >
-                                  <span className="num">{formatTxDateTime(tx.date, tx.time)}</span>{" "}
-                                  · {formatLang("Paid back", "ਵਾਪਸ ਕੀਤਾ", lang)}{" "}
-                                  <span className="num">{money(tx.amount)}</span>{" "}
-                                  {formatLang("from", "ਤੋਂ", lang)} {accName(tx.accountId)}
-                                  {tx.comment ? ` — ${tx.comment}` : ""}
-                                </button>
-                              </li>
-                            ))}
+                            {borrows.map((tx) => {
+                              const borrowRowId = `borrow:${tx.id}`;
+                              return (
+                                <li key={tx.id} className="flex items-center gap-2">
+                                  {selecting && (
+                                    <Checkbox
+                                      aria-label={`Select borrowed ${tx.date} ${money(tx.amount)}`}
+                                      checked={activeSelectedIds.has(borrowRowId)}
+                                      onCheckedChange={() => toggleRow(borrowRowId)}
+                                    />
+                                  )}
+                                  <button
+                                    type="button"
+                                    className="text-left hover:underline"
+                                    onClick={() => {
+                                      if (selecting) toggleRow(borrowRowId);
+                                      else setDetailTx(tx);
+                                    }}
+                                  >
+                                    <span className="num">
+                                      {formatTxDateTime(tx.date, tx.time)}
+                                    </span>{" "}
+                                    · {formatLang("Borrowed", "ਉਧਾਰ ਲਿਆ", lang)}{" "}
+                                    <span className="num">{money(tx.amount)}</span>{" "}
+                                    {formatLang("into", "ਵਿੱਚ", lang)} {accName(tx.toAccountId)}
+                                    {tx.comment ? ` — ${tx.comment}` : ""}
+                                  </button>
+                                </li>
+                              );
+                            })}
+                            {paid.map((tx) => {
+                              const paybackRowId = `payback:${tx.id}`;
+                              return (
+                                <li key={tx.id} className="flex items-center gap-2">
+                                  {selecting && (
+                                    <Checkbox
+                                      aria-label={`Select payback ${tx.date} ${money(tx.amount)}`}
+                                      checked={activeSelectedIds.has(paybackRowId)}
+                                      onCheckedChange={() => toggleRow(paybackRowId)}
+                                    />
+                                  )}
+                                  <button
+                                    type="button"
+                                    className="text-left hover:underline"
+                                    onClick={() => {
+                                      if (selecting) toggleRow(paybackRowId);
+                                      else setDetailTx(tx);
+                                    }}
+                                  >
+                                    <span className="num">
+                                      {formatTxDateTime(tx.date, tx.time)}
+                                    </span>{" "}
+                                    · {formatLang("Paid back", "ਵਾਪਸ ਕੀਤਾ", lang)}{" "}
+                                    <span className="num">{money(tx.amount)}</span>{" "}
+                                    {formatLang("from", "ਤੋਂ", lang)} {accName(tx.accountId)}
+                                    {tx.comment ? ` — ${tx.comment}` : ""}
+                                  </button>
+                                </li>
+                              );
+                            })}
                           </ul>
                         )}
                       </li>

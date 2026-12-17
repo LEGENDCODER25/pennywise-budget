@@ -149,7 +149,7 @@ function CollectionForm({ loan, onClose }: { loan: CollectTarget; onClose: () =>
         />
       </div>
       {error && <p className="text-sm text-loss">{translateErr(error)}</p>}
-      <div className="flex justify-end gap-2">
+      <div className="flex justify-end gap-2 pb-10 sm:pb-8">
         <Button variant="outline" onClick={onClose}>
           {t("cancel")}
         </Button>
@@ -319,7 +319,7 @@ function CollectTotalForm({
         />
       </div>
       {error && <p className="text-sm text-loss">{translateErr(error)}</p>}
-      <div className="flex justify-end gap-2">
+      <div className="flex justify-end gap-2 pb-10 sm:pb-8">
         <Button variant="outline" onClick={onClose}>
           {t("cancel")}
         </Button>

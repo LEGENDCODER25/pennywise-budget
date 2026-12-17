@@ -1,4 +1,4 @@
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useMatches, useNavigate } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 import { BarChart3, Home, Plus, Search, Settings, Trash2, Wallet, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -9,6 +9,7 @@ import {
   moveToTrash,
   searchAll,
   signed,
+  visibleAccounts,
   type Transaction,
 } from "@/lib/finance";
 import { useFinance } from "@/lib/finance-store";
@@ -37,6 +38,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { data, ready, update } = useFinance();
   const { t, tf } = useT();
   const navigate = useNavigate();
+  const matches = useMatches();
   const ask = useConfirm();
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Transaction | undefined>();
@@ -44,6 +46,26 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [quickReturn, setQuickReturn] = useState<QuickReturn | null>(null);
   const [collect, setCollect] = useState<CollectTarget | null>(null);
   const [query, setQuery] = useState("");
+
+  const routeAccountMatch = matches.find(
+    (m) => typeof (m.params as Record<string, unknown> | undefined)?.["accountId"] === "string",
+  );
+  const routeAccountId = (routeAccountMatch?.params as { accountId?: string } | undefined)
+    ?.accountId;
+  const currentOpenAccountId =
+    routeAccountId &&
+    data.accounts.some(
+      (a) => a.id === routeAccountId && a.type !== "payable" && a.type !== "receivable",
+    )
+      ? routeAccountId
+      : undefined;
+  const shownVisibleAccounts = visibleAccounts(data);
+  const savedDefaultAccountId =
+    data.settings.defaultAccountId &&
+    shownVisibleAccounts.some((a) => a.id === data.settings.defaultAccountId)
+      ? data.settings.defaultAccountId
+      : shownVisibleAccounts[0]?.id;
+  const bottomAddDefaultAccountId = currentOpenAccountId ?? savedDefaultAccountId;
 
   const results = ready && query.trim() ? searchAll(data, query) : null;
   const hasResults =
@@ -228,7 +250,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </nav>
         </div>
       </header>
-      <main className="mx-auto max-w-6xl px-4 pt-8 pb-28 md:pb-8">
+      <main className="mx-auto max-w-6xl px-4 pt-8 pb-28 md:pb-16">
         {ready ? children : <p className="text-sm text-muted-foreground">{t("openingBooks")}</p>}
       </main>
       <BottomNav
@@ -246,6 +268,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               if (!o) setEditing(undefined);
             }}
             initial={editing}
+            defaultAccountId={editing ? undefined : bottomAddDefaultAccountId}
           />
           <TransactionDetailDialog
             tx={detailTx}

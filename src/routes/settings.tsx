@@ -290,6 +290,45 @@ function Settings() {
         </div>
       </Panel>
 
+      <Panel title={t("defaultAccountTitle")} className="mb-6">
+        <p className="mb-3 text-sm text-muted-foreground">{t("defaultAccountDesc")}</p>
+        <div className="w-full max-w-xs space-y-1.5">
+          <Label htmlFor="settings-default-account">{t("primaryAccountLabel")}</Label>
+          <NativeSelect
+            id="settings-default-account"
+            value={
+              data.settings.defaultAccountId &&
+              shownAccounts.some((a) => a.id === data.settings.defaultAccountId)
+                ? data.settings.defaultAccountId
+                : ""
+            }
+            onChange={(e) => {
+              const nextId = e.target.value;
+              const acc = shownAccounts.find((a) => a.id === nextId);
+              update((d) => {
+                const { defaultAccountId: _removed, ...restSettings } = d.settings;
+                return {
+                  ...d,
+                  settings: nextId ? { ...restSettings, defaultAccountId: nextId } : restSettings,
+                };
+              });
+              toast.success(
+                tf("defaultAccountUpdatedToast", {
+                  name: acc?.name ?? t("firstVisibleFallbackOpt"),
+                }),
+              );
+            }}
+          >
+            <option value="">{t("firstVisibleFallbackOpt")}</option>
+            {shownAccounts.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </NativeSelect>
+        </div>
+      </Panel>
+
       <Panel title={t("setupModeTitle")} className="mb-6">
         <p className="mb-3 text-sm text-muted-foreground">{t("setupModeDesc")}</p>
         <div className="flex flex-wrap items-center justify-between gap-3">

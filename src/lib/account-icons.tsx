@@ -34,6 +34,8 @@ export interface IconOption {
   svg?: (className?: string) => ReactNode;
   badge?: { text: string; bg: string; fg: string };
   emoji?: string;
+  keywords?: string;
+  hiddenInPicker?: boolean;
 }
 
 // ---------- Original Copyright-Safe Bank & Card SVG Badges ----------
@@ -182,6 +184,446 @@ const renderGreenNoteSvg = (className = "size-5") => (
     >
       $
     </text>
+  </svg>
+);
+
+const renderAzureCrestCardSvg = (className = "size-5") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <rect x="1.5" y="4" width="21" height="16" rx="3" fill="#0284c7" />
+    <rect
+      x="3.2"
+      y="5.7"
+      width="17.6"
+      height="12.6"
+      rx="1.8"
+      fill="none"
+      stroke="#bae6fd"
+      strokeWidth="1"
+    />
+    <path
+      d="M12 7 L16.2 9.2 V12.5 C16.2 14.9 14.4 16.5 12 17.3 C9.6 16.5 7.8 14.9 7.8 12.5 V9.2 Z"
+      fill="#ffffff"
+    />
+    <polygon points="12,8.8 14.2,12 12,15.2 9.8,12" fill="#0369a1" />
+  </svg>
+);
+
+const renderAmberHorizonCardSvg = (className = "size-5") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <rect x="1.5" y="4" width="21" height="16" rx="3" fill="#1e293b" />
+    <path d="M12 20 Q17 13 22.5 11.5 V17 C22.5 18.7 21.2 20 19.5 20 Z" fill="#f97316" />
+    <circle cx="11" cy="12" r="4.2" fill="#fb923c" />
+    <rect x="4" y="8" width="3.5" height="2.4" rx="0.6" fill="#cbd5e1" opacity="0.85" />
+  </svg>
+);
+
+const renderTriArrowCardSvg = (className = "size-5") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <rect
+      x="1.5"
+      y="4"
+      width="21"
+      height="16"
+      rx="3"
+      fill="#f8fafc"
+      stroke="#cbd5e1"
+      strokeWidth="1"
+    />
+    <rect x="1.5" y="4" width="21" height="4.2" rx="1.5" fill="#1e3a8a" />
+    <polygon points="8.5,10 14,13.5 8.5,17 10.5,13.5" fill="#f97316" />
+    <polygon points="13,10 18.5,13.5 13,17 15,13.5" fill="#16a34a" />
+  </svg>
+);
+
+const renderCobaltSplitCircleSvg = (className = "size-5") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <rect x="1.5" y="4" width="21" height="16" rx="3" fill="#1d4ed8" />
+    <circle cx="12" cy="12" r="5.5" fill="#ffffff" />
+    <path d="M10.8 8.2 A3.8 3.8 0 0 0 10.8 15.8 Z" fill="#1d4ed8" />
+    <path d="M13.2 8.2 A3.8 3.8 0 0 1 13.2 15.8 Z" fill="#38bdf8" />
+  </svg>
+);
+
+const renderObsidianMetalCardSvg = (className = "size-5") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <rect
+      x="1.5"
+      y="4"
+      width="21"
+      height="16"
+      rx="3"
+      fill="#18181b"
+      stroke="#52525b"
+      strokeWidth="0.9"
+    />
+    <rect x="4" y="9.5" width="4.4" height="3.4" rx="0.7" fill="#eab308" />
+    <line x1="6.2" y1="9.5" x2="6.2" y2="12.9" stroke="#713f12" strokeWidth="0.6" />
+    <path d="M15.2 10.5 A3 3 0 0 1 15.2 14.5" stroke="#e4e4e7" strokeWidth="1.2" fill="none" />
+    <path d="M17.3 9 A5 5 0 0 1 17.3 16" stroke="#a1a1aa" strokeWidth="1.2" fill="none" />
+  </svg>
+);
+
+const renderBlueDomeHorizonSvg = (className = "size-5") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <rect x="2" y="3" width="20" height="18" rx="4" fill="#0369a1" />
+    <path
+      d="M5.5 11.5 A7 6.5 0 0 1 18.5 11.5"
+      fill="none"
+      stroke="#ef4444"
+      strokeWidth="2.4"
+      strokeLinecap="round"
+    />
+    <rect x="5.5" y="13.5" width="13" height="2" rx="1" fill="#ffffff" />
+    <rect x="7" y="16.8" width="10" height="1.6" rx="0.8" fill="#bae6fd" />
+  </svg>
+);
+
+const renderCrimsonSwoopSvg = (className = "size-5") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <rect x="2" y="3" width="20" height="18" rx="4" fill="#0f172a" />
+    <path d="M4.5 17 C9.5 14 14.5 9.5 19.5 7 C15.5 12 10.5 16 4.5 18.5 Z" fill="#dc2626" />
+    <circle cx="8.5" cy="9" r="2.2" fill="#38bdf8" />
+    <rect x="13" y="15" width="6.5" height="2.2" rx="1" fill="#ffffff" opacity="0.9" />
+  </svg>
+);
+
+const renderEmeraldSquareBankSvg = (className = "size-5") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <rect x="2" y="2" width="20" height="20" rx="4" fill="#15803d" />
+    <rect
+      x="4.5"
+      y="4.5"
+      width="15"
+      height="15"
+      rx="2.5"
+      fill="none"
+      stroke="#86efac"
+      strokeWidth="1"
+    />
+    <path d="M6.5 8 H17.5 V10.5 H13.3 V16.5 H10.7 V10.5 H6.5 Z" fill="#ffffff" />
+  </svg>
+);
+
+const renderCobaltRoundelSvg = (className = "size-5") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <circle cx="12" cy="12" r="10" fill="#1d4ed8" />
+    <circle cx="12" cy="12" r="7.4" fill="#dc2626" />
+    <path
+      d="M7.5 15.5 V9 L12 13 L16.5 9 V15.5"
+      fill="none"
+      stroke="#ffffff"
+      strokeWidth="2.1"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+const renderScarletGlobeSvg = (className = "size-5") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <rect x="2" y="2" width="20" height="20" rx="4.5" fill="#b91c1c" />
+    <circle cx="12.5" cy="12" r="4.6" fill="none" stroke="#ffffff" strokeWidth="1.6" />
+    <ellipse cx="12.5" cy="12" rx="2.2" ry="4.6" fill="none" stroke="#ffffff" strokeWidth="1.2" />
+    <line x1="7.9" y1="12" x2="17.1" y2="12" stroke="#ffffff" strokeWidth="1.2" />
+    <path
+      d="M7.2 6.8 A7 7 0 0 0 7.2 17.2"
+      fill="none"
+      stroke="#fde047"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+    />
+  </svg>
+);
+
+const renderBurgundyChevronsSvg = (className = "size-5") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <rect x="2" y="2" width="20" height="20" rx="4" fill="#9f1239" />
+    <polygon points="7,7.5 12,12 7,16.5 9.8,16.5 14.8,12 9.8,7.5" fill="#ffffff" />
+    <polygon points="12.2,7.5 17.2,12 12.2,16.5 14.8,16.5 19.2,12 14.8,7.5" fill="#fcd34d" />
+  </svg>
+);
+
+const renderCitrusSliceSvg = (className = "size-5") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <rect x="2" y="2" width="20" height="20" rx="5" fill="#f97316" />
+    <path d="M6.5 13 A5.8 5.8 0 0 0 17.5 13 Z" fill="#ffffff" />
+    <circle cx="12" cy="8.5" r="2" fill="#fed7aa" />
+  </svg>
+);
+
+const renderCoralArcSvg = (className = "size-5") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <rect x="2" y="2" width="20" height="20" rx="5" fill="#e11d48" />
+    <circle cx="8.5" cy="9.2" r="1.5" fill="#ffffff" />
+    <circle cx="15.5" cy="9.2" r="1.5" fill="#ffffff" />
+    <path
+      d="M7 14 Q12 18.5 17 14"
+      stroke="#ffffff"
+      strokeWidth="2.2"
+      fill="none"
+      strokeLinecap="round"
+    />
+  </svg>
+);
+
+const renderScarletBowtieHexSvg = (className = "size-5") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <rect
+      x="2"
+      y="3"
+      width="20"
+      height="18"
+      rx="3.5"
+      fill="#f8fafc"
+      stroke="#cbd5e1"
+      strokeWidth="1"
+    />
+    <polygon points="4.5,12 9.5,7 9.5,17" fill="#dc2626" />
+    <polygon points="19.5,12 14.5,7 14.5,17" fill="#dc2626" />
+    <polygon points="9.5,7 14.5,7 12,12" fill="#b91c1c" />
+    <polygon points="9.5,17 14.5,17 12,12" fill="#b91c1c" />
+  </svg>
+);
+
+const renderCyanDotMatrixSvg = (className = "size-5") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <rect x="2" y="2" width="20" height="20" rx="5" fill="#0e7490" />
+    <circle cx="8" cy="8.5" r="2.1" fill="#ffffff" />
+    <circle cx="16" cy="8.5" r="2.1" fill="#67e8f9" />
+    <circle cx="8" cy="15.5" r="2.1" fill="#67e8f9" />
+    <circle cx="16" cy="15.5" r="2.1" fill="#ffffff" />
+    <circle cx="12" cy="12" r="1.8" fill="#ffffff" />
+  </svg>
+);
+
+const renderForestSunburstSvg = (className = "size-5") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <rect x="2" y="2" width="20" height="20" rx="4" fill="#166534" />
+    <circle cx="12" cy="9.5" r="3" fill="#facc15" />
+    <path
+      d="M12 4.5 V5.8 M7.5 6.5 L8.6 7.4 M16.5 6.5 L15.4 7.4 M5.8 10.5 H7.2 M16.8 10.5 H18.2"
+      stroke="#fde047"
+      strokeWidth="1.4"
+      strokeLinecap="round"
+    />
+    <polygon points="5.5,18.5 12,10.5 18.5,18.5" fill="#ffffff" />
+  </svg>
+);
+
+const renderSkyGridSquareSvg = (className = "size-5") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <rect x="2" y="2" width="20" height="20" rx="4" fill="#0284c7" />
+    <rect x="5" y="6" width="14" height="3" rx="1" fill="#ffffff" />
+    <rect x="5" y="10.8" width="9" height="2.6" rx="1" fill="#bae6fd" />
+    <rect x="5" y="15.2" width="14" height="2.8" rx="1" fill="#ffffff" />
+  </svg>
+);
+
+const renderMaroonSailSvg = (className = "size-5") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <rect x="2" y="2" width="20" height="20" rx="4.5" fill="#881337" />
+    <polygon points="7,15.5 11.5,5.5 11.5,15.5" fill="#ffffff" />
+    <polygon points="12.5,15.5 16.5,8 17,15.5" fill="#fecdd3" />
+    <path d="M5 17 H19 L17 19 H7 Z" fill="#fbbf24" />
+  </svg>
+);
+
+const renderAzureKeyholeBankSvg = (className = "size-5") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <circle cx="12" cy="12" r="10" fill="#0284c7" />
+    <circle cx="12" cy="11.2" r="3.4" fill="#ffffff" />
+    <rect x="10.8" y="13.5" width="2.4" height="8.4" fill="#ffffff" />
+  </svg>
+);
+
+const renderCrimsonGridBankSvg = (className = "size-5") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <rect x="2" y="2" width="20" height="20" rx="3.5" fill="#dc2626" />
+    <rect x="5.5" y="5.5" width="13" height="13" rx="1.2" fill="#ffffff" />
+    <rect x="10.4" y="2" width="3.2" height="20" fill="#ffffff" opacity="0.25" />
+    <rect x="2" y="10.4" width="20" height="3.2" fill="#ffffff" opacity="0.25" />
+    <rect x="8.3" y="8.3" width="7.4" height="7.4" rx="1" fill="#1e3a8a" />
+  </svg>
+);
+
+const renderSaffronTorchBankSvg = (className = "size-5") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <rect x="2" y="2" width="20" height="20" rx="4.5" fill="#9a3412" />
+    <path d="M12.5 5.2 C16 8.5 16.5 12.8 12.5 16.2 C9 13.5 9.2 9 12.5 5.2 Z" fill="#fb923c" />
+    <path
+      d="M6.5 16.5 Q12 19.5 17.5 15.5"
+      stroke="#ffffff"
+      strokeWidth="2"
+      fill="none"
+      strokeLinecap="round"
+    />
+  </svg>
+);
+
+const renderBurgundySpireBankSvg = (className = "size-5") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <rect x="2" y="2" width="20" height="20" rx="4" fill="#881337" />
+    <polygon points="12,5 18.5,18 14.5,18 12,12.5 9.5,18 5.5,18" fill="#ffffff" />
+    <polygon points="12,13.5 14.2,18 9.8,18" fill="#fda4af" />
+  </svg>
+);
+
+const renderCrimsonLoopBankSvg = (className = "size-5") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <rect x="2" y="2" width="20" height="20" rx="4.5" fill="#dc2626" />
+    <circle cx="8.8" cy="12" r="3.4" fill="none" stroke="#ffffff" strokeWidth="2.1" />
+    <circle cx="15.2" cy="12" r="3.4" fill="none" stroke="#bfdbfe" strokeWidth="2.1" />
+  </svg>
+);
+
+const renderMaroonGoldRaysSvg = (className = "size-5") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <circle cx="12" cy="12" r="10" fill="#7f1d1d" stroke="#f59e0b" strokeWidth="1.6" />
+    <polygon
+      points="12,5 13.8,9.8 18.8,10.2 14.9,13.4 16.2,18.2 12,15.5 7.8,18.2 9.1,13.4 5.2,10.2 10.2,9.8"
+      fill="#fbbf24"
+    />
+  </svg>
+);
+
+const renderEmeraldWheatBankSvg = (className = "size-5") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <circle cx="12" cy="12" r="10" fill="#15803d" />
+    <path d="M12 5.5 V18.5" stroke="#fde047" strokeWidth="1.8" strokeLinecap="round" />
+    <path
+      d="M8.5 9.5 L12 12 L15.5 9.5 M8 13 L12 15.5 L16 13"
+      stroke="#fde047"
+      strokeWidth="1.8"
+      fill="none"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+const renderDualBlueRibbonsSvg = (className = "size-5") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <rect
+      x="2"
+      y="2"
+      width="20"
+      height="20"
+      rx="4.5"
+      fill="#eff6ff"
+      stroke="#bfdbfe"
+      strokeWidth="1"
+    />
+    <path d="M7.5 6.5 H14.5 C16.5 6.5 17 9.5 14.5 11.5 H10.5 L9 16.5 H6 Z" fill="#1e3a8a" />
+    <path
+      d="M10.5 9.5 H16.5 C18.2 9.5 18.5 12.5 16.5 14.2 H13 L11.8 18 H9 Z"
+      fill="#0ea5e9"
+      opacity="0.92"
+    />
+  </svg>
+);
+
+const renderGoldCheckSquareSvg = (className = "size-5") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <rect x="2" y="2" width="20" height="20" rx="4" fill="#eab308" />
+    <path d="M14 5 H19 V10" fill="none" stroke="#18181b" strokeWidth="2.2" strokeLinecap="round" />
+    <rect x="5.5" y="10.5" width="9" height="2.2" rx="1" fill="#18181b" />
+    <rect x="5.5" y="14.5" width="12.5" height="2.2" rx="1" fill="#18181b" />
+  </svg>
+);
+
+const renderSkySwoopSvg = (className = "size-5") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <rect x="2" y="2" width="20" height="20" rx="4.5" fill="#0ea5e9" />
+    <path d="M6.5 7 L11 17.5 H13.5 L18 7 H14.8 L12.2 13.5 L9.8 7 Z" fill="#ffffff" />
+  </svg>
+);
+
+const renderVioletZArchSvg = (className = "size-5") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <rect x="2" y="2" width="20" height="20" rx="4.5" fill="#6d28d9" />
+    <path
+      d="M7.5 7.5 H16.5 L8 16.5 H16.5"
+      fill="none"
+      stroke="#ffffff"
+      strokeWidth="2.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <line x1="12" y1="5" x2="12" y2="7.5" stroke="#ddd6fe" strokeWidth="2" strokeLinecap="round" />
+    <line
+      x1="12"
+      y1="16.5"
+      x2="12"
+      y2="19"
+      stroke="#ddd6fe"
+      strokeWidth="2"
+      strokeLinecap="round"
+    />
+  </svg>
+);
+
+const renderLimeFlagSvg = (className = "size-5") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <rect x="2" y="2" width="20" height="20" rx="4.5" fill="#84cc16" />
+    <polygon points="6,7 17,7 14,10.5 18,14 9,14 7,17.5 5,17.5 8,7" fill="#14532d" />
+  </svg>
+);
+
+const renderObsidianArchSvg = (className = "size-5") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <rect x="2" y="2" width="20" height="20" rx="4.5" fill="#171717" />
+    <path
+      d="M8 18 V6.5 H13.5 C16.5 6.5 16.5 11.8 13.5 11.8 H9.5 L16.2 18"
+      fill="none"
+      stroke="#ffffff"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+const renderContactlessPaySvg = (className = "size-5") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <rect x="1.5" y="4" width="21" height="16" rx="3.5" fill="#18181b" />
+    <path
+      d="M8.5 10 A3.5 3.5 0 0 1 8.5 14"
+      stroke="#ffffff"
+      strokeWidth="1.8"
+      fill="none"
+      strokeLinecap="round"
+    />
+    <path
+      d="M11.5 8 A6.2 6.2 0 0 1 11.5 16"
+      stroke="#38bdf8"
+      strokeWidth="1.8"
+      fill="none"
+      strokeLinecap="round"
+    />
+    <path
+      d="M14.5 6.2 A9 9 0 0 1 14.5 17.8"
+      stroke="#bae6fd"
+      strokeWidth="1.8"
+      fill="none"
+      strokeLinecap="round"
+    />
+  </svg>
+);
+
+const renderFastArrowsPaySvg = (className = "size-5") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <rect
+      x="2"
+      y="3"
+      width="20"
+      height="18"
+      rx="4"
+      fill="#f8fafc"
+      stroke="#cbd5e1"
+      strokeWidth="1"
+    />
+    <polygon points="6.5,7.5 14,12 6.5,16.5 9.2,12" fill="#f97316" />
+    <polygon points="11.5,7.5 19,12 11.5,16.5 14.2,12" fill="#16a34a" />
   </svg>
 );
 
@@ -721,177 +1163,359 @@ export const ALL_ICONS: IconOption[] = [
   { key: "arrow-left-right", label: "Transfer", group: "financial", icon: ArrowLeftRight },
   { key: "scale", label: "Balance", group: "financial", icon: Scale },
 
-  // Copyright-safe original bank & card look-alike SVG badges
-  { key: "svg-blue-octagon", label: "Blue Octagon Bank", group: "bank", svg: renderBlueOctagonSvg },
+  // Stylized look-alike bank, card & payment SVG symbols (copyright-safe)
+  {
+    key: "svg-blue-octagon",
+    label: "Blue Octagon Bank",
+    group: "bank",
+    svg: renderBlueOctagonSvg,
+    keywords: "chase octagon blue bank",
+  },
   {
     key: "svg-red-blue-stripes",
     label: "Red & Blue Stripes",
     group: "bank",
     svg: renderRedBlueStripesSvg,
+    keywords: "bofa america stripes flag bank",
   },
   {
     key: "svg-red-gold-vault",
     label: "Red & Gold Vault",
     group: "bank",
     svg: renderRedGoldVaultSvg,
+    keywords: "wells fargo red gold vault bank",
   },
-  { key: "svg-blue-arch-card", label: "Blue Arch Card", group: "bank", svg: renderBlueArchCardSvg },
-  { key: "svg-dual-circles", label: "Dual Circles Card", group: "bank", svg: renderDualCirclesSvg },
-  { key: "svg-teal-cash", label: "Teal Digital Cash", group: "bank", svg: renderTealCashSvg },
+  {
+    key: "svg-blue-arch-card",
+    label: "Blue Arch Card",
+    group: "bank",
+    svg: renderBlueArchCardSvg,
+    keywords: "visa blue gold arch card",
+  },
+  {
+    key: "svg-dual-circles",
+    label: "Dual Circles Card",
+    group: "bank",
+    svg: renderDualCirclesSvg,
+    keywords: "mastercard red orange circles card",
+  },
+  {
+    key: "card-amex",
+    label: "Azure Crest Card",
+    group: "bank",
+    svg: renderAzureCrestCardSvg,
+    keywords: "amex express blue shield card",
+  },
+  {
+    key: "card-discover",
+    label: "Amber Horizon Card",
+    group: "bank",
+    svg: renderAmberHorizonCardSvg,
+    keywords: "discover orange sun card",
+  },
+  {
+    key: "svg-rupay-arrow",
+    label: "Tri-Color Arrow Card",
+    group: "bank",
+    svg: renderTriArrowCardSvg,
+    keywords: "rupay india chevron debit credit card",
+  },
+  {
+    key: "svg-diners-split",
+    label: "Cobalt Split-Circle Card",
+    group: "bank",
+    svg: renderCobaltSplitCircleSvg,
+    keywords: "diners club cobalt circle card",
+  },
   {
     key: "svg-titanium-card",
     label: "Silver Titanium Card",
     group: "bank",
     svg: renderTitaniumCardSvg,
+    keywords: "apple titanium silver card chip",
   },
-  { key: "svg-gold-shield", label: "Gold Shield Bank", group: "bank", svg: renderGoldShieldSvg },
+  {
+    key: "svg-black-metal-card",
+    label: "Obsidian Metal Card",
+    group: "bank",
+    svg: renderObsidianMetalCardSvg,
+    keywords: "black metal gold chip contactless card",
+  },
+  {
+    key: "svg-sbi-keyhole",
+    label: "Azure Keyhole Bank",
+    group: "bank",
+    svg: renderAzureKeyholeBankSvg,
+    keywords: "sbi state bank india blue keyhole",
+  },
+  {
+    key: "svg-hdfc-grid",
+    label: "Crimson & Navy Grid Bank",
+    group: "bank",
+    svg: renderCrimsonGridBankSvg,
+    keywords: "hdfc india red blue square bank",
+  },
+  {
+    key: "svg-icici-flame",
+    label: "Saffron & Maroon Crest",
+    group: "bank",
+    svg: renderSaffronTorchBankSvg,
+    keywords: "icici india orange maroon bank",
+  },
+  {
+    key: "svg-axis-crest",
+    label: "Burgundy Triangle Spire",
+    group: "bank",
+    svg: renderBurgundySpireBankSvg,
+    keywords: "axis india burgundy triangle bank",
+  },
+  {
+    key: "svg-kotak-infinity",
+    label: "Crimson Twin-Loop Bank",
+    group: "bank",
+    svg: renderCrimsonLoopBankSvg,
+    keywords: "kotak mahindra red loop bank",
+  },
+  {
+    key: "svg-pnb-sun",
+    label: "Maroon & Gold Star Seal",
+    group: "bank",
+    svg: renderMaroonGoldRaysSvg,
+    keywords: "pnb punjab national maroon gold bank",
+  },
+  {
+    key: "svg-coop-grain",
+    label: "Emerald Co-op Harvest Bank",
+    group: "bank",
+    svg: renderEmeraldWheatBankSvg,
+    keywords: "punjab cooperative farm wheat agri bank",
+  },
+  {
+    key: "svg-gold-shield",
+    label: "Gold Shield Bank",
+    group: "bank",
+    svg: renderGoldShieldSvg,
+    keywords: "rbc royal shield gold blue bank",
+  },
+  {
+    key: "bank-citi",
+    label: "Blue Dome Horizon",
+    group: "bank",
+    svg: renderBlueDomeHorizonSvg,
+    keywords: "citi red arc dome bank",
+  },
+  {
+    key: "bank-cap1",
+    label: "Crimson Swoop Bank",
+    group: "bank",
+    svg: renderCrimsonSwoopSvg,
+    keywords: "capital one swoop navy red bank",
+  },
+  {
+    key: "bank-td",
+    label: "Emerald Pillar Square",
+    group: "bank",
+    svg: renderEmeraldSquareBankSvg,
+    keywords: "td emerald green bank",
+  },
+  {
+    key: "bank-bmo",
+    label: "Crimson & Cobalt Medallion",
+    group: "bank",
+    svg: renderCobaltRoundelSvg,
+    keywords: "bmo roundel m blue red bank",
+  },
+  {
+    key: "bank-scotia",
+    label: "Scarlet Meridian Globe",
+    group: "bank",
+    svg: renderScarletGlobeSvg,
+    keywords: "scotiabank scotia globe red bank",
+  },
+  {
+    key: "bank-cibc",
+    label: "Ruby Twin-Chevrons",
+    group: "bank",
+    svg: renderBurgundyChevronsSvg,
+    keywords: "cibc ruby red chevron bank",
+  },
+  {
+    key: "bank-tangerine",
+    label: "Citrus Peel Circle",
+    group: "bank",
+    svg: renderCitrusSliceSvg,
+    keywords: "tangerine orange bank",
+  },
+  {
+    key: "bank-simplii",
+    label: "Coral Smile Bank",
+    group: "bank",
+    svg: renderCoralArcSvg,
+    keywords: "simplii coral rose smile bank",
+  },
+  {
+    key: "bank-hsbc",
+    label: "Scarlet Bowtie Hexagon",
+    group: "bank",
+    svg: renderScarletBowtieHexSvg,
+    keywords: "hsbc hexagon triangle bowtie red bank",
+  },
+  {
+    key: "bank-sofi",
+    label: "Cyan Dot-Matrix Bank",
+    group: "bank",
+    svg: renderCyanDotMatrixSvg,
+    keywords: "sofi cyan teal dots bank",
+  },
+  {
+    key: "bank-fidelity",
+    label: "Forest Sunburst Pyramid",
+    group: "bank",
+    svg: renderForestSunburstSvg,
+    keywords: "fidelity green sunburst pyramid invest",
+  },
+  {
+    key: "bank-schwab",
+    label: "Sky Horizon Frame",
+    group: "bank",
+    svg: renderSkyGridSquareSvg,
+    keywords: "charles schwab sky blue invest",
+  },
+  {
+    key: "bank-vanguard",
+    label: "Maroon Twin-Sail",
+    group: "bank",
+    svg: renderMaroonSailSvg,
+    keywords: "vanguard maroon ship sail invest",
+  },
+  {
+    key: "svg-upi-arrows",
+    label: "Saffron & Green Fast Pay",
+    group: "bank",
+    svg: renderFastArrowsPaySvg,
+    keywords: "upi gpay phonepe paytm instant pay",
+  },
+  {
+    key: "pay-paypal",
+    label: "Dual Blue Ribbons Pay",
+    group: "bank",
+    svg: renderDualBlueRibbonsSvg,
+    keywords: "paypal blue p ribbons pay",
+  },
+  {
+    key: "pay-interac",
+    label: "Gold Corner Transfer",
+    group: "bank",
+    svg: renderGoldCheckSquareSvg,
+    keywords: "interac e-transfer gold pay",
+  },
+  {
+    key: "pay-venmo",
+    label: "Sky Swoop Pay",
+    group: "bank",
+    svg: renderSkySwoopSvg,
+    keywords: "venmo sky blue v pay",
+  },
+  {
+    key: "pay-cashapp",
+    label: "Teal Digital Cash",
+    group: "bank",
+    svg: renderTealCashSvg,
+    keywords: "cashapp teal cash dollar pay",
+    hiddenInPicker: true,
+  },
+  {
+    key: "svg-teal-cash",
+    label: "Teal Digital Cash",
+    group: "bank",
+    svg: renderTealCashSvg,
+    keywords: "cashapp teal digital cash dollar pay",
+  },
+  {
+    key: "pay-zelle",
+    label: "Violet Lightning Arch",
+    group: "bank",
+    svg: renderVioletZArchSvg,
+    keywords: "zelle violet purple z pay",
+  },
+  {
+    key: "pay-wise",
+    label: "Lime Swift Banner",
+    group: "bank",
+    svg: renderLimeFlagSvg,
+    keywords: "wise transferwise lime green flag",
+  },
+  {
+    key: "pay-revolut",
+    label: "Obsidian Monolith Pay",
+    group: "bank",
+    svg: renderObsidianArchSvg,
+    keywords: "revolut black dark pay",
+  },
+  {
+    key: "pay-apple",
+    label: "Contactless Tap Pay",
+    group: "bank",
+    svg: renderContactlessPaySvg,
+    keywords: "apple google tap nfc contactless wallet pay",
+  },
   {
     key: "svg-green-note",
     label: "Classic Green Cash Note",
     group: "bank",
     svg: renderGreenNoteSvg,
+    keywords: "green cash paper currency note",
   },
 
-  // Legacy bank & card badges (kept for existing accounts)
-  { key: "card-visa", label: "Blue Card", group: "bank", svg: renderBlueArchCardSvg },
-  { key: "card-mc", label: "Dual Circles", group: "bank", svg: renderDualCirclesSvg },
+  // Legacy bank & card aliases (kept for existing accounts without duplicating picker grid)
   {
-    key: "card-amex",
-    label: "Amex",
+    key: "card-visa",
+    label: "Blue Arch Card",
     group: "bank",
-    badge: { text: "AMEX", bg: "bg-sky-700", fg: "text-white" },
+    svg: renderBlueArchCardSvg,
+    hiddenInPicker: true,
   },
   {
-    key: "card-discover",
-    label: "Discover",
+    key: "card-mc",
+    label: "Dual Circles Card",
     group: "bank",
-    badge: { text: "DISC", bg: "bg-amber-600", fg: "text-white" },
-  },
-  { key: "card-apple", label: "Titanium", group: "bank", svg: renderTitaniumCardSvg },
-  { key: "bank-chase", label: "Octagon Bank", group: "bank", svg: renderBlueOctagonSvg },
-  { key: "bank-bofa", label: "Stripes Bank", group: "bank", svg: renderRedBlueStripesSvg },
-  { key: "bank-wells", label: "Vault Bank", group: "bank", svg: renderRedGoldVaultSvg },
-  {
-    key: "bank-citi",
-    label: "Citi",
-    group: "bank",
-    badge: { text: "CITI", bg: "bg-sky-600", fg: "text-white" },
+    svg: renderDualCirclesSvg,
+    hiddenInPicker: true,
   },
   {
-    key: "bank-cap1",
-    label: "Capital One",
+    key: "card-apple",
+    label: "Silver Titanium Card",
     group: "bank",
-    badge: { text: "CAP1", bg: "bg-slate-800", fg: "text-white" },
-  },
-  { key: "bank-rbc", label: "Shield Bank", group: "bank", svg: renderGoldShieldSvg },
-  {
-    key: "bank-td",
-    label: "TD Bank",
-    group: "bank",
-    badge: { text: "TD", bg: "bg-emerald-700", fg: "text-white" },
+    svg: renderTitaniumCardSvg,
+    hiddenInPicker: true,
   },
   {
-    key: "bank-bmo",
-    label: "BMO",
+    key: "bank-chase",
+    label: "Blue Octagon Bank",
     group: "bank",
-    badge: { text: "BMO", bg: "bg-sky-800", fg: "text-white" },
+    svg: renderBlueOctagonSvg,
+    hiddenInPicker: true,
   },
   {
-    key: "bank-scotia",
-    label: "Scotiabank",
+    key: "bank-bofa",
+    label: "Red & Blue Stripes",
     group: "bank",
-    badge: { text: "BNS", bg: "bg-red-800", fg: "text-white" },
+    svg: renderRedBlueStripesSvg,
+    hiddenInPicker: true,
   },
   {
-    key: "bank-cibc",
-    label: "CIBC",
+    key: "bank-wells",
+    label: "Red & Gold Vault",
     group: "bank",
-    badge: { text: "CIBC", bg: "bg-rose-800", fg: "text-white" },
+    svg: renderRedGoldVaultSvg,
+    hiddenInPicker: true,
   },
   {
-    key: "bank-tangerine",
-    label: "Tangerine",
+    key: "bank-rbc",
+    label: "Gold Shield Bank",
     group: "bank",
-    badge: { text: "TNG", bg: "bg-orange-500", fg: "text-white" },
-  },
-  {
-    key: "bank-simplii",
-    label: "Simplii",
-    group: "bank",
-    badge: { text: "SMP", bg: "bg-rose-600", fg: "text-white" },
-  },
-  {
-    key: "bank-hsbc",
-    label: "HSBC",
-    group: "bank",
-    badge: { text: "HSBC", bg: "bg-red-600", fg: "text-white" },
-  },
-  {
-    key: "bank-sofi",
-    label: "SoFi",
-    group: "bank",
-    badge: { text: "SOFI", bg: "bg-cyan-700", fg: "text-white" },
-  },
-  {
-    key: "bank-fidelity",
-    label: "Fidelity",
-    group: "bank",
-    badge: { text: "FID", bg: "bg-green-700", fg: "text-white" },
-  },
-  {
-    key: "bank-schwab",
-    label: "Charles Schwab",
-    group: "bank",
-    badge: { text: "SCHW", bg: "bg-sky-700", fg: "text-white" },
-  },
-  {
-    key: "bank-vanguard",
-    label: "Vanguard",
-    group: "bank",
-    badge: { text: "VAN", bg: "bg-rose-900", fg: "text-white" },
-  },
-  {
-    key: "pay-paypal",
-    label: "PayPal",
-    group: "bank",
-    badge: { text: "PP", bg: "bg-indigo-700", fg: "text-white" },
-  },
-  {
-    key: "pay-interac",
-    label: "Interac",
-    group: "bank",
-    badge: { text: "INT", bg: "bg-yellow-500", fg: "text-black" },
-  },
-  {
-    key: "pay-venmo",
-    label: "Venmo",
-    group: "bank",
-    badge: { text: "VEN", bg: "bg-sky-500", fg: "text-white" },
-  },
-  { key: "pay-cashapp", label: "Teal Cash", group: "bank", svg: renderTealCashSvg },
-  {
-    key: "pay-zelle",
-    label: "Zelle",
-    group: "bank",
-    badge: { text: "ZEL", bg: "bg-purple-700", fg: "text-white" },
-  },
-  {
-    key: "pay-wise",
-    label: "Wise",
-    group: "bank",
-    badge: { text: "WISE", bg: "bg-lime-500", fg: "text-zinc-950" },
-  },
-  {
-    key: "pay-revolut",
-    label: "Revolut",
-    group: "bank",
-    badge: { text: "REV", bg: "bg-neutral-900", fg: "text-white" },
-  },
-  {
-    key: "pay-apple",
-    label: "Digital Pay",
-    group: "bank",
-    badge: { text: "PAY", bg: "bg-zinc-900", fg: "text-white" },
+    svg: renderGoldShieldSvg,
+    hiddenInPicker: true,
   },
 
   // Colorful category & subcategory icon set
@@ -1272,16 +1896,18 @@ export function IconPicker({
       : "",
   );
   const q = search.trim().toLowerCase();
+  const visibleIcons = ALL_ICONS.filter((x) => !x.hiddenInPicker);
   const items = q
-    ? ALL_ICONS.filter(
+    ? visibleIcons.filter(
         (x) =>
           x.label.toLowerCase().includes(q) ||
           x.key.toLowerCase().includes(q) ||
+          x.keywords?.toLowerCase().includes(q) ||
           x.badge?.text.toLowerCase().includes(q),
       )
     : tab === "custom"
       ? []
-      : ALL_ICONS.filter((x) => x.group === tab);
+      : visibleIcons.filter((x) => x.group === tab);
 
   return (
     <div className="space-y-2 rounded-md border border-border bg-paper p-2">

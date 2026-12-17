@@ -17,11 +17,13 @@ import {
   lentEntries,
   lentRemaining,
   netWorth,
+  personTransactionExportRows,
   runningBalances,
   totalBalance,
   type Account,
   type FinanceData,
   type Language,
+  type PersonAccountSummary,
   type StatementCycle,
   type Transaction,
 } from "./finance";
@@ -320,5 +322,98 @@ export async function exportAccountStatementExcel(
   XLSX.writeFile(
     wb,
     `${slugExcel(account.name)}-statement-${cycle.startDate}-to-${cycle.endDate}.xlsx`,
+  );
+}
+
+/** Exports all or selected Lent & Borrow transactions for one person to an .xlsx workbook. */
+export async function exportPersonLedgerExcel(
+  data: FinanceData,
+  summary: PersonAccountSummary,
+  selectedRowIds?: ReadonlySet<string>,
+) {
+  const lang: Language = data.settings?.language ?? "en";
+  const tl = (key: DictKey) => tForLang(lang, key);
+  const sheetName = (en: string, pa: string) => formatLang(en, pa, lang).slice(0, 31);
+  const rows = personTransactionExportRows(data, summary, selectedRowIds);
+  const isFiltered = Boolean(selectedRowIds);
+  const selectedSubtotal = rows.reduce((s, r) => s + cents(r.amount), 0) / 100;
+
+  const XLSX = await import("xlsx");
+  const wb = XLSX.utils.book_new();
+  const add = (name: string, sheetRows: Record<string, unknown>[]) =>
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sheetRows), name);
+
+  const metricCol = formatLang("Metric", "ਵੇਰਵਾ", lang);
+  const valueCol = formatLang("Value", "ਮੁੱਲ", lang);
+  const summaryRows: Record<string, unknown>[] = [
+    { [metricCol]: tl("personAccount"), [valueCol]: summary.name },
+  ];
+  if (
+    summary.lentTotal > 0 ||
+    rows.some((r) => r.section === "lent" || r.section === "collection")
+  ) {
+    summaryRows.push(
+      { [metricCol]: tl("lent"), [valueCol]: summary.lentTotal },
+      { [metricCol]: tl("collectedWord"), [valueCol]: summary.collectedTotal },
+      { [metricCol]: tl("pendingWord"), [valueCol]: summary.lentRemaining },
+    );
+  }
+  if (
+    summary.borrowedTotal > 0 ||
+    rows.some((r) => r.section === "borrow" || r.section === "payback" || r.section === "opening")
+  ) {
+    summaryRows.push(
+      { [metricCol]: formatLang("Borrowed", "ਉਧਾਰ ਲਿਆ", lang), [valueCol]: summary.borrowedTotal },
+      {
+        [metricCol]: formatLang("Paid back", "ਵਾਪਸ ਕੀਤਾ", lang),
+        [valueCol]: summary.paidBackTotal,
+      },
+      { [metricCol]: tl("owedWord"), [valueCol]: summary.borrowedRemaining },
+    );
+  }
+  summaryRows.push({
+    [metricCol]: tl("netBalanceLabel"),
+    [valueCol]: summary.netBalance,
+  });
+  if (isFiltered) {
+    summaryRows.push(
+      {
+        [metricCol]: formatLang("Selected transactions", "ਚੁਣੇ ਲੈਣ-ਦੇਣ", lang),
+        [valueCol]: rows.length,
+      },
+      {
+        [metricCol]: formatLang("Selected subtotal", "ਚੁਣਿਆ ਕੁੱਲ", lang),
+        [valueCol]: selectedSubtotal,
+      },
+    );
+  }
+
+  add(sheetName("Person Summary", "ਵਿਅਕਤੀ ਸੰਖੇਪ"), summaryRows);
+
+  const colDate = tl("date");
+  const colTime = tl("time");
+  const colType = tl("transactionType");
+  const colDesc = tl("description");
+  const colAcc = tl("account");
+  const colAmount = tl("amount");
+  const colNotes = tl("notesLabel");
+
+  add(
+    sheetName("Transactions", "ਲੈਣ-ਦੇਣ"),
+    rows.map((r) => ({
+      [colDate]: r.date || formatLang("Opening", "ਸ਼ੁਰੂਆਤੀ", lang),
+      [colTime]: r.time ?? "",
+      [colType]: formatLang(r.typeEn, r.typePa, lang),
+      [colDesc]: r.description,
+      [colAcc]: r.accountName,
+      [colAmount]: r.amount,
+      [colNotes]: r.note,
+    })),
+  );
+
+  const stamp = new Date().toISOString().slice(0, 10);
+  XLSX.writeFile(
+    wb,
+    `${slugExcel(summary.name)}-lent-borrow${isFiltered ? "-selected" : ""}-${stamp}.xlsx`,
   );
 }

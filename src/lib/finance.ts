@@ -309,6 +309,7 @@ export type SetupMode = "default" | "custom" | "both";
 export interface AppSettings {
   language: Language;
   currency?: CurrencyCode;
+  defaultAccountId?: string;
   defaultView?: "grid" | "list";
   setupMode?: SetupMode;
   /** SHA-256 hex of the 4-digit Trash Bin PIN. */
@@ -2663,6 +2664,119 @@ export function personAccountOptions(
     ...(s.personId ? { personId: s.personId } : {}),
     name: s.name,
   }));
+}
+
+export interface PersonExportRow {
+  id: string;
+  section: "lent" | "collection" | "borrow" | "payback" | "opening";
+  date: string;
+  time?: string;
+  typeEn: string;
+  typePa: string;
+  description: string;
+  accountName: string;
+  amount: number;
+  note: string;
+}
+
+/** Collects all exportable rows for one person (or filters by selected row IDs). */
+export function personTransactionExportRows(
+  data: FinanceData,
+  summary: PersonAccountSummary,
+  selectedRowIds?: ReadonlySet<string>,
+): PersonExportRow[] {
+  const accName = (id?: string) =>
+    data.accounts.find((a) => a.id === id)?.name ?? "Deleted account";
+  const txById = new Map(data.transactions.map((tx) => [tx.id, tx]));
+  const rows: PersonExportRow[] = [];
+
+  for (const l of summary.lentEntries) {
+    const sourceTx = txById.get(l.txId);
+    rows.push({
+      id: `lent:${l.id}`,
+      section: "lent",
+      date: l.date,
+      ...(l.time ? { time: l.time } : {}),
+      typeEn: "Lent",
+      typePa: "ਉਧਾਰ ਦਿੱਤਾ",
+      description: l.description,
+      accountName: accName(l.accountId),
+      amount: l.amount,
+      note: sourceTx?.comment ?? "",
+    });
+    const collections = sortTransactionsDesc(
+      data.transactions.filter((tx) => tx.kind === "collection" && tx.lentId === l.id),
+      data.transactions,
+    );
+    for (const c of collections) {
+      rows.push({
+        id: `col:${c.id}`,
+        section: "collection",
+        date: c.date,
+        ...(c.time ? { time: c.time } : {}),
+        typeEn: "Collection",
+        typePa: "ਉਧਾਰ ਵਸੂਲੀ",
+        description: c.description,
+        accountName: accName(c.accountId),
+        amount: c.amount,
+        note: c.comment ?? "",
+      });
+    }
+  }
+
+  for (const p of summary.payables) {
+    const borrows = sortTransactionsDesc(
+      data.transactions.filter((tx) => tx.kind === "transfer" && tx.accountId === p.id),
+      data.transactions,
+    );
+    if (p.openingBalance !== 0 && borrows.length === 0) {
+      rows.push({
+        id: `opening:${p.id}`,
+        section: "opening",
+        date: "",
+        typeEn: "Opening Borrowed",
+        typePa: "ਸ਼ੁਰੂਆਤੀ ਉਧਾਰ",
+        description: p.name,
+        accountName: p.name,
+        amount: Math.abs(p.openingBalance),
+        note: "",
+      });
+    }
+    for (const tx of borrows) {
+      rows.push({
+        id: `borrow:${tx.id}`,
+        section: "borrow",
+        date: tx.date,
+        ...(tx.time ? { time: tx.time } : {}),
+        typeEn: "Borrowed",
+        typePa: "ਉਧਾਰ ਲਿਆ",
+        description: tx.description,
+        accountName: accName(tx.toAccountId),
+        amount: tx.amount,
+        note: tx.comment ?? "",
+      });
+    }
+    const paid = sortTransactionsDesc(paybacks(data, p.id), data.transactions);
+    for (const tx of paid) {
+      rows.push({
+        id: `payback:${tx.id}`,
+        section: "payback",
+        date: tx.date,
+        ...(tx.time ? { time: tx.time } : {}),
+        typeEn: "Paid Back",
+        typePa: "ਵਾਪਸ ਕੀਤਾ",
+        description: tx.description,
+        accountName: accName(tx.accountId),
+        amount: tx.amount,
+        note: tx.comment ?? "",
+      });
+    }
+  }
+
+  if (selectedRowIds) {
+    return rows.filter((r) => selectedRowIds.has(r.id));
+  }
+  return rows;
 }
 
 // ---------- Backups ----------

@@ -439,7 +439,7 @@ function Debts() {
                     )}
                   </div>
                 ))}
-                <div className="flex gap-2">
+                <div className="flex gap-2 pb-8">
                   <Button onClick={save} disabled={!form.name.trim()}>
                     {editId ? t("save") : t("addDebtBtn")}
                   </Button>

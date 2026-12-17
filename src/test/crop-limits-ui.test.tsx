@@ -22,6 +22,7 @@ const pdfMocks = vi.hoisted(() => ({
   downloadDebtPdf: vi.fn(async () => undefined),
   downloadCategoryPdf: vi.fn(async () => undefined),
   downloadFullReportBundle: vi.fn(async () => undefined),
+  downloadPersonLedgerPdf: vi.fn(async () => undefined),
 }));
 
 vi.mock("@/lib/pdf", () => pdfMocks);

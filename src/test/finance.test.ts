@@ -1120,9 +1120,21 @@ describe("ATM cents-first money input, badges, and category/subcategory icons", 
       "svg-titanium-card",
       "svg-gold-shield",
       "svg-green-note",
+      "svg-rupay-arrow",
+      "svg-diners-split",
+      "svg-black-metal-card",
+      "svg-sbi-keyhole",
+      "svg-hdfc-grid",
+      "svg-icici-flame",
+      "svg-axis-crest",
+      "svg-kotak-infinity",
+      "svg-pnb-sun",
+      "svg-coop-grain",
+      "svg-upi-arrows",
     ]) {
       expect(keys.has(svgKey)).toBe(true);
     }
+    expect(ALL_ICONS.filter((i) => i.group === "bank").every((i) => Boolean(i.svg))).toBe(true);
 
     for (const catKey of [
       "house",

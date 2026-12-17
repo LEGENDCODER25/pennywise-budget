@@ -828,7 +828,7 @@ function AccountLedger() {
                   />
                 </div>
                 {pinErr && <p className="text-sm text-loss">{pinErr}</p>}
-                <div className="flex justify-end gap-2">
+                <div className="flex justify-end gap-2 pb-8">
                   <Button type="button" variant="outline" onClick={closeOpeningModal}>
                     {t("cancel")}
                   </Button>
@@ -870,7 +870,7 @@ function AccountLedger() {
                   />
                 </div>
                 {pinErr && <p className="text-sm text-loss">{pinErr}</p>}
-                <div className="flex justify-end gap-2">
+                <div className="flex justify-end gap-2 pb-8">
                   <Button type="button" variant="outline" onClick={closeOpeningModal}>
                     {t("cancel")}
                   </Button>
@@ -904,7 +904,7 @@ function AccountLedger() {
                   <Amount value={previewCurrentBalance} className="font-semibold" />
                 </div>
               </div>
-              <div className="flex justify-end gap-2">
+              <div className="flex justify-end gap-2 pb-8">
                 <Button type="button" variant="outline" onClick={closeOpeningModal}>
                   {t("cancel")}
                 </Button>

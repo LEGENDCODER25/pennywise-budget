@@ -1206,6 +1206,35 @@ export const DICT = {
   },
   subcategoriesCountSub: { en: "{n} subcategories", pa: "{n} ਉਪ-ਸ਼੍ਰੇਣੀਆਂ" },
   reorderItemAria: { en: "Reorder {name}", pa: "{name} ਦਾ ਕ੍ਰਮ ਬਦਲੋ" },
+  exportPdfBtn: { en: "Export PDF", pa: "PDF ਨਿਰਯਾਤ" },
+  exportExcelBtn: { en: "Export Excel", pa: "Excel ਨਿਰਯਾਤ" },
+  exportAllPdfBtn: { en: "Export All PDF", pa: "ਸਾਰੇ PDF ਨਿਰਯਾਤ" },
+  exportAllExcelBtn: { en: "Export All Excel", pa: "ਸਾਰੇ Excel ਨਿਰਯਾਤ" },
+  exportSelectedPdfCount: {
+    en: "Export Selected PDF ({n})",
+    pa: "ਚੁਣੇ PDF ਨਿਰਯਾਤ ({n})",
+  },
+  exportSelectedExcelCount: {
+    en: "Export Selected Excel ({n})",
+    pa: "ਚੁਣੇ Excel ਨਿਰਯਾਤ ({n})",
+  },
+  selectTransactionsBtn: { en: "Select", pa: "ਚੁਣੋ" },
+  doneSelectingBtn: { en: "Done Selecting", pa: "ਚੋਣ ਪੂਰੀ" },
+  defaultAccountTitle: { en: "Default account", pa: "ਪਹਿਲਾਂ ਤੋਂ ਚੁਣਿਆ ਖਾਤਾ" },
+  defaultAccountDesc: {
+    en: "Pre-selected when tapping + to add a new transaction outside an account page.",
+    pa: "ਖਾਤੇ ਦੇ ਪੰਨੇ ਤੋਂ ਬਾਹਰ + ਦਬਾ ਕੇ ਨਵਾਂ ਲੈਣ-ਦੇਣ ਜੋੜਨ ਵੇਲੇ ਇਹ ਖਾਤਾ ਪਹਿਲਾਂ ਤੋਂ ਚੁਣਿਆ ਜਾਵੇਗਾ।",
+  },
+  primaryAccountLabel: { en: "Default account", pa: "ਪਹਿਲਾਂ ਤੋਂ ਚੁਣਿਆ ਖਾਤਾ" },
+  firstVisibleFallbackOpt: {
+    en: "First visible account (automatic)",
+    pa: "ਪਹਿਲਾ ਦਿੱਸਣ ਵਾਲਾ ਖਾਤਾ (ਆਪਣੇ ਆਪ)",
+  },
+  defaultAccountUpdatedToast: {
+    en: "Default account updated: {name}",
+    pa: "ਪਹਿਲਾਂ ਤੋਂ ਚੁਣਿਆ ਖਾਤਾ ਅੱਪਡੇਟ ਕੀਤਾ ਗਿਆ: {name}",
+  },
+  notesLabel: { en: "Notes", pa: "ਨੋਟਸ" },
 } as const;
 
 export type DictKey = keyof typeof DICT;

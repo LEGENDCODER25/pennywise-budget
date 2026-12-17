@@ -194,7 +194,7 @@ function BorrowForm({ onDone }: { onDone: () => void }) {
         />
       </div>
       {error && <p className="text-sm text-loss">{translateErr(error)}</p>}
-      <div className="flex justify-end gap-2">
+      <div className="flex justify-end gap-2 pb-10 sm:pb-8">
         <Button variant="outline" onClick={onDone}>
           {t("cancel")}
         </Button>
