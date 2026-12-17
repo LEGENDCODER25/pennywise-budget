@@ -54,6 +54,7 @@ function Categories() {
   const { data, update } = useFinance();
   const { t, tf, lang } = useT();
   const [selected, setSelected] = useState<string | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
   const [reordering, setReordering] = useState(false);
   const [selecting, setSelecting] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
@@ -103,54 +104,74 @@ function Categories() {
 
   return (
     <>
-      <PageTitle title={t("categoriesTitle")} sub={t("categoriesSub")} />
-      <Panel className="mb-6">
-        <form
-          className="space-y-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!name.trim()) return;
-            const switchedToBoth = effectiveSetupMode(data) === "default";
-            update((d) => ({
-              ...d,
-              settings:
-                effectiveSetupMode(d) === "default"
-                  ? { ...d.settings, setupMode: "both" }
-                  : d.settings,
-              categories: [
-                ...d.categories,
-                { id: uid(), name: name.trim(), icon, source: "custom", subcategories: [] },
-              ],
-            }));
-            if (switchedToBoth) {
-              toast.success(t("categoryAddedSwitched"));
-            }
+      <PageTitle
+        title={t("categoriesTitle")}
+        sub={t("categoriesSub")}
+        action={
+          <Button type="button" size="sm" onClick={() => setAddOpen(true)}>
+            <Plus className="size-4" /> {t("addCategoryBtn")}
+          </Button>
+        }
+      />
+      <Dialog
+        open={addOpen}
+        onOpenChange={(open) => {
+          setAddOpen(open);
+          if (!open) {
             setName("");
             setIcon("tag");
             setIconTouched(false);
-          }}
+          }
+        }}
+      >
+        <DialogContent
+          onOpenAutoFocus={(e) => e.preventDefault()}
+          className="max-h-[90vh] overflow-y-auto"
         >
-          <div className="grid gap-3 md:grid-cols-[1fr_20rem]">
+          <DialogHeader>
+            <DialogTitle>{t("addCategoryBtn")}</DialogTitle>
+          </DialogHeader>
+          <form
+            className="space-y-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!name.trim()) return;
+              const switchedToBoth = effectiveSetupMode(data) === "default";
+              update((d) => ({
+                ...d,
+                settings:
+                  effectiveSetupMode(d) === "default"
+                    ? { ...d.settings, setupMode: "both" }
+                    : d.settings,
+                categories: [
+                  ...d.categories,
+                  { id: uid(), name: name.trim(), icon, source: "custom", subcategories: [] },
+                ],
+              }));
+              if (switchedToBoth) {
+                toast.success(t("categoryAddedSwitched"));
+              }
+              setName("");
+              setIcon("tag");
+              setIconTouched(false);
+              setAddOpen(false);
+            }}
+          >
             <div className="space-y-2">
               <FieldLabel htmlFor="new-category-name" required>
                 {t("category")}
               </FieldLabel>
-              <div className="flex gap-2">
-                <Input
-                  id="new-category-name"
-                  aria-label="New category name"
-                  value={name}
-                  onChange={(e) => {
-                    const nextName = e.target.value;
-                    setName(nextName);
-                    if (!iconTouched) setIcon(suggestCategoryIcon(nextName));
-                  }}
-                  placeholder={t("newCategoryPlaceholder")}
-                />
-                <Button type="submit" disabled={!name.trim()}>
-                  <Plus className="size-4" /> {t("add")}
-                </Button>
-              </div>
+              <Input
+                id="new-category-name"
+                aria-label="New category name"
+                value={name}
+                onChange={(e) => {
+                  const nextName = e.target.value;
+                  setName(nextName);
+                  if (!iconTouched) setIcon(suggestCategoryIcon(nextName));
+                }}
+                placeholder={t("newCategoryPlaceholder")}
+              />
             </div>
             <div className="space-y-1.5">
               <Label>{t("accountIcon")}</Label>
@@ -164,9 +185,17 @@ function Categories() {
                 compact
               />
             </div>
-          </div>
-        </form>
-      </Panel>
+            <div className="flex justify-end gap-2 pb-10 sm:pb-8">
+              <Button type="button" variant="outline" onClick={() => setAddOpen(false)}>
+                {t("cancel")}
+              </Button>
+              <Button type="submit" disabled={!name.trim()}>
+                <Plus className="size-4" /> {t("add")}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
       <div className="mb-4 flex flex-wrap items-center justify-end gap-2 sm:gap-3">
         <Label htmlFor="category-grid">{t("listWord")}</Label>
         <Switch
@@ -396,7 +425,10 @@ function Categories() {
         }}
       />
       <Dialog open={!!selected} onOpenChange={(open) => !open && setSelected(null)}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto">
+        <DialogContent
+          onOpenAutoFocus={(e) => e.preventDefault()}
+          className="max-h-[90vh] overflow-y-auto"
+        >
           <DialogHeader>
             <DialogTitle>{t("categoryDetailsTitle")}</DialogTitle>
           </DialogHeader>

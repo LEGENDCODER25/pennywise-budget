@@ -627,6 +627,24 @@ const renderFastArrowsPaySvg = (className = "size-5") => (
   </svg>
 );
 
+const renderUsBankShieldSvg = (className = "size-5") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <path d="M4 3.5 H20 V12 C20 17 12 21.5 12 21.5 C12 21.5 4 17 4 12 Z" fill="#0c2340" />
+    <path d="M5.5 5 H18.5 V11.5 C18.5 15.5 12 19.3 12 19.3 Z" fill="#cf142b" />
+    <rect x="7" y="7" width="10" height="2.4" rx="1" fill="#ffffff" />
+    <rect x="8.5" y="10.8" width="7" height="2.2" rx="1" fill="#ffffff" />
+  </svg>
+);
+
+const renderPncOrangeCornerSvg = (className = "size-5") => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <rect x="2" y="2" width="20" height="20" rx="4.5" fill="#f36f21" />
+    <path d="M12 2 H22 V12 L15.5 12 A3.5 3.5 0 0 1 12 8.5 Z" fill="#0f2942" />
+    <circle cx="9.5" cy="14.5" r="3.2" fill="#ffffff" />
+    <path d="M14.5 11.5 H18.5 V17.5 H14.5 Z" rx="1" fill="#ffffff" />
+  </svg>
+);
+
 // ---------- Colorful 19-Icon Category & Subcategory Set ----------
 const renderHouseSvg = (className = "size-4") => (
   <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
@@ -1319,6 +1337,20 @@ export const ALL_ICONS: IconOption[] = [
     keywords: "td emerald green bank",
   },
   {
+    key: "bank-usbank",
+    label: "Crimson & Cobalt Crest",
+    group: "bank",
+    svg: renderUsBankShieldSvg,
+    keywords: "us bank usbank u.s. bank union shield",
+  },
+  {
+    key: "bank-pnc",
+    label: "Tangerine Ribbon Bank",
+    group: "bank",
+    svg: renderPncOrangeCornerSvg,
+    keywords: "pnc orange bank",
+  },
+  {
     key: "bank-bmo",
     label: "Crimson & Cobalt Medallion",
     group: "bank",
@@ -1668,7 +1700,7 @@ const MONOGRAM_COLORS = [
   "#475569",
 ];
 
-function contrastTextColor(hex: string): string {
+export function contrastTextColor(hex: string): string {
   const clean = hex.replace("#", "");
   if (clean.length !== 6) return "#ffffff";
   const r = parseInt(clean.slice(0, 2), 16);
@@ -1710,7 +1742,7 @@ function encodeCustomInput(raw: string): string {
   return /^[a-z0-9-]+$/i.test(t) ? `${CUSTOM_PREFIX}${t.toUpperCase()}` : t;
 }
 
-async function resizeImageToDataUrl(file: File): Promise<string> {
+export async function resizeImageToDataUrl(file: File): Promise<string> {
   const rawUrl = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result ?? ""));
@@ -1736,6 +1768,42 @@ async function resizeImageToDataUrl(file: File): Promise<string> {
       ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
       try {
         resolve(canvas.toDataURL("image/png"));
+      } catch {
+        resolve(rawUrl);
+      }
+    };
+    img.onerror = () => resolve(rawUrl);
+    img.src = rawUrl;
+  });
+}
+
+export async function resizeReceiptToDataUrl(file: File): Promise<string> {
+  const rawUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? ""));
+    reader.onerror = () => reject(new Error("Could not read receipt file."));
+    reader.readAsDataURL(file);
+  });
+  if (typeof document === "undefined") return rawUrl;
+  return await new Promise<string>((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const maxDim = 1200;
+      const longest = Math.max(img.width, img.height);
+      const scale = longest > maxDim ? maxDim / longest : 1;
+      const w = Math.max(1, Math.round(img.width * scale));
+      const h = Math.max(1, Math.round(img.height * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        resolve(rawUrl);
+        return;
+      }
+      ctx.drawImage(img, 0, 0, w, h);
+      try {
+        resolve(canvas.toDataURL("image/jpeg", 0.82));
       } catch {
         resolve(rawUrl);
       }

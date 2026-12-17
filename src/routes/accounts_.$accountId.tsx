@@ -10,6 +10,7 @@ import {
   Plus,
   Pencil,
   Printer,
+  Receipt,
   Trash2,
   CalendarPlus,
   ShieldCheck,
@@ -36,9 +37,10 @@ import {
   CropLimitPaymentEditDialog,
   type CropLimitPaymentEditTarget,
 } from "@/components/finance/CropLimitPaymentEditDialog";
+import { ReceiptViewerDialog } from "@/components/finance/ReceiptViewerDialog";
 import { TransactionDetailDialog } from "@/components/finance/TransactionDetailDialog";
 import { TransactionDialog } from "@/components/finance/TransactionForm";
-import { AccountIcon, CategoryIcon } from "@/lib/account-icons";
+import { AccountIcon, CategoryIcon, contrastTextColor } from "@/lib/account-icons";
 import {
   icsReminder,
   accountBalance,
@@ -111,10 +113,11 @@ function AccountLedger() {
   const [pin, setPin] = useState("");
   const [confirmPin, setConfirmPin] = useState("");
   const [pinErr, setPinErr] = useState("");
-  const [openingDraft, setOpeningDraft] = useState("0.00");
+  const [openingDraft, setOpeningDraft] = useState("0");
   const [selecting, setSelecting] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [bulkPinOpen, setBulkPinOpen] = useState(false);
+  const [receiptPreviewTx, setReceiptPreviewTx] = useState<Transaction | null>(null);
 
   const acc = data.accounts.find((a) => a.id === accountId);
   const back = (
@@ -356,11 +359,34 @@ function AccountLedger() {
         }
       />
 
-      <Panel className="mb-6">
+      <Panel
+        className={`mb-6 ${
+          acc.color && contrastTextColor(acc.color) === "#ffffff"
+            ? "[&_.text-muted-foreground]:text-white/75 [&_.text-loss]:text-rose-200 [&_.text-gain]:text-emerald-200"
+            : ""
+        }`}
+        style={
+          acc.color
+            ? {
+                backgroundColor: acc.color,
+                color: contrastTextColor(acc.color),
+                borderColor: acc.color,
+              }
+            : undefined
+        }
+      >
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <span className="flex size-11 items-center justify-center rounded-full border border-blue-400/35 bg-gradient-to-br from-slate-800 via-blue-900 to-sky-900 text-white shadow-sm">
-              <AccountIcon icon={acc.icon} type={acc.type} className="size-5" />
+            <span className="flex size-11 items-center justify-center overflow-hidden rounded-full border border-blue-400/35 bg-gradient-to-br from-slate-800 via-blue-900 to-sky-900 text-white shadow-sm">
+              <AccountIcon
+                icon={acc.icon}
+                type={acc.type}
+                className={
+                  acc.icon?.startsWith("data:image/")
+                    ? "size-11 rounded-full object-cover"
+                    : "size-5"
+                }
+              />
             </span>
             <div>
               <InlineRename
@@ -395,7 +421,7 @@ function AccountLedger() {
             <p className="text-xs uppercase tracking-widest text-muted-foreground">
               {t("currentBalance")}
             </p>
-            <Amount value={currentTotalBalance} className="text-2xl font-semibold" />
+            <Amount value={currentTotalBalance} className="text-2xl font-bold" />
           </div>
         </div>
         {(upcomingStatement || upcomingDue) && (
@@ -572,6 +598,12 @@ function AccountLedger() {
                     {tx.includeInTotal === false && (
                       <Badge variant="outline">{t("excluded")}</Badge>
                     )}
+                    {selecting && tx.receiptImage && (
+                      <Badge variant="outline">
+                        <Receipt className="mr-1 size-3" />
+                        {t("receiptWord")}
+                      </Badge>
+                    )}
                   </div>
                   {afterBal !== undefined && (
                     <p className="num mt-1 text-xs text-muted-foreground">
@@ -609,13 +641,28 @@ function AccountLedger() {
                     {body}
                   </div>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={() => setDetailTx(tx)}
-                    className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-start gap-3 py-3 text-left transition-colors hover:bg-muted/30"
-                  >
-                    {body}
-                  </button>
+                  <div className="flex items-start gap-2 py-3">
+                    <button
+                      type="button"
+                      onClick={() => setDetailTx(tx)}
+                      className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-start gap-3 rounded text-left transition-colors hover:bg-muted/30"
+                    >
+                      {body}
+                    </button>
+                    {tx.receiptImage && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="mt-0.5 h-7 shrink-0 px-2 text-xs"
+                        aria-label={tf("viewReceiptForAria", { name: tx.description })}
+                        onClick={() => setReceiptPreviewTx(tx)}
+                      >
+                        <Receipt className="size-3.5" />
+                        <span className="hidden sm:inline">{t("receiptWord")}</span>
+                      </Button>
+                    )}
+                  </div>
                 )}
               </li>
             );
@@ -772,7 +819,7 @@ function AccountLedger() {
       />
 
       <Dialog open={openingOpen} onOpenChange={(open) => !open && closeOpeningModal()}>
-        <DialogContent className="max-w-md">
+        <DialogContent onOpenAutoFocus={(e) => e.preventDefault()} className="max-w-md">
           <DialogHeader>
             <DialogTitle>
               {openingUnlocked
@@ -988,6 +1035,12 @@ function AccountLedger() {
       <ArhtiyaPaymentEditDialog
         target={arhtiyaEditTarget}
         onClose={() => setArhtiyaEditTarget(null)}
+      />
+      <ReceiptViewerDialog
+        open={!!receiptPreviewTx}
+        onOpenChange={(o) => !o && setReceiptPreviewTx(null)}
+        receiptImage={receiptPreviewTx?.receiptImage}
+        title={receiptPreviewTx?.description}
       />
     </>
   );

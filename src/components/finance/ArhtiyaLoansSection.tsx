@@ -56,11 +56,11 @@ export const makeBlankArhtiyaForm = (): ArhtiyaFormState => {
   return {
     name: "",
     merchantName: "",
-    principal: "0.00",
+    principal: "0",
     startDate: start,
     endDate: addDaysYmd(start, 90),
     annualInterestRate: "",
-    interestAmount: "0.00",
+    interestAmount: "0",
     accountId: "",
   };
 };
@@ -346,7 +346,7 @@ export function ArhtiyaLoanFormFields({
     if (r !== undefined && Number.isFinite(r) && r > 0 && p > 0 && nextEnd > nextStart) {
       return formatMoneyInput(calculateArhtiyaInterest(p, r, nextStart, nextEnd));
     }
-    if (rTrim !== "" && r === 0) return "0.00";
+    if (rTrim !== "" && r === 0) return "0";
     return prevInterestStr;
   };
 
@@ -506,7 +506,7 @@ export function ArhtiyaLoanFormFields({
           <Input
             id="arhtiya-rate"
             type="number"
-            step="0.01"
+            step="any"
             min="0"
             className="num"
             placeholder={t("optionalOrAutoPlaceholder")}
@@ -565,15 +565,15 @@ export function ArhtiyaLoanFormFields({
         {!accountValid && <p className="text-xs text-loss">{t("depositPayAccountReqErr")}</p>}
       </div>
 
-      <div className="flex flex-wrap gap-2 pt-1 pb-8">
-        <Button type="button" onClick={save} disabled={!canSave}>
-          {editId ? t("save") : t("addArhtiyaLoanBtn")}
-        </Button>
-        {editId && onCancel && (
+      <div className="flex flex-wrap justify-end gap-2 pt-1 pb-10 sm:pb-6">
+        {onCancel && (
           <Button type="button" variant="outline" onClick={onCancel}>
             {t("cancel")}
           </Button>
         )}
+        <Button type="button" onClick={save} disabled={!canSave}>
+          {editId ? t("save") : t("addArhtiyaLoanBtn")}
+        </Button>
       </div>
     </div>
   );

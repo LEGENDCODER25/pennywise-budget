@@ -67,7 +67,7 @@ export function CollectionDialog({
         if (!o) onClose();
       }}
     >
-      <DialogContent>
+      <DialogContent onOpenAutoFocus={(e) => e.preventDefault()}>
         <DialogHeader>
           <DialogTitle>{t("recordCollection")}</DialogTitle>
         </DialogHeader>
@@ -206,7 +206,7 @@ export function CollectTotalDialog({
         if (!o) onClose();
       }}
     >
-      <DialogContent>
+      <DialogContent onOpenAutoFocus={(e) => e.preventDefault()}>
         <DialogHeader>
           <DialogTitle>{t("collectTotalTitle")}</DialogTitle>
         </DialogHeader>
@@ -260,8 +260,8 @@ function CollectTotalForm({
         </p>
         <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
           {unsettled.map(({ entry, remaining }) => (
-            <li key={entry.id} className="flex items-center justify-between gap-2">
-              <span className="truncate">
+            <li key={entry.id} className="flex items-start justify-between gap-2">
+              <span className="min-w-0 break-words whitespace-normal">
                 <span className="num">{entry.date}</span> · {entry.description}
               </span>
               <span className="num shrink-0 font-medium text-foreground">{money(remaining)}</span>

@@ -1,12 +1,35 @@
 import { useRef, type ComponentProps } from "react";
 import { Input } from "@/components/ui/input";
-import { applyAtmMoneyInput } from "@/lib/finance";
 import { cn } from "@/lib/utils";
 
 export function formatMoneyInput(value: number | string | undefined): string {
-  if (value === undefined || value === "") return "0.00";
+  if (value === undefined || value === "") return "0";
   const n = Number(value);
-  return Number.isFinite(n) ? n.toFixed(2) : "0.00";
+  if (!Number.isFinite(n) || n === 0) return "0";
+  const rounded = Math.round(n * 100) / 100;
+  return Number.isInteger(rounded) ? String(rounded) : String(rounded);
+}
+
+function sanitizeMoneyEntry(raw: string, allowNegative: boolean): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  const isNeg = allowNegative && trimmed.startsWith("-");
+  const body = trimmed.replace(/[^0-9.]/g, "");
+  const dotIdx = body.indexOf(".");
+  let normalized = body;
+  if (dotIdx >= 0) {
+    const intPart = body.slice(0, dotIdx);
+    const fracPart = body
+      .slice(dotIdx + 1)
+      .replace(/\./g, "")
+      .slice(0, 2);
+    normalized = `${intPart}.${fracPart}`;
+  }
+  if (normalized.length > 1 && normalized.startsWith("0") && !normalized.startsWith("0.")) {
+    normalized = normalized.replace(/^0+/, "") || "0";
+  }
+  if (!normalized && isNeg) return "-";
+  return `${isNeg ? "-" : ""}${normalized}`;
 }
 
 interface MoneyInputProps extends Omit<
@@ -31,54 +54,25 @@ export function MoneyInput({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const allowNegative = min === undefined || Number(min) < 0;
 
-  const pinCaretToEnd = () => {
-    const el = inputRef.current;
-    if (!el || document.activeElement !== el) return;
-    requestAnimationFrame(() => {
-      if (document.activeElement === el) {
-        const len = el.value.length;
-        el.setSelectionRange(len, len);
-      }
-    });
-  };
-
   return (
     <Input
       ref={inputRef}
       type="text"
-      inputMode="decimal"
+      inputMode="numeric"
       autoComplete="off"
-      placeholder="0.00"
+      placeholder="0"
       {...props}
       className={cn("num text-right", className)}
       value={value}
       onChange={(e) => {
-        const next = applyAtmMoneyInput(e.target.value, allowNegative);
-        onValueChange(next);
-        pinCaretToEnd();
+        onValueChange(sanitizeMoneyEntry(e.target.value, allowNegative));
       }}
       onKeyDown={(e) => {
         if (e.key === "-" && allowNegative) {
           e.preventDefault();
-          const current = value || "0.00";
+          const current = value || "0";
           const toggled = current.startsWith("-") ? current.slice(1) : `-${current}`;
           onValueChange(toggled);
-          pinCaretToEnd();
-          onKeyDown?.(e);
-          return;
-        }
-        if (
-          e.key === "Backspace" &&
-          e.currentTarget.selectionStart === e.currentTarget.selectionEnd &&
-          e.currentTarget.selectionStart !== null &&
-          e.currentTarget.value[e.currentTarget.selectionStart - 1] === "."
-        ) {
-          e.preventDefault();
-          const digits = e.currentTarget.value.replace(/\D/g, "");
-          const trimmed = digits.slice(0, -1);
-          const isNeg = allowNegative && e.currentTarget.value.startsWith("-");
-          onValueChange(applyAtmMoneyInput(isNeg ? `-${trimmed}` : trimmed, allowNegative));
-          pinCaretToEnd();
           onKeyDown?.(e);
           return;
         }
@@ -89,12 +83,7 @@ export function MoneyInput({
         onFocus?.(e);
       }}
       onBlur={(e) => {
-        const n = Number(e.currentTarget.value);
-        if (!Number.isFinite(n) || n === 0) {
-          onValueChange("0.00");
-        } else {
-          onValueChange(n.toFixed(2));
-        }
+        onValueChange(formatMoneyInput(e.currentTarget.value));
         onBlur?.(e);
       }}
     />

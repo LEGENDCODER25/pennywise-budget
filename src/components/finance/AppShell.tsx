@@ -1,5 +1,5 @@
 import { Link, useMatches, useNavigate } from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { BarChart3, Home, Plus, Search, Settings, Trash2, Wallet, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -367,13 +367,15 @@ export function Panel({
   title,
   children,
   className = "",
+  style,
 }: {
   title?: string | undefined;
   children: ReactNode;
   className?: string;
+  style?: CSSProperties | undefined;
 }) {
   return (
-    <section className={`rounded-lg border border-border bg-card p-5 ${className}`}>
+    <section className={`rounded-lg border border-border bg-card p-5 ${className}`} style={style}>
       {title && <h2 className="mb-4 text-lg font-semibold">{title}</h2>}
       {children}
     </section>

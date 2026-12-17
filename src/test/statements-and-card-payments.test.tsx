@@ -164,12 +164,13 @@ describe("Monthly Statement Grouping, Exports, and Credit Card Statement Payment
       </FinanceProvider>,
     );
 
+    fireEvent.click(await screen.findByRole("button", { name: /^Add account$/i }));
     const stmtInput = await screen.findByLabelText(/Monthly Statement Day \(1–31\)/i);
     fireEvent.change(screen.getByLabelText(/^Name/i), { target: { value: "Cash Box" } });
     fireEvent.change(screen.getByLabelText(/^Type/i), { target: { value: "cash" } });
     expect(screen.getByLabelText(/Monthly Statement Day \(1–31\)/i)).toBeInTheDocument();
     fireEvent.change(stmtInput, { target: { value: "31" } });
-    fireEvent.click(screen.getByRole("button", { name: /^Add account$/i }));
+    fireEvent.click(screen.getAllByRole("button", { name: /^Add account$/i }).at(-1)!);
 
     const savedAfterAcc = JSON.parse(
       localStorage.getItem("ledgerly:data:v1") ?? "{}",
@@ -261,14 +262,14 @@ describe("Monthly Statement Grouping, Exports, and Credit Card Statement Payment
 
     const stmtSelect = screen.getByLabelText(/Statement Period/i) as HTMLSelectElement;
     fireEvent.change(stmtSelect, { target: { value: "2026-03-15" } });
-    // Auto-fills remaining balance $500.00
-    expect((screen.getByLabelText(/Total amount/i) as HTMLInputElement).value).toBe("500.00");
+    // Auto-fills remaining balance 500
+    expect((screen.getByLabelText(/Total amount/i) as HTMLInputElement).value).toBe("500");
 
-    // Change to partial payment ($200.00)
-    fireEvent.change(screen.getByLabelText(/Total amount/i), { target: { value: "20000" } });
+    // Change to partial payment ($200)
+    fireEvent.change(screen.getByLabelText(/Total amount/i), { target: { value: "200" } });
     fireEvent.click(screen.getByRole("button", { name: /^Save$/i }));
 
-    // Verify cycle 2026-02-16 – 2026-03-15 shows Partially Paid and $300.00 remaining
+    // Verify cycle 2026-02-16 – 2026-03-15 shows Partially Paid and $300 remaining
     const marchCycle = await screen.findByTestId("statement-cycle-2026-03-15");
     expect(within(marchCycle).getByText("Partially Paid")).toBeInTheDocument();
     const afterPartial = JSON.parse(
@@ -279,7 +280,7 @@ describe("Monthly Statement Grouping, Exports, and Credit Card Statement Payment
 
     // Pay remaining $300 using Pay Statement shortcut on the statement header
     fireEvent.click(within(marchCycle).getByRole("button", { name: /Pay Statement/i }));
-    expect((screen.getByLabelText(/Total amount/i) as HTMLInputElement).value).toBe("300.00");
+    expect((screen.getByLabelText(/Total amount/i) as HTMLInputElement).value).toBe("300");
     fireEvent.click(screen.getByRole("button", { name: /^Save$/i }));
 
     expect(
@@ -305,7 +306,7 @@ describe("Monthly Statement Grouping, Exports, and Credit Card Statement Payment
     const txCardSection = screen.getByTestId("card-payment-section");
     fireEvent.click(within(txCardSection).getByRole("button", { name: /General Payment/i }));
     fireEvent.change(screen.getByLabelText(/Description/i), { target: { value: "Extra Pay" } });
-    fireEvent.change(screen.getByLabelText(/Total amount/i), { target: { value: "5000" } });
+    fireEvent.change(screen.getByLabelText(/Total amount/i), { target: { value: "50" } });
     fireEvent.click(screen.getByRole("button", { name: /^Save$/i }));
 
     const afterGen = JSON.parse(localStorage.getItem("ledgerly:data:v1") ?? "{}") as FinanceData;

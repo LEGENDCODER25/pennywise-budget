@@ -1,6 +1,15 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import { Download, FileSpreadsheet, FileText, HandCoins, Trash2, Volume2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import {
+  Download,
+  FileSpreadsheet,
+  FileText,
+  HandCoins,
+  ImagePlus,
+  Plus,
+  Trash2,
+  Volume2,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -14,7 +23,13 @@ import { MoneyInput, formatMoneyInput } from "@/components/finance/MoneyInput";
 import { NativeSelect } from "@/components/finance/NativeSelect";
 import { PinVerifyDialog } from "@/components/finance/PinVerifyDialog";
 import { FieldLabel } from "@/components/finance/RequiredLabel";
-import { AccountIcon, defaultIconForType, IconPicker } from "@/lib/account-icons";
+import {
+  AccountIcon,
+  contrastTextColor,
+  defaultIconForType,
+  IconPicker,
+  resizeImageToDataUrl,
+} from "@/lib/account-icons";
 import {
   ACCOUNT_TYPES,
   accountBalance,
@@ -66,12 +81,14 @@ function Accounts() {
   const { edit } = Route.useSearch();
   const navigate = Route.useNavigate();
   const { t, tf, lang, accountType, soundLabel } = useT();
+  const [addOpen, setAddOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [type, setType] = useState<AccountType>("checking");
   const [icon, setIcon] = useState<string>(defaultIconForType("checking"));
   const [iconTouched, setIconTouched] = useState(false);
-  const [opening, setOpening] = useState("0.00");
+  const [color, setColor] = useState("");
+  const [opening, setOpening] = useState("0");
   const [defaultMode, setMode] = useState<"income" | "expense">("expense");
   const [includeInTotal, setInclude] = useState(true);
   const [lender, setLender] = useState("");
@@ -80,6 +97,7 @@ function Accounts() {
   const [dueDay, setDueDay] = useState("");
   const [sound, setSound] = useState<ReminderSound>("chime");
   const [borrowing, setBorrowing] = useState(false);
+  const accImgFileRef = useRef<HTMLInputElement | null>(null);
   const shownAccounts = visibleAccounts(data);
   const liquidAccounts = shownAccounts.filter((a) => !isLongTermDebt(a));
   const personAccounts = personAccountSummaries(data);
@@ -135,6 +153,7 @@ function Accounts() {
     setType(a.type);
     setIcon(a.icon || defaultIconForType(a.type));
     setIconTouched(true);
+    setColor(a.color ?? "");
     setOpening(formatMoneyInput(a.openingBalance));
     setMode(a.defaultMode ?? "expense");
     setInclude(a.includeInTotal !== false);
@@ -146,13 +165,15 @@ function Accounts() {
   }, [edit, ready]);
 
   const clear = () => {
+    setAddOpen(false);
     setEditId(null);
     if (edit) void navigate({ search: {} });
     setName("");
     setType("checking");
     setIcon(defaultIconForType("checking"));
     setIconTouched(false);
-    setOpening("0.00");
+    setColor("");
+    setOpening("0");
     setMode("expense");
     setInclude(true);
     setLender("");
@@ -182,14 +203,17 @@ function Accounts() {
       statementDay: _prevStatement,
       reminderSound: _prevSound,
       lender: _prevLender,
+      color: _prevColor,
       ...baseExisting
     } = existing ?? ({} as Partial<Account>);
+    const cleanColor = color.trim();
     const acc: Account = {
       ...baseExisting,
       id: accId,
       name: name.trim(),
       type,
       icon,
+      ...(cleanColor ? { color: cleanColor } : {}),
       // When borrowing into a liquid account, opening is 0 and a transfer records the inflow + debt.
       openingBalance: shouldDeposit
         ? 0
@@ -235,181 +259,306 @@ function Accounts() {
     clear();
   };
 
+  const CARD_COLORS = [
+    "#1e3a8a",
+    "#0f766e",
+    "#15803d",
+    "#b45309",
+    "#b91c1c",
+    "#6d28d9",
+    "#334155",
+    "#09090b",
+  ];
+
+  const accountGroups = [
+    {
+      key: "cash",
+      label: accountType("cash", "Cash"),
+      items: shownAccounts.filter((a) => a.type === "cash"),
+    },
+    {
+      key: "checking",
+      label: accountType("checking", "Checking"),
+      items: shownAccounts.filter((a) => a.type === "checking"),
+    },
+    {
+      key: "savings",
+      label: accountType("savings", "Savings"),
+      items: shownAccounts.filter((a) => a.type === "savings"),
+    },
+    {
+      key: "credit",
+      label: accountType("credit", "Credit card"),
+      items: shownAccounts.filter((a) => a.type === "credit"),
+    },
+    {
+      key: "loan",
+      label: accountType("loan", "Loan"),
+      items: shownAccounts.filter(
+        (a) => a.type === "loan" || a.type === "payable" || a.type === "receivable",
+      ),
+    },
+  ].filter((g) => g.items.length > 0);
+
   const accountForm = (
-    <Panel title={editId ? t("editAccount") : t("newAccount")}>
-      <div className="space-y-3">
-        <div className="space-y-1.5">
-          <FieldLabel htmlFor="acc-name" required>
-            {t("accountName")}
-          </FieldLabel>
-          <Input
-            id="acc-name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder={t("accountNamePlaceholder")}
+    <div className="space-y-3">
+      <div className="space-y-1.5">
+        <FieldLabel htmlFor="acc-name" required>
+          {t("accountName")}
+        </FieldLabel>
+        <Input
+          id="acc-name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder={t("accountNamePlaceholder")}
+        />
+      </div>
+      <div className="space-y-1.5">
+        <FieldLabel htmlFor="acc-type" required>
+          {t("accountType")}
+        </FieldLabel>
+        <NativeSelect
+          id="acc-type"
+          value={type}
+          onChange={(e) => {
+            const next = e.target.value as AccountType;
+            setType(next);
+            if (!iconTouched) setIcon(defaultIconForType(next));
+            if (next === "payable" && !depositTo && liquidAccounts[0]) {
+              setDepositTo(liquidAccounts[0].id);
+            }
+          }}
+        >
+          {ACCOUNT_TYPES.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {accountType(opt.value, opt.label)}
+            </option>
+          ))}
+        </NativeSelect>
+      </div>
+      <div className="space-y-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Label>{t("accountIcon")}</Label>
+          <div className="flex items-center gap-1.5">
+            <input
+              ref={accImgFileRef}
+              type="file"
+              accept="image/*"
+              aria-label={t("uploadAccountPictureBtn")}
+              className="hidden"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (!file) return;
+                if (file.type && !file.type.startsWith("image/")) {
+                  toast.error(t("receiptInvalidFileErr"));
+                  return;
+                }
+                if (file.size > 5 * 1024 * 1024) {
+                  toast.error(t("receiptTooLargeErr"));
+                  return;
+                }
+                try {
+                  const dataUrl = await resizeImageToDataUrl(file);
+                  setIcon(dataUrl);
+                  setIconTouched(true);
+                  toast.success(t("accountPictureAppliedToast"));
+                } catch {
+                  toast.error(t("receiptLoadErr"));
+                }
+              }}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => accImgFileRef.current?.click()}
+            >
+              <ImagePlus className="size-4" /> {t("uploadAccountPictureBtn")}
+            </Button>
+            {icon.startsWith("data:image/") && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setIcon(defaultIconForType(type));
+                  setIconTouched(false);
+                }}
+              >
+                {t("clear")}
+              </Button>
+            )}
+          </div>
+        </div>
+        <IconPicker
+          value={icon}
+          onChange={(k) => {
+            setIcon(k);
+            setIconTouched(true);
+          }}
+          defaultTab="bank"
+        />
+      </div>
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <Label htmlFor="acc-color">{t("cardColorLabel")}</Label>
+          {color && (
+            <Button type="button" size="sm" variant="ghost" onClick={() => setColor("")}>
+              {t("defaultOpt")}
+            </Button>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {CARD_COLORS.map((hex) => (
+            <button
+              key={hex}
+              type="button"
+              aria-label={`${t("cardColorLabel")} ${hex}`}
+              aria-pressed={color.toLowerCase() === hex}
+              onClick={() => setColor(hex)}
+              className={`size-6 rounded-full border transition-transform ${
+                color.toLowerCase() === hex
+                  ? "scale-110 border-foreground ring-2 ring-primary/40"
+                  : "border-border"
+              }`}
+              style={{ backgroundColor: hex }}
+            />
+          ))}
+          <input
+            id="acc-color"
+            type="color"
+            aria-label={t("customCardColorAria")}
+            value={color || "#1e3a8a"}
+            onChange={(e) => setColor(e.target.value)}
+            className="h-6 w-9 cursor-pointer rounded border border-border bg-transparent p-0"
           />
         </div>
+      </div>
+      {type === "payable" && (
         <div className="space-y-1.5">
-          <FieldLabel htmlFor="acc-type" required>
-            {t("accountType")}
-          </FieldLabel>
+          <Label htmlFor="acc-lender">{t("borrowedFrom")}</Label>
+          <Input
+            id="acc-lender"
+            value={lender}
+            onChange={(e) => setLender(e.target.value)}
+            placeholder={t("borrowedFromPlaceholder")}
+          />
+        </div>
+      )}
+      <div className="space-y-1.5">
+        <FieldLabel htmlFor="acc-open" required>
+          {type === "payable" ? t("amountBorrowed") : t("openingBalance")}
+        </FieldLabel>
+        <MoneyInput id="acc-open" value={opening} onValueChange={setOpening} />
+      </div>
+      {!editId && type === "payable" && liquidAccounts.length > 0 && (
+        <div className="space-y-1.5">
+          <Label htmlFor="acc-deposit">{t("depositIntoAccount")}</Label>
           <NativeSelect
-            id="acc-type"
-            value={type}
-            onChange={(e) => {
-              const next = e.target.value as AccountType;
-              setType(next);
-              if (!iconTouched) setIcon(defaultIconForType(next));
-              if (next === "payable" && !depositTo && liquidAccounts[0]) {
-                setDepositTo(liquidAccounts[0].id);
-              }
-            }}
+            id="acc-deposit"
+            value={depositTo}
+            onChange={(e) => setDepositTo(e.target.value)}
           >
-            {ACCOUNT_TYPES.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {accountType(opt.value, opt.label)}
+            <option value="">{t("openingOnlyOpt")}</option>
+            {liquidAccounts.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
               </option>
             ))}
           </NativeSelect>
         </div>
+      )}
+      <div className="space-y-1.5">
+        <Label htmlFor="acc-mode">{t("defaultModeLabel")}</Label>
+        <NativeSelect
+          id="acc-mode"
+          value={defaultMode}
+          onChange={(e) => setMode(e.target.value as "income" | "expense")}
+        >
+          <option value="expense">{t("expensesLabel")}</option>
+          <option value="income">{t("income")}</option>
+        </NativeSelect>
+      </div>
+      {supportsStatementDay && (
         <div className="space-y-1.5">
-          <Label>{t("accountIcon")}</Label>
-          <IconPicker
-            value={icon}
-            onChange={(k) => {
-              setIcon(k);
-              setIconTouched(true);
-            }}
-            defaultTab="financial"
-          />
-        </div>
-        {type === "payable" && (
-          <div className="space-y-1.5">
-            <Label htmlFor="acc-lender">{t("borrowedFrom")}</Label>
-            <Input
-              id="acc-lender"
-              value={lender}
-              onChange={(e) => setLender(e.target.value)}
-              placeholder={t("borrowedFromPlaceholder")}
-            />
-          </div>
-        )}
-        <div className="space-y-1.5">
-          <FieldLabel htmlFor="acc-open" required>
-            {type === "payable" ? t("amountBorrowed") : t("openingBalance")}
-          </FieldLabel>
-          <MoneyInput id="acc-open" value={opening} onValueChange={setOpening} />
-        </div>
-        {!editId && type === "payable" && liquidAccounts.length > 0 && (
-          <div className="space-y-1.5">
-            <Label htmlFor="acc-deposit">{t("depositIntoAccount")}</Label>
-            <NativeSelect
-              id="acc-deposit"
-              value={depositTo}
-              onChange={(e) => setDepositTo(e.target.value)}
-            >
-              <option value="">{t("openingOnlyOpt")}</option>
-              {liquidAccounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </NativeSelect>
-          </div>
-        )}
-        <div className="space-y-1.5">
-          <Label htmlFor="acc-mode">{t("defaultModeLabel")}</Label>
-          <NativeSelect
-            id="acc-mode"
-            value={defaultMode}
-            onChange={(e) => setMode(e.target.value as "income" | "expense")}
-          >
-            <option value="expense">{t("expensesLabel")}</option>
-            <option value="income">{t("income")}</option>
-          </NativeSelect>
-        </div>
-        {supportsStatementDay && (
-          <div className="space-y-1.5">
-            <Label htmlFor="acc-statement">
-              {type === "credit" ? t("statementDateOpt") : t("monthlyStatementDayOpt")}
-            </Label>
-            <Input
-              id="acc-statement"
-              className="num"
-              type="number"
-              min="1"
-              max="31"
-              value={statementDay}
-              onChange={(e) => setStatementDay(e.target.value)}
-              placeholder={t("dayPlaceholderStmt")}
-            />
-            {!statementOk && <p className="text-xs text-loss">{t("enterDay1to31")}</p>}
-          </div>
-        )}
-        <div className="space-y-1.5">
-          <Label htmlFor="acc-due">
-            {type === "credit" ? t("dueDateOpt") : t("paymentDueDayOpt")}
+          <Label htmlFor="acc-statement">
+            {type === "credit" ? t("statementDateOpt") : t("monthlyStatementDayOpt")}
           </Label>
           <Input
-            id="acc-due"
+            id="acc-statement"
             className="num"
             type="number"
             min="1"
             max="31"
-            value={dueDay}
-            onChange={(e) => setDueDay(e.target.value)}
-            placeholder={type === "credit" ? t("dayPlaceholderCredit") : t("dayPlaceholderLoan")}
+            value={statementDay}
+            onChange={(e) => setStatementDay(e.target.value)}
+            placeholder={t("dayPlaceholderStmt")}
           />
-          {!dueOk && <p className="text-xs text-loss">{t("enterDay1to31")}</p>}
+          {!statementOk && <p className="text-xs text-loss">{t("enterDay1to31")}</p>}
         </div>
-        {dueDay && dueOk && (
-          <div className="space-y-1.5">
-            <Label htmlFor="acc-sound">{t("reminderSound")}</Label>
-            <div className="flex gap-2">
-              <NativeSelect
-                id="acc-sound"
-                value={sound}
-                onChange={(e) => setSound(e.target.value as ReminderSound)}
-              >
-                {SOUNDS.map((x) => (
-                  <option key={x.value} value={x.value}>
-                    {soundLabel(x.value, x.label)}
-                  </option>
-                ))}
-              </NativeSelect>
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                aria-label={t("previewSoundAria")}
-                disabled={sound === "none"}
-                onClick={() => playSound(sound)}
-              >
-                <Volume2 className="size-4" />
-              </Button>
-            </div>
-            <p className="text-xs text-muted-foreground">{t("reminderSoundHint")}</p>
-          </div>
-        )}
-        <div className="flex items-center justify-between">
-          <Label htmlFor="acc-include">{t("includeInTotal")}</Label>
-          <Switch id="acc-include" checked={includeInTotal} onCheckedChange={setInclude} />
-        </div>
-        <div className="flex gap-2 pb-8">
-          <Button
-            onClick={save}
-            disabled={!name.trim() || !Number.isFinite(Number(opening)) || !dueOk || !statementOk}
-          >
-            {editId ? t("save") : t("addAccount")}
-          </Button>
-          {editId && (
-            <Button variant="outline" onClick={clear}>
-              {t("cancel")}
-            </Button>
-          )}
-        </div>
+      )}
+      <div className="space-y-1.5">
+        <Label htmlFor="acc-due">
+          {type === "credit" ? t("dueDateOpt") : t("paymentDueDayOpt")}
+        </Label>
+        <Input
+          id="acc-due"
+          className="num"
+          type="number"
+          min="1"
+          max="31"
+          value={dueDay}
+          onChange={(e) => setDueDay(e.target.value)}
+          placeholder={type === "credit" ? t("dayPlaceholderCredit") : t("dayPlaceholderLoan")}
+        />
+        {!dueOk && <p className="text-xs text-loss">{t("enterDay1to31")}</p>}
       </div>
-    </Panel>
+      {dueDay && dueOk && (
+        <div className="space-y-1.5">
+          <Label htmlFor="acc-sound">{t("reminderSound")}</Label>
+          <div className="flex gap-2">
+            <NativeSelect
+              id="acc-sound"
+              value={sound}
+              onChange={(e) => setSound(e.target.value as ReminderSound)}
+            >
+              {SOUNDS.map((x) => (
+                <option key={x.value} value={x.value}>
+                  {soundLabel(x.value, x.label)}
+                </option>
+              ))}
+            </NativeSelect>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              aria-label={t("previewSoundAria")}
+              disabled={sound === "none"}
+              onClick={() => playSound(sound)}
+            >
+              <Volume2 className="size-4" />
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">{t("reminderSoundHint")}</p>
+        </div>
+      )}
+      <div className="flex items-center justify-between">
+        <Label htmlFor="acc-include">{t("includeInTotal")}</Label>
+        <Switch id="acc-include" checked={includeInTotal} onCheckedChange={setInclude} />
+      </div>
+      <div className="flex justify-end gap-2 pb-10 sm:pb-8">
+        <Button variant="outline" onClick={clear}>
+          {t("cancel")}
+        </Button>
+        <Button
+          onClick={save}
+          disabled={!name.trim() || !Number.isFinite(Number(opening)) || !dueOk || !statementOk}
+        >
+          {editId ? t("save") : t("addAccount")}
+        </Button>
+      </div>
+    </div>
   );
 
   return (
@@ -418,17 +567,29 @@ function Accounts() {
         title={t("accountsTitle")}
         sub={t("accountsSub")}
         action={
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => void downloadFullReportBundle(data)}
-          >
-            <Download className="size-4" /> {t("downloadFullReportBundle")}
-          </Button>
+          <>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                clear();
+                setAddOpen(true);
+              }}
+            >
+              <Plus className="size-4" /> {t("addAccount")}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void downloadFullReportBundle(data)}
+            >
+              <Download className="size-4" /> {t("downloadFullReportBundle")}
+            </Button>
+          </>
         }
       />
-      <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
+      <div>
         <Panel>
           <div className="mb-3 flex items-center justify-end gap-2 text-sm">
             <Label
@@ -535,137 +696,191 @@ function Accounts() {
                 update((d) => ({ ...d, accounts: mergeVisibleOrder(d.accounts, accounts) }))
               }
             >
-              {(a) => (
-                <div className="min-w-0">
-                  <div className="flex min-w-0 items-start gap-1.5">
-                    <AccountIcon
-                      icon={a.icon}
-                      type={a.type}
-                      className="mt-0.5 size-4 shrink-0 text-primary"
-                    />
-                    <p className="min-w-0 break-words text-sm font-semibold leading-tight text-foreground sm:text-base">
-                      {a.name}
-                    </p>
-                  </div>
-                  <Amount
-                    value={accountBalance(data, a.id)}
-                    className="mt-1 block text-xs font-medium"
-                  />
-                </div>
-              )}
-            </ReorderItems>
-          ) : (
-            <ul
-              className={
-                view === "grid" ? "grid grid-cols-3 gap-2.5 sm:gap-3" : "divide-y divide-border"
-              }
-            >
-              {shownAccounts.map((a) => {
-                const checked = selectedIds.has(a.id);
+              {(a) => {
+                const cardBg = a.color?.trim();
+                const cardFg = cardBg ? contrastTextColor(cardBg) : undefined;
+                const isDarkCard = cardFg === "#ffffff";
                 return (
-                  <li key={a.id} className="min-w-0">
-                    {selecting ? (
-                      <div
-                        role="button"
-                        tabIndex={0}
-                        onClick={() => toggleSelected(a.id)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            toggleSelected(a.id);
-                          }
-                        }}
-                        className={
-                          view === "grid"
-                            ? `flex h-full min-h-24 cursor-pointer flex-col justify-between gap-2 rounded-md border p-2.5 transition-colors sm:p-3 ${
-                                checked
-                                  ? "border-primary bg-primary/5 ring-1 ring-primary/40"
-                                  : "border-border bg-paper hover:bg-muted"
-                              }`
-                            : `flex cursor-pointer items-center justify-between gap-3 px-2 py-3 transition-colors ${
-                                checked ? "bg-primary/5" : "hover:bg-muted"
-                              }`
-                        }
-                      >
-                        <div className="flex min-w-0 items-start gap-2">
-                          <Checkbox
-                            aria-label={`Select ${a.name}`}
-                            checked={checked}
-                            className="mt-0.5"
-                            onClick={(e) => e.stopPropagation()}
-                            onCheckedChange={() => toggleSelected(a.id)}
-                          />
-                          <AccountIcon
-                            icon={a.icon}
-                            type={a.type}
-                            className="mt-0.5 size-4 shrink-0 text-primary"
-                          />
-                          <span className="min-w-0 break-words text-sm font-semibold leading-tight text-foreground sm:text-base">
-                            {a.name}
-                          </span>
-                        </div>
-                        <Amount
-                          value={accountBalance(data, a.id)}
-                          className={
-                            view === "grid"
-                              ? "mt-auto block text-xs font-medium"
-                              : "shrink-0 text-xs font-medium sm:text-sm"
-                          }
-                        />
-                      </div>
-                    ) : (
-                      <Link
-                        to="/accounts/$accountId"
-                        params={{ accountId: a.id }}
-                        className={
-                          view === "grid"
-                            ? "flex h-full min-h-24 flex-col justify-between gap-2 rounded-md border border-border bg-paper p-2.5 hover:bg-muted sm:p-3"
-                            : "flex items-center justify-between gap-3 py-3 hover:bg-muted"
-                        }
-                      >
-                        <div className="flex min-w-0 items-start gap-1.5">
-                          <AccountIcon
-                            icon={a.icon}
-                            type={a.type}
-                            className="mt-0.5 size-4 shrink-0 text-primary"
-                          />
-                          <span className="min-w-0 break-words text-sm font-semibold leading-tight text-foreground sm:text-base">
-                            {a.name}
-                          </span>
-                        </div>
-                        <Amount
-                          value={accountBalance(data, a.id)}
-                          className={
-                            view === "grid"
-                              ? "mt-auto block text-xs font-medium"
-                              : "shrink-0 text-xs font-medium sm:text-sm"
-                          }
-                        />
-                      </Link>
-                    )}
-                  </li>
+                  <div
+                    className={`min-w-0 rounded-md ${cardBg ? "p-2" : ""} ${
+                      isDarkCard
+                        ? "[&_.text-loss]:text-rose-200 [&_.text-gain]:text-emerald-200"
+                        : ""
+                    }`}
+                    style={cardBg ? { backgroundColor: cardBg, color: cardFg } : undefined}
+                  >
+                    <div className="flex min-w-0 items-start gap-1.5">
+                      <AccountIcon
+                        icon={a.icon}
+                        type={a.type}
+                        className={`mt-0.5 size-4 shrink-0 ${cardBg ? "text-current" : "text-primary"}`}
+                      />
+                      <p className="min-w-0 break-words text-sm font-semibold leading-tight sm:text-base">
+                        {a.name}
+                      </p>
+                    </div>
+                    <Amount
+                      value={accountBalance(data, a.id)}
+                      className="mt-1 block text-xs font-bold"
+                    />
+                  </div>
                 );
-              })}
-              {shownAccounts.length === 0 && (
-                <li className="col-span-full text-sm text-muted-foreground">
-                  {t("noAccountsInMode")}
-                </li>
-              )}
-            </ul>
+              }}
+            </ReorderItems>
+          ) : shownAccounts.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{t("noAccountsInMode")}</p>
+          ) : (
+            <div className="space-y-5">
+              {accountGroups.map((group) => (
+                <section
+                  key={group.key}
+                  data-testid={`account-group-${group.key}`}
+                  className="space-y-2"
+                >
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    {group.label}
+                  </h3>
+                  <ul
+                    className={
+                      view === "grid"
+                        ? "grid grid-cols-3 gap-2.5 sm:gap-3"
+                        : "divide-y divide-border"
+                    }
+                  >
+                    {group.items.map((a) => {
+                      const checked = selectedIds.has(a.id);
+                      const cardBg = a.color?.trim();
+                      const cardFg = cardBg ? contrastTextColor(cardBg) : undefined;
+                      const isDarkCard = cardFg === "#ffffff";
+                      const coloredStyle = cardBg
+                        ? { backgroundColor: cardBg, color: cardFg, borderColor: cardBg }
+                        : undefined;
+                      const darkContrastFix = isDarkCard
+                        ? "[&_.text-loss]:text-rose-200 [&_.text-gain]:text-emerald-200"
+                        : "";
+                      return (
+                        <li key={a.id} className="min-w-0">
+                          {selecting ? (
+                            <div
+                              role="button"
+                              tabIndex={0}
+                              onClick={() => toggleSelected(a.id)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter" || e.key === " ") {
+                                  e.preventDefault();
+                                  toggleSelected(a.id);
+                                }
+                              }}
+                              style={coloredStyle}
+                              className={
+                                view === "grid"
+                                  ? `flex h-full min-h-24 cursor-pointer flex-col justify-between gap-2 rounded-md border p-2.5 transition-colors sm:p-3 ${darkContrastFix} ${
+                                      checked
+                                        ? "border-primary bg-primary/5 ring-2 ring-primary/60"
+                                        : cardBg
+                                          ? "hover:opacity-95"
+                                          : "border-border bg-paper hover:bg-muted"
+                                    }`
+                                  : `flex cursor-pointer items-center justify-between gap-3 rounded-md px-2 py-3 transition-colors ${darkContrastFix} ${
+                                      checked
+                                        ? "bg-primary/5 ring-1 ring-primary/50"
+                                        : cardBg
+                                          ? "hover:opacity-95"
+                                          : "hover:bg-muted"
+                                    }`
+                              }
+                            >
+                              <div className="flex min-w-0 items-start gap-2">
+                                <Checkbox
+                                  aria-label={`Select ${a.name}`}
+                                  checked={checked}
+                                  className="mt-0.5"
+                                  onClick={(e) => e.stopPropagation()}
+                                  onCheckedChange={() => toggleSelected(a.id)}
+                                />
+                                <AccountIcon
+                                  icon={a.icon}
+                                  type={a.type}
+                                  className={`mt-0.5 size-4 shrink-0 ${cardBg ? "text-current" : "text-primary"}`}
+                                />
+                                <span
+                                  className={`min-w-0 break-words text-sm font-semibold leading-tight sm:text-base ${
+                                    cardBg ? "" : "text-foreground"
+                                  }`}
+                                >
+                                  {a.name}
+                                </span>
+                              </div>
+                              <Amount
+                                value={accountBalance(data, a.id)}
+                                className={
+                                  view === "grid"
+                                    ? "mt-auto block text-xs font-bold"
+                                    : "shrink-0 text-xs font-bold sm:text-sm"
+                                }
+                              />
+                            </div>
+                          ) : (
+                            <Link
+                              to="/accounts/$accountId"
+                              params={{ accountId: a.id }}
+                              style={coloredStyle}
+                              className={
+                                view === "grid"
+                                  ? `flex h-full min-h-24 flex-col justify-between gap-2 rounded-md border p-2.5 transition-opacity sm:p-3 ${darkContrastFix} ${
+                                      cardBg
+                                        ? "hover:opacity-95"
+                                        : "border-border bg-paper hover:bg-muted"
+                                    }`
+                                  : `flex items-center justify-between gap-3 rounded-md px-2 py-3 transition-opacity ${darkContrastFix} ${
+                                      cardBg ? "my-1 hover:opacity-95" : "hover:bg-muted"
+                                    }`
+                              }
+                            >
+                              <div className="flex min-w-0 items-start gap-1.5">
+                                <AccountIcon
+                                  icon={a.icon}
+                                  type={a.type}
+                                  className={`mt-0.5 size-4 shrink-0 ${cardBg ? "text-current" : "text-primary"}`}
+                                />
+                                <span
+                                  className={`min-w-0 break-words text-sm font-semibold leading-tight sm:text-base ${
+                                    cardBg ? "" : "text-foreground"
+                                  }`}
+                                >
+                                  {a.name}
+                                </span>
+                              </div>
+                              <Amount
+                                value={accountBalance(data, a.id)}
+                                className={
+                                  view === "grid"
+                                    ? "mt-auto block text-xs font-bold"
+                                    : "shrink-0 text-xs font-bold sm:text-sm"
+                                }
+                              />
+                            </Link>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              ))}
+            </div>
           )}
         </Panel>
-        {editId ? (
-          <Dialog open onOpenChange={(open) => !open && clear()}>
-            <DialogContent className="max-h-[90vh] overflow-y-auto">
-              <DialogHeader>
-                <DialogTitle>{t("editAccount")}</DialogTitle>
-              </DialogHeader>
-              {accountForm}
-            </DialogContent>
-          </Dialog>
-        ) : (
-          accountForm
-        )}
+        <Dialog open={addOpen || !!editId} onOpenChange={(open) => !open && clear()}>
+          <DialogContent
+            onOpenAutoFocus={(e) => e.preventDefault()}
+            className="max-h-[90vh] overflow-y-auto"
+          >
+            <DialogHeader>
+              <DialogTitle>{editId ? t("editAccount") : t("newAccount")}</DialogTitle>
+            </DialogHeader>
+            {accountForm}
+          </DialogContent>
+        </Dialog>
       </div>
       <Panel className="mt-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">

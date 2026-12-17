@@ -35,15 +35,25 @@ const DialogContent = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
 >(({ className, children, style, ...props }, ref) => {
   const closeRef = React.useRef<HTMLButtonElement>(null);
-  const { dragY, dragging, handleProps } = useSwipeDownClose(() => {
+  const scrollRef = React.useRef<HTMLDivElement | null>(null);
+  const setRefs = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      scrollRef.current = node;
+      if (typeof ref === "function") ref(node);
+      else if (ref) ref.current = node;
+    },
+    [ref],
+  );
+  const { dragY, dragging, handleProps, contentProps } = useSwipeDownClose(() => {
     closeRef.current?.click();
-  });
+  }, scrollRef);
 
   return (
     <DialogPortal>
       <DialogOverlay />
       <DialogPrimitive.Content
-        ref={ref}
+        ref={setRefs}
+        {...contentProps}
         style={{
           ...style,
           transform: dragY > 0 ? `translateY(${dragY}px)` : style?.transform,

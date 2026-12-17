@@ -71,23 +71,23 @@ describe("Single / Split Account Transaction UI", () => {
     expect(screen.getByLabelText("Split account 1")).toBeInTheDocument();
     expect(screen.getByLabelText("Split account 2")).toBeInTheDocument();
 
-    // Fill description, total amount ($100.00), and category
+    // Fill description, total amount ($100), and category
     fireEvent.change(screen.getByLabelText(/Description/i), {
       target: { value: "Split Expense Seeds" },
     });
     fireEvent.change(screen.getByLabelText(/Total amount/i), {
-      target: { value: "10000" }, // $100.00
+      target: { value: "100" }, // $100
     });
     fireEvent.change(screen.getByLabelText("Category 1"), { target: { value: "cat-exp" } });
 
-    // Split across 3 accounts: Farm Checking ($50.00), Farm Cash ($30.00), Agri Card ($20.00)
+    // Split across 3 accounts: Farm Checking ($50), Farm Cash ($30), Agri Card ($20)
     fireEvent.change(screen.getByLabelText("Split account 1"), { target: { value: "chk" } });
     fireEvent.change(screen.getByLabelText("Split account amount 1"), {
-      target: { value: "5000" }, // $50.00
+      target: { value: "50" }, // $50
     });
     fireEvent.change(screen.getByLabelText("Split account 2"), { target: { value: "cash" } });
     fireEvent.change(screen.getByLabelText("Split account amount 2"), {
-      target: { value: "3000" }, // $30.00
+      target: { value: "30" }, // $30
     });
 
     // Unbalanced ($80 allocated, $20 remaining) blocks Save
@@ -96,11 +96,9 @@ describe("Single / Split Account Transaction UI", () => {
     const saveBtn = screen.getByRole("button", { name: /^Save$/i });
     expect(saveBtn).toBeDisabled();
 
-    // Add 3rd account row -> auto-fills remaining $20.00
+    // Add 3rd account row -> auto-fills remaining $20
     fireEvent.click(within(accountSection).getByRole("button", { name: /Add account/i }));
-    expect((screen.getByLabelText("Split account amount 3") as HTMLInputElement).value).toBe(
-      "20.00",
-    );
+    expect((screen.getByLabelText("Split account amount 3") as HTMLInputElement).value).toBe("20");
     fireEvent.change(screen.getByLabelText("Split account 3"), { target: { value: "cc" } });
     expect(within(accountSection).getByText(/Allocated \$100\.00/i)).toBeInTheDocument();
     expect(within(accountSection).getByText(/Balanced \(\$0\.00\)/i)).toBeInTheDocument();
@@ -146,10 +144,10 @@ describe("Single / Split Account Transaction UI", () => {
     const removeBtns = await screen.findAllByRole("button", { name: /Remove account row/i });
     fireEvent.click(removeBtns[2]!); // remove cc ($20)
     fireEvent.change(screen.getByLabelText("Split account amount 1"), {
-      target: { value: "6000" }, // $60
+      target: { value: "60" }, // $60
     });
     fireEvent.change(screen.getByLabelText("Split account amount 2"), {
-      target: { value: "4000" }, // $40
+      target: { value: "40" }, // $40
     });
     fireEvent.click(screen.getByRole("button", { name: /^Save$/i }));
 
@@ -185,7 +183,7 @@ describe("Single / Split Account Transaction UI", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Add transaction/i }));
     fireEvent.change(screen.getByLabelText(/Transaction type/i), { target: { value: "income" } });
     fireEvent.change(screen.getByLabelText(/Description/i), { target: { value: "Wheat Crop" } });
-    fireEvent.change(screen.getByLabelText(/Total amount/i), { target: { value: "100000" } }); // $1,000.00
+    fireEvent.change(screen.getByLabelText(/Total amount/i), { target: { value: "1000" } }); // $1,000
     fireEvent.change(screen.getByLabelText("Category 1"), { target: { value: "cat-inc" } });
 
     const accountSection = screen.getByTestId("account-split-section");
@@ -194,31 +192,25 @@ describe("Single / Split Account Transaction UI", () => {
     fireEvent.change(screen.getByLabelText("Split account 1"), { target: { value: "chk" } });
     fireEvent.change(screen.getByLabelText("Split account 2"), { target: { value: "sav" } });
 
-    // Enter 80% and 20% -> auto-calculates $800.00 and $200.00
+    // Enter 80% and 20% -> auto-calculates 800 and 200
     fireEvent.change(screen.getByLabelText("Percentage for account 1"), {
       target: { value: "80" },
     });
     fireEvent.change(screen.getByLabelText("Percentage for account 2"), {
       target: { value: "20" },
     });
-    expect((screen.getByLabelText("Split account amount 1") as HTMLInputElement).value).toBe(
-      "800.00",
-    );
-    expect((screen.getByLabelText("Split account amount 2") as HTMLInputElement).value).toBe(
-      "200.00",
-    );
+    expect((screen.getByLabelText("Split account amount 1") as HTMLInputElement).value).toBe("800");
+    expect((screen.getByLabelText("Split account amount 2") as HTMLInputElement).value).toBe("200");
 
-    // Changing Total Amount to $10.01 recalculates 80% / 20% cleanly to exact cents ($8.01 + $2.00)
-    fireEvent.change(screen.getByLabelText(/Total amount/i), { target: { value: "1001" } });
+    // Changing Total Amount to 10.01 recalculates 80% / 20% cleanly to exact cents (8.01 + 2)
+    fireEvent.change(screen.getByLabelText(/Total amount/i), { target: { value: "10.01" } });
     expect((screen.getByLabelText("Split account amount 1") as HTMLInputElement).value).toBe(
       "8.01",
     );
-    expect((screen.getByLabelText("Split account amount 2") as HTMLInputElement).value).toBe(
-      "2.00",
-    );
+    expect((screen.getByLabelText("Split account amount 2") as HTMLInputElement).value).toBe("2");
 
-    // Restore $1,000.00 and save
-    fireEvent.change(screen.getByLabelText(/Total amount/i), { target: { value: "100000" } });
+    // Restore $1,000 and save
+    fireEvent.change(screen.getByLabelText(/Total amount/i), { target: { value: "1000" } });
     fireEvent.click(screen.getByRole("button", { name: /^Save$/i }));
 
     expect(await screen.findByText("Split Account")).toBeInTheDocument();

@@ -36,7 +36,7 @@ export function QuickReturnDialog({
   const { t } = useT();
   return (
     <Dialog open={!!value} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
+      <DialogContent onOpenAutoFocus={(e) => e.preventDefault()}>
         <DialogHeader>
           <DialogTitle>
             {value?.kind === "refund" ? t("markAsRefund") : t("recordReimbursement")}

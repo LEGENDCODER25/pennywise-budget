@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import {
   ArrowDownToLine,
   CalendarClock,
@@ -74,7 +74,7 @@ const makeBlankForm = (): CropForm => {
   return {
     name: "",
     lender: "",
-    principalLimit: "0.00",
+    principalLimit: "0",
     revolvingYears: String(DEFAULT_CROP_REVOLVING_YEARS),
     cycleMonths: 12,
     startDate: start,
@@ -89,15 +89,26 @@ type ActionModal =
   | { kind: "settle"; limit: CropLimit }
   | null;
 
-export function CropLimitsSection() {
+export function CropLimitsSection({
+  createOpen,
+  onCreateOpenChange,
+}: {
+  createOpen?: boolean;
+  onCreateOpenChange?: (open: boolean) => void;
+} = {}) {
   const { data, update } = useFinance();
   const { t, tf, lang } = useT();
   const ask = useConfirm();
   const [form, setForm] = useState<CropForm>(() => makeBlankForm());
   const [editId, setEditId] = useState<string | null>(null);
+  const [internalCreateOpen, setInternalCreateOpen] = useState(false);
+  const isCreateOpen = onCreateOpenChange ? !!createOpen : internalCreateOpen;
+  const setCreateOpen = (open: boolean) => {
+    if (onCreateOpenChange) onCreateOpenChange(open);
+    else setInternalCreateOpen(open);
+  };
   const [modal, setModal] = useState<ActionModal>(null);
   const [editPayment, setEditPayment] = useState<CropLimitPaymentEditTarget | null>(null);
-  const formRef = useRef<HTMLDivElement>(null);
 
   const limits = data.cropLimits ?? [];
   const activeLimits = limits.filter((c) => c.status === "active");
@@ -172,6 +183,7 @@ export function CropLimitsSection() {
     toast.success(editId ? t("cropLimitUpdatedToast") : t("cropLimitAddedToast"));
     setEditId(null);
     setForm(makeBlankForm());
+    setCreateOpen(false);
   };
 
   const todayStr = today();
@@ -211,610 +223,602 @@ export function CropLimitsSection() {
         </Panel>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
-        <div className="min-w-0 space-y-4">
-          {orderedLimits.length === 0 && (
-            <Panel>
-              <div className="flex items-start gap-3">
-                <Sprout className="mt-0.5 size-5 shrink-0 text-primary" />
-                <div>
-                  <p className="font-medium">{t("noCropLimitsYet")}</p>
-                  <p className="mt-1 text-sm text-muted-foreground">{t("noCropLimitsDesc")}</p>
-                </div>
-              </div>
-            </Panel>
-          )}
-
-          {orderedLimits.map((cl) => {
-            const sanctioned = cropLimitSanctionedLimit(cl);
-            const usedPrincipal = cropLimitUsedPrincipal(cl);
-            const availableLimit = cropLimitAvailableLimit(cl);
-            const revolvingYears = cl.revolvingYears ?? DEFAULT_CROP_REVOLVING_YEARS;
-            const expiryDate = cropLimitExpiryDate(cl);
-            const isSettled = cl.status === "settled" && usedPrincipal <= 0;
-            const nextInterestDue = cropLimitNextInterestDueDate(cl);
-            const rateInfo = cropLimitDisplayRate(cl);
-            const estAccrued =
-              usedPrincipal > 0 && rateInfo
-                ? calculateCropAccruedInterest(
-                    usedPrincipal,
-                    rateInfo.rate,
-                    cl.interestStartDate,
-                    todayStr,
-                  )
-                : 0;
-            const totalInterestPaid =
-              cl.payments.reduce((s, p) => s + Math.round(p.interestPaid * 100), 0) / 100;
-
-            return (
-              <Panel key={cl.id}>
-                <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="truncate text-xl font-semibold">
-                        <InlineRename
-                          value={cl.name}
-                          onRename={(next) =>
-                            update((d) => ({
-                              ...d,
-                              cropLimits: (d.cropLimits ?? []).map((x) =>
-                                x.id === cl.id ? { ...x, name: next } : x,
-                              ),
-                            }))
-                          }
-                        />
-                      </h2>
-                      <Badge variant="secondary">
-                        {tf("nYearRevolvingBadge", { years: revolvingYears })}
-                      </Badge>
-                      <Badge variant="outline">
-                        {tf("nMoInterestCycleBadge", { months: cl.cycleMonths })}
-                      </Badge>
-                      {(cl.cycleNumber ?? 1) > 1 && (
-                        <Badge variant="outline">
-                          {tf("cycleNumBadge", { n: cl.cycleNumber ?? 1 })}
-                        </Badge>
-                      )}
-                      <Badge
-                        variant={!isSettled ? "default" : "secondary"}
-                        className={isSettled ? "opacity-80" : ""}
-                      >
-                        {!isSettled ? t("activeWord") : t("settledWord")}
-                      </Badge>
-                    </div>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      {cl.lender ? `${cl.lender} · ` : ""}
-                      {isSettled && cl.settledDate ? (
-                        <>
-                          {formatLang("Settled", "ਨਿਪਟਾਰਾ", lang)}{" "}
-                          <span className="num">{cl.settledDate}</span> ·{" "}
-                          {formatLang("Valid until", "ਮਿਆਦ", lang)}{" "}
-                          <span className="num">{expiryDate}</span>
-                        </>
-                      ) : (
-                        <>
-                          {formatLang("Started", "ਸ਼ੁਰੂ", lang)}{" "}
-                          <span className="num">{cl.startDate}</span> ·{" "}
-                          {formatLang("Expires", "ਮਿਆਦ", lang)}{" "}
-                          <span className="num">{expiryDate}</span>
-                        </>
-                      )}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-xs uppercase tracking-widest text-muted-foreground">
-                      {t("usedPrincipalLabel")}
-                    </p>
-                    <p
-                      className={`num text-2xl font-semibold ${
-                        usedPrincipal <= 0 ? "text-muted-foreground" : ""
-                      }`}
-                    >
-                      {money(usedPrincipal)}
-                    </p>
-                    <p className="num text-[11px] text-muted-foreground">
-                      {formatLang("Available", "ਉਪਲਬਧ", lang)} {money(availableLimit)} /{" "}
-                      {money(sanctioned)}
-                    </p>
-                  </div>
-                </div>
-
-                <section
-                  aria-label={t("limitSummaryTitle")}
-                  className="mt-4 overflow-hidden rounded-lg border border-slate-300 bg-white p-4 dark:border-slate-700 dark:bg-card"
-                >
-                  <div className="-mx-4 -mt-4 mb-3 border-b border-slate-200 bg-slate-100/80 px-4 py-2 dark:border-slate-700 dark:bg-slate-800/60">
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-200">
-                      {t("limitSummaryTitle")}
-                    </h3>
-                  </div>
-                  <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-                    <div>
-                      <dt className="text-xs text-muted-foreground">{t("totalSanctionedLimit")}</dt>
-                      <dd className="num font-semibold">{money(sanctioned)}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs text-muted-foreground">{t("usedPrincipalLabel")}</dt>
-                      <dd className="num font-semibold">{money(usedPrincipal)}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs text-muted-foreground">
-                        {t("availableRemainingLimit")}
-                      </dt>
-                      <dd className="num font-semibold text-primary">{money(availableLimit)}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs text-muted-foreground">
-                        {tf("nYearRevolvingTerm", { years: revolvingYears })}
-                      </dt>
-                      <dd className="num text-xs font-semibold">
-                        {cl.startDate} → {expiryDate}
-                      </dd>
-                    </div>
-                  </dl>
-                  <dl className="mt-3 grid grid-cols-2 gap-3 border-t border-slate-200/80 pt-3 text-sm sm:grid-cols-4 dark:border-slate-700/80">
-                    <div>
-                      <dt className="text-xs text-muted-foreground">{t("annualRateLabel")}</dt>
-                      <dd className="num font-medium">
-                        {rateInfo ? (
-                          <>
-                            {rateInfo.rate.toFixed(2)}%{" "}
-                            <span className="text-xs font-normal text-muted-foreground">
-                              (
-                              {rateInfo.source === "implied" ? t("impliedLabel") : t("statedLabel")}
-                              )
-                            </span>
-                          </>
-                        ) : (
-                          <span className="text-xs font-normal text-muted-foreground">
-                            {t("autoOnPayment")}
-                          </span>
-                        )}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs text-muted-foreground">{t("interestStartLabel")}</dt>
-                      <dd className="num font-medium">{cl.interestStartDate}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs text-muted-foreground">{t("next6MoDueLabel")}</dt>
-                      <dd className="num font-medium">
-                        {usedPrincipal > 0 ? nextInterestDue : "—"}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs text-muted-foreground">
-                        {usedPrincipal > 0 && rateInfo
-                          ? t("estAccruedIntLabel")
-                          : t("interestPaidLabel")}
-                      </dt>
-                      <dd className="num font-medium">
-                        {usedPrincipal > 0 && rateInfo
-                          ? money(estAccrued)
-                          : money(totalInterestPaid)}
-                      </dd>
-                    </div>
-                  </dl>
-                </section>
-
-                <section
-                  aria-label={t("actionControlsTitle")}
-                  className="mt-4 overflow-hidden rounded-lg border border-slate-300 bg-white p-4 dark:border-slate-700 dark:bg-card"
-                >
-                  <div className="-mx-4 -mt-4 mb-3 border-b border-slate-200 bg-slate-100/80 px-4 py-2 dark:border-slate-700 dark:bg-slate-800/60">
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-200">
-                      {t("actionControlsTitle")}
-                    </h3>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={availableLimit <= 0}
-                      onClick={() => setModal({ kind: "transfer", limit: cl })}
-                    >
-                      <ArrowDownToLine className="size-4" /> {t("transferToAccount")}
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={usedPrincipal <= 0}
-                      onClick={() => setModal({ kind: "interest", limit: cl })}
-                    >
-                      <CalendarClock className="size-4" /> {t("payInterestOnly")}
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={usedPrincipal <= 0 ? "outline" : "default"}
-                      disabled={usedPrincipal <= 0}
-                      onClick={() => setModal({ kind: "settle", limit: cl })}
-                    >
-                      {t("settleLimit")}
-                    </Button>
-                    {isSettled && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        onClick={() => {
-                          update((d) => renewCropLimit(d, cl.id, todayStr));
-                          toast.success(
-                            formatLang(
-                              `Re-issued "${cl.name}" (${money(sanctioned)}) for next ${revolvingYears}-year revolving term`,
-                              `"${cl.name}" (${money(sanctioned)}) ਅਗਲੀ ${revolvingYears}-ਸਾਲਾ ਰਿਵਾਲਵਿੰਗ ਮਿਆਦ ਲਈ ਮੁੜ-ਜਾਰੀ ਕੀਤਾ ਗਿਆ`,
-                              lang,
-                            ),
-                          );
-                        }}
-                      >
-                        <RefreshCw className="size-4" /> {t("reIssueBtn")}
-                      </Button>
-                    )}
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => void downloadCropLimitPdf(data, cl)}
-                    >
-                      <Printer className="size-4" /> {t("printDownloadPdf")}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        setEditId(cl.id);
-                        setForm({
-                          name: cl.name,
-                          lender: cl.lender ?? "",
-                          principalLimit: formatMoneyInput(sanctioned),
-                          revolvingYears: String(revolvingYears),
-                          cycleMonths: cl.cycleMonths,
-                          startDate: cl.startDate,
-                          expiryDate,
-                          annualInterestRate:
-                            cl.annualInterestRate !== undefined
-                              ? String(cl.annualInterestRate)
-                              : "",
-                        });
-                        requestAnimationFrame(() => {
-                          const container = formRef.current;
-                          if (!container) return;
-                          container.scrollIntoView?.({ behavior: "smooth", block: "center" });
-                          const firstInput = container.querySelector<HTMLElement>(
-                            "input:not([disabled]):not([type='hidden']), select:not([disabled])",
-                          );
-                          firstInput?.focus?.({ preventScroll: true });
-                        });
-                      }}
-                    >
-                      {t("edit")}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="text-destructive"
-                      onClick={async () => {
-                        if (
-                          !(await ask({
-                            title: tf("deleteNamedTitle", { name: cl.name }),
-                            description: t("staysInTrash15Days"),
-                          }))
-                        )
-                          return;
-                        update((d) => moveToTrash(d, "cropLimit", cl.id));
-                        if (editId === cl.id) {
-                          setEditId(null);
-                          setForm(makeBlankForm());
-                        }
-                        toast(t("cropLimitMovedTrashToast"));
-                      }}
-                    >
-                      {t("delete")}
-                    </Button>
-                  </div>
-                </section>
-
-                <section
-                  aria-label={t("individualTxHistoryTitle")}
-                  className="mt-4 overflow-hidden rounded-lg border border-slate-300 bg-white p-4 dark:border-slate-700 dark:bg-card"
-                >
-                  <div className="-mx-4 -mt-4 mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-100/80 px-4 py-2 dark:border-slate-700 dark:bg-slate-800/60">
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-200">
-                      {t("individualTxHistoryTitle")}
-                    </h3>
-                    <span className="num text-xs text-muted-foreground">
-                      {formatLang(
-                        `${cl.payments.length} ${cl.payments.length === 1 ? "entry" : "entries"} · ${money(totalInterestPaid)} interest paid`,
-                        `${cl.payments.length} ਐਂਟਰੀਆਂ · ${money(totalInterestPaid)} ਵਿਆਜ ਭਰਿਆ`,
-                        lang,
-                      )}
-                    </span>
-                  </div>
-                  {cl.payments.length === 0 ? (
-                    <p className="text-xs text-muted-foreground">{t("noCropEntriesYet")}</p>
-                  ) : (
-                    <ul>
-                      {[...cl.payments].reverse().map((p) => {
-                        const accName =
-                          data.accounts.find((a) => a.id === p.accountId)?.name ??
-                          t("deletedAccount");
-                        return (
-                          <li
-                            key={p.id}
-                            className="mb-2 last:mb-0 flex flex-wrap items-center justify-between gap-3 rounded-md border border-slate-300 bg-slate-50/50 p-3 text-xs dark:border-slate-700 dark:bg-slate-900/40"
-                          >
-                            <div className="min-w-0 space-y-1">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <Badge variant="outline" className="text-[10px] font-semibold">
-                                  {p.type === "transfer"
-                                    ? t("cropBadgeTransfer")
-                                    : p.type === "interest_only"
-                                      ? t("cropBadgeInterestOnly")
-                                      : t("cropBadgeSettled")}
-                                </Badge>
-                                <span className="num font-medium text-muted-foreground">
-                                  {formatTxDateTime(p.date, p.time)}
-                                </span>
-                                {p.impliedAnnualRate !== undefined && (
-                                  <span className="num font-medium text-primary">
-                                    · {p.impliedAnnualRate.toFixed(2)}% APR
-                                  </span>
-                                )}
-                              </div>
-                              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-muted-foreground">
-                                {p.accountId && (
-                                  <span>
-                                    {p.type === "transfer"
-                                      ? t("depositedToLabel")
-                                      : t("paidViaLabel")}{" "}
-                                    <span className="font-medium text-foreground">{accName}</span>
-                                  </span>
-                                )}
-                                {p.nextInterestStartDate && (
-                                  <span>
-                                    {tf("resetStartPrefix", { date: p.nextInterestStartDate })}
-                                  </span>
-                                )}
-                                {p.note && <span>· {p.note}</span>}
-                              </div>
-                            </div>
-                            <div className="flex shrink-0 items-center gap-2">
-                              <span className="num text-sm font-semibold">
-                                {p.type === "transfer"
-                                  ? tf("drawnAmount", { amount: money(p.principalPaid) })
-                                  : p.principalPaid > 0
-                                    ? `${money(p.totalPaid)} (${money(p.principalPaid)} + ${money(p.interestPaid)} ${formatLang("int", "ਵਿਆਜ", lang)})`
-                                    : `${money(p.interestPaid)} ${formatLang("int", "ਵਿਆਜ", lang)}`}
-                              </span>
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                className="h-7 px-2 text-xs"
-                                aria-label={`Edit payment ${p.date}`}
-                                onClick={() => setEditPayment({ limitId: cl.id, paymentId: p.id })}
-                              >
-                                <Pencil className="size-3" /> {t("edit")}
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                className="h-7 px-2 text-xs text-destructive"
-                                aria-label={`Delete payment ${p.date}`}
-                                onClick={async () => {
-                                  if (!canDeleteCropLimitPayment(cl, p.id)) {
-                                    toast.error(t("cropPaymentDeleteBlockedErr"));
-                                    return;
-                                  }
-                                  if (
-                                    !(await ask({
-                                      title:
-                                        p.type === "transfer"
-                                          ? t("deleteCropTransferTitle")
-                                          : t("deleteCropPaymentTitle"),
-                                      description:
-                                        p.type === "transfer"
-                                          ? formatLang(
-                                              `This removes the transfer from ${cl.name}, deletes its linked deposit transaction from Transactions, and removes ${money(p.totalPaid)} from the linked account.`,
-                                              `ਇਹ ${cl.name} ਤੋਂ ਟ੍ਰਾਂਸਫਰ ਹਟਾਉਂਦਾ ਹੈ, ਲੈਣ-ਦੇਣ ਸੂਚੀ ਵਿੱਚੋਂ ਜੁੜਿਆ ਜਮ੍ਹਾ ਲੈਣ-ਦੇਣ ਮਿਟਾਉਂਦਾ ਹੈ, ਅਤੇ ਜੁੜੇ ਖਾਤੇ ਵਿੱਚੋਂ ${money(p.totalPaid)} ਘਟਾਉਂਦਾ ਹੈ।`,
-                                              lang,
-                                            )
-                                          : formatLang(
-                                              `This removes the payment from ${cl.name}, deletes its linked transaction from Transactions, and restores ${money(p.totalPaid)} to the linked account.`,
-                                              `ਇਹ ${cl.name} ਤੋਂ ਭੁਗਤਾਨ ਹਟਾਉਂਦਾ ਹੈ, ਲੈਣ-ਦੇਣ ਸੂਚੀ ਵਿੱਚੋਂ ਜੁੜਿਆ ਲੈਣ-ਦੇਣ ਮਿਟਾਉਂਦਾ ਹੈ, ਅਤੇ ${money(p.totalPaid)} ਜੁੜੇ ਖਾਤੇ ਵਿੱਚ ਬਹਾਲ ਕਰਦਾ ਹੈ।`,
-                                              lang,
-                                            ),
-                                    }))
-                                  )
-                                    return;
-                                  update((d) => deleteCropLimitPayment(d, cl.id, p.id));
-                                  toast.success(
-                                    p.type === "transfer"
-                                      ? t("cropTransferDeletedToast")
-                                      : t("cropPaymentDeletedToast"),
-                                  );
-                                }}
-                              >
-                                <Trash2 className="size-3" /> {t("delete")}
-                              </Button>
-                            </div>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                </section>
-              </Panel>
-            );
-          })}
-        </div>
-
-        <div ref={formRef} className="min-w-0 lg:sticky lg:top-28 lg:self-start">
-          <Panel
-            title={editId ? t("editCropLimitTitle") : t("newCropLimitTitle")}
-            className="lg:max-h-[calc(100vh-8rem)] lg:overflow-y-auto"
-          >
-            <div className="space-y-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="crop-name">{t("limitNameLabel")}</Label>
-                <Input
-                  id="crop-name"
-                  placeholder={t("limitNamePlaceholder")}
-                  value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="crop-lender">{t("bankLenderOptLabel")}</Label>
-                <Input
-                  id="crop-lender"
-                  placeholder={t("bankLenderPlaceholder")}
-                  value={form.lender}
-                  onChange={(e) => setForm({ ...form, lender: e.target.value })}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <FieldLabel htmlFor="crop-principal" required>
-                  {t("totalSanctionedLimit")}
-                </FieldLabel>
-                <MoneyInput
-                  id="crop-principal"
-                  min="0.01"
-                  value={form.principalLimit}
-                  onValueChange={(val) => setForm({ ...form, principalLimit: val })}
-                />
-                {sanctionedBelowUsed && (
-                  <p className="text-xs text-loss">
-                    {tf("sanctionedBelowUsedErr", { amount: money(editingUsedPrincipal) })}
-                  </p>
-                )}
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <FieldLabel htmlFor="crop-start" required>
-                    {t("startDateLabel")}
-                  </FieldLabel>
-                  <Input
-                    id="crop-start"
-                    type="date"
-                    value={form.startDate}
-                    onChange={(e) => {
-                      const nextStart = e.target.value;
-                      setForm({
-                        ...form,
-                        startDate: nextStart,
-                        expiryDate: nextStart
-                          ? addYearsYmd(nextStart, parsedYears)
-                          : form.expiryDate,
-                      });
-                    }}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="crop-years">{t("revolvingTermYearsLabel")}</Label>
-                  <Input
-                    id="crop-years"
-                    type="number"
-                    min="1"
-                    max="30"
-                    className="num"
-                    value={form.revolvingYears}
-                    onChange={(e) => {
-                      const nextVal = e.target.value;
-                      const n = Number(nextVal);
-                      const years = Number.isFinite(n) && n > 0 ? Math.round(n) : 10;
-                      setForm({
-                        ...form,
-                        revolvingYears: nextVal,
-                        expiryDate: form.startDate
-                          ? addYearsYmd(form.startDate, years)
-                          : form.expiryDate,
-                      });
-                    }}
-                  />
-                </div>
-              </div>
-              <div className="space-y-1.5">
-                <FieldLabel htmlFor="crop-expiry" required>
-                  {t("expiryRenewalDateLabel")}
-                </FieldLabel>
-                <Input
-                  id="crop-expiry"
-                  type="date"
-                  value={form.expiryDate}
-                  onChange={(e) => setForm({ ...form, expiryDate: e.target.value })}
-                />
-                <p className="text-xs text-muted-foreground">{t("expiryHelperText")}</p>
-                {!datesValid && <p className="text-xs text-loss">{t("expiryBeforeStartErr")}</p>}
-              </div>
-              <div className="space-y-1.5">
-                <FieldLabel htmlFor="crop-cycle" required>
-                  {t("interestBillingCycleLabel")}
-                </FieldLabel>
-                <div
-                  id="crop-cycle"
-                  className="grid grid-cols-2 gap-2 rounded-lg border border-slate-300 bg-slate-100 p-1.5 dark:border-slate-700 dark:bg-slate-900/70"
-                >
-                  {([6, 12] as const).map((months) => (
-                    <button
-                      key={months}
-                      type="button"
-                      onClick={() => setForm({ ...form, cycleMonths: months })}
-                      className={`rounded-md border-2 px-3 py-1.5 text-sm font-semibold transition ${
-                        form.cycleMonths === months
-                          ? "border-transparent bg-gradient-to-r from-slate-800 via-blue-900 to-sky-900 text-white shadow-sm"
-                          : "border-slate-600 bg-slate-200 text-slate-900 hover:bg-slate-300 dark:border-slate-400 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
-                      }`}
-                    >
-                      {tf("monthsCountOpt", { months })}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="crop-rate">{t("annualRateOptLabel")}</Label>
-                <Input
-                  id="crop-rate"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  className="num"
-                  placeholder={t("leaveBlankAutoCalcPlaceholder")}
-                  value={form.annualInterestRate}
-                  onChange={(e) => setForm({ ...form, annualInterestRate: e.target.value })}
-                />
-                <p className="text-xs text-muted-foreground">{t("annualRateHelperText")}</p>
-              </div>
-              <div className="flex flex-wrap gap-2 pt-1 lg:sticky lg:bottom-0 lg:-mx-5 lg:-mb-5 lg:mt-2 lg:border-t lg:border-border lg:bg-card/95 lg:px-5 lg:py-3 lg:backdrop-blur">
-                <Button
-                  onClick={save}
-                  disabled={
-                    !(parsedPrincipal > 0) || !datesValid || !rateValid || sanctionedBelowUsed
-                  }
-                >
-                  {editId ? t("save") : t("addCropLimitBtn")}
-                </Button>
-                {editId && (
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      setEditId(null);
-                      setForm(makeBlankForm());
-                    }}
-                  >
-                    {t("cancel")}
-                  </Button>
-                )}
+      <div className="min-w-0 space-y-4">
+        {orderedLimits.length === 0 && (
+          <Panel>
+            <div className="flex items-start gap-3">
+              <Sprout className="mt-0.5 size-5 shrink-0 text-primary" />
+              <div>
+                <p className="font-medium">{t("noCropLimitsYet")}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{t("noCropLimitsDesc")}</p>
               </div>
             </div>
           </Panel>
-        </div>
+        )}
+
+        {orderedLimits.map((cl) => {
+          const sanctioned = cropLimitSanctionedLimit(cl);
+          const usedPrincipal = cropLimitUsedPrincipal(cl);
+          const availableLimit = cropLimitAvailableLimit(cl);
+          const revolvingYears = cl.revolvingYears ?? DEFAULT_CROP_REVOLVING_YEARS;
+          const expiryDate = cropLimitExpiryDate(cl);
+          const isSettled = cl.status === "settled" && usedPrincipal <= 0;
+          const nextInterestDue = cropLimitNextInterestDueDate(cl);
+          const rateInfo = cropLimitDisplayRate(cl);
+          const estAccrued =
+            usedPrincipal > 0 && rateInfo
+              ? calculateCropAccruedInterest(
+                  usedPrincipal,
+                  rateInfo.rate,
+                  cl.interestStartDate,
+                  todayStr,
+                )
+              : 0;
+          const totalInterestPaid =
+            cl.payments.reduce((s, p) => s + Math.round(p.interestPaid * 100), 0) / 100;
+
+          return (
+            <Panel key={cl.id}>
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="truncate text-xl font-semibold">
+                      <InlineRename
+                        value={cl.name}
+                        onRename={(next) =>
+                          update((d) => ({
+                            ...d,
+                            cropLimits: (d.cropLimits ?? []).map((x) =>
+                              x.id === cl.id ? { ...x, name: next } : x,
+                            ),
+                          }))
+                        }
+                      />
+                    </h2>
+                    <Badge variant="secondary">
+                      {tf("nYearRevolvingBadge", { years: revolvingYears })}
+                    </Badge>
+                    <Badge variant="outline">
+                      {tf("nMoInterestCycleBadge", { months: cl.cycleMonths })}
+                    </Badge>
+                    {(cl.cycleNumber ?? 1) > 1 && (
+                      <Badge variant="outline">
+                        {tf("cycleNumBadge", { n: cl.cycleNumber ?? 1 })}
+                      </Badge>
+                    )}
+                    <Badge
+                      variant={!isSettled ? "default" : "secondary"}
+                      className={isSettled ? "opacity-80" : ""}
+                    >
+                      {!isSettled ? t("activeWord") : t("settledWord")}
+                    </Badge>
+                  </div>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    {cl.lender ? `${cl.lender} · ` : ""}
+                    {isSettled && cl.settledDate ? (
+                      <>
+                        {formatLang("Settled", "ਨਿਪਟਾਰਾ", lang)}{" "}
+                        <span className="num">{cl.settledDate}</span> ·{" "}
+                        {formatLang("Valid until", "ਮਿਆਦ", lang)}{" "}
+                        <span className="num">{expiryDate}</span>
+                      </>
+                    ) : (
+                      <>
+                        {formatLang("Started", "ਸ਼ੁਰੂ", lang)}{" "}
+                        <span className="num">{cl.startDate}</span> ·{" "}
+                        {formatLang("Expires", "ਮਿਆਦ", lang)}{" "}
+                        <span className="num">{expiryDate}</span>
+                      </>
+                    )}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="text-xs uppercase tracking-widest text-muted-foreground">
+                    {t("usedPrincipalLabel")}
+                  </p>
+                  <p
+                    className={`num text-2xl font-semibold ${
+                      usedPrincipal <= 0 ? "text-muted-foreground" : ""
+                    }`}
+                  >
+                    {money(usedPrincipal)}
+                  </p>
+                  <p className="num text-[11px] text-muted-foreground">
+                    {formatLang("Available", "ਉਪਲਬਧ", lang)} {money(availableLimit)} /{" "}
+                    {money(sanctioned)}
+                  </p>
+                </div>
+              </div>
+
+              <section
+                aria-label={t("limitSummaryTitle")}
+                className="mt-4 overflow-hidden rounded-lg border border-slate-300 bg-white p-4 dark:border-slate-700 dark:bg-card"
+              >
+                <div className="-mx-4 -mt-4 mb-3 border-b border-slate-200 bg-slate-100/80 px-4 py-2 dark:border-slate-700 dark:bg-slate-800/60">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                    {t("limitSummaryTitle")}
+                  </h3>
+                </div>
+                <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+                  <div>
+                    <dt className="text-xs text-muted-foreground">{t("totalSanctionedLimit")}</dt>
+                    <dd className="num font-semibold">{money(sanctioned)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted-foreground">{t("usedPrincipalLabel")}</dt>
+                    <dd className="num font-semibold">{money(usedPrincipal)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted-foreground">
+                      {t("availableRemainingLimit")}
+                    </dt>
+                    <dd className="num font-semibold text-primary">{money(availableLimit)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted-foreground">
+                      {tf("nYearRevolvingTerm", { years: revolvingYears })}
+                    </dt>
+                    <dd className="num text-xs font-semibold">
+                      {cl.startDate} → {expiryDate}
+                    </dd>
+                  </div>
+                </dl>
+                <dl className="mt-3 grid grid-cols-2 gap-3 border-t border-slate-200/80 pt-3 text-sm sm:grid-cols-4 dark:border-slate-700/80">
+                  <div>
+                    <dt className="text-xs text-muted-foreground">{t("annualRateLabel")}</dt>
+                    <dd className="num font-medium">
+                      {rateInfo ? (
+                        <>
+                          {rateInfo.rate.toFixed(2)}%{" "}
+                          <span className="text-xs font-normal text-muted-foreground">
+                            ({rateInfo.source === "implied" ? t("impliedLabel") : t("statedLabel")})
+                          </span>
+                        </>
+                      ) : (
+                        <span className="text-xs font-normal text-muted-foreground">
+                          {t("autoOnPayment")}
+                        </span>
+                      )}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted-foreground">{t("interestStartLabel")}</dt>
+                    <dd className="num font-medium">{cl.interestStartDate}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted-foreground">{t("next6MoDueLabel")}</dt>
+                    <dd className="num font-medium">{usedPrincipal > 0 ? nextInterestDue : "—"}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted-foreground">
+                      {usedPrincipal > 0 && rateInfo
+                        ? t("estAccruedIntLabel")
+                        : t("interestPaidLabel")}
+                    </dt>
+                    <dd className="num font-medium">
+                      {usedPrincipal > 0 && rateInfo ? money(estAccrued) : money(totalInterestPaid)}
+                    </dd>
+                  </div>
+                </dl>
+              </section>
+
+              <section
+                aria-label={t("actionControlsTitle")}
+                className="mt-4 overflow-hidden rounded-lg border border-slate-300 bg-white p-4 dark:border-slate-700 dark:bg-card"
+              >
+                <div className="-mx-4 -mt-4 mb-3 border-b border-slate-200 bg-slate-100/80 px-4 py-2 dark:border-slate-700 dark:bg-slate-800/60">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                    {t("actionControlsTitle")}
+                  </h3>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={availableLimit <= 0}
+                    onClick={() => setModal({ kind: "transfer", limit: cl })}
+                  >
+                    <ArrowDownToLine className="size-4" /> {t("transferToAccount")}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={usedPrincipal <= 0}
+                    onClick={() => setModal({ kind: "interest", limit: cl })}
+                  >
+                    <CalendarClock className="size-4" /> {t("payInterestOnly")}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={usedPrincipal <= 0 ? "outline" : "default"}
+                    disabled={usedPrincipal <= 0}
+                    onClick={() => setModal({ kind: "settle", limit: cl })}
+                  >
+                    {t("settleLimit")}
+                  </Button>
+                  {isSettled && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => {
+                        update((d) => renewCropLimit(d, cl.id, todayStr));
+                        toast.success(
+                          formatLang(
+                            `Re-issued "${cl.name}" (${money(sanctioned)}) for next ${revolvingYears}-year revolving term`,
+                            `"${cl.name}" (${money(sanctioned)}) ਅਗਲੀ ${revolvingYears}-ਸਾਲਾ ਰਿਵਾਲਵਿੰਗ ਮਿਆਦ ਲਈ ਮੁੜ-ਜਾਰੀ ਕੀਤਾ ਗਿਆ`,
+                            lang,
+                          ),
+                        );
+                      }}
+                    >
+                      <RefreshCw className="size-4" /> {t("reIssueBtn")}
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void downloadCropLimitPdf(data, cl)}
+                  >
+                    <Printer className="size-4" /> {t("printDownloadPdf")}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setEditId(cl.id);
+                      setForm({
+                        name: cl.name,
+                        lender: cl.lender ?? "",
+                        principalLimit: formatMoneyInput(sanctioned),
+                        revolvingYears: String(revolvingYears),
+                        cycleMonths: cl.cycleMonths,
+                        startDate: cl.startDate,
+                        expiryDate,
+                        annualInterestRate:
+                          cl.annualInterestRate !== undefined ? String(cl.annualInterestRate) : "",
+                      });
+                    }}
+                  >
+                    {t("edit")}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="text-destructive"
+                    onClick={async () => {
+                      if (
+                        !(await ask({
+                          title: tf("deleteNamedTitle", { name: cl.name }),
+                          description: t("staysInTrash15Days"),
+                        }))
+                      )
+                        return;
+                      update((d) => moveToTrash(d, "cropLimit", cl.id));
+                      if (editId === cl.id) {
+                        setEditId(null);
+                        setForm(makeBlankForm());
+                      }
+                      toast(t("cropLimitMovedTrashToast"));
+                    }}
+                  >
+                    {t("delete")}
+                  </Button>
+                </div>
+              </section>
+
+              <section
+                aria-label={t("individualTxHistoryTitle")}
+                className="mt-4 overflow-hidden rounded-lg border border-slate-300 bg-white p-4 dark:border-slate-700 dark:bg-card"
+              >
+                <div className="-mx-4 -mt-4 mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-100/80 px-4 py-2 dark:border-slate-700 dark:bg-slate-800/60">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                    {t("individualTxHistoryTitle")}
+                  </h3>
+                  <span className="num text-xs text-muted-foreground">
+                    {formatLang(
+                      `${cl.payments.length} ${cl.payments.length === 1 ? "entry" : "entries"} · ${money(totalInterestPaid)} interest paid`,
+                      `${cl.payments.length} ਐਂਟਰੀਆਂ · ${money(totalInterestPaid)} ਵਿਆਜ ਭਰਿਆ`,
+                      lang,
+                    )}
+                  </span>
+                </div>
+                {cl.payments.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">{t("noCropEntriesYet")}</p>
+                ) : (
+                  <ul>
+                    {[...cl.payments].reverse().map((p) => {
+                      const accName =
+                        data.accounts.find((a) => a.id === p.accountId)?.name ??
+                        t("deletedAccount");
+                      return (
+                        <li
+                          key={p.id}
+                          className="mb-2 last:mb-0 flex flex-wrap items-center justify-between gap-3 rounded-md border border-slate-300 bg-slate-50/50 p-3 text-xs dark:border-slate-700 dark:bg-slate-900/40"
+                        >
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <Badge variant="outline" className="text-[10px] font-semibold">
+                                {p.type === "transfer"
+                                  ? t("cropBadgeTransfer")
+                                  : p.type === "interest_only"
+                                    ? t("cropBadgeInterestOnly")
+                                    : t("cropBadgeSettled")}
+                              </Badge>
+                              <span className="num font-medium text-muted-foreground">
+                                {formatTxDateTime(p.date, p.time)}
+                              </span>
+                              {p.impliedAnnualRate !== undefined && (
+                                <span className="num font-medium text-primary">
+                                  · {p.impliedAnnualRate.toFixed(2)}% APR
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-muted-foreground">
+                              {p.accountId && (
+                                <span>
+                                  {p.type === "transfer"
+                                    ? t("depositedToLabel")
+                                    : t("paidViaLabel")}{" "}
+                                  <span className="font-medium text-foreground">{accName}</span>
+                                </span>
+                              )}
+                              {p.nextInterestStartDate && (
+                                <span>
+                                  {tf("resetStartPrefix", { date: p.nextInterestStartDate })}
+                                </span>
+                              )}
+                              {p.note && <span>· {p.note}</span>}
+                            </div>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2">
+                            <span className="num text-sm font-semibold">
+                              {p.type === "transfer"
+                                ? tf("drawnAmount", { amount: money(p.principalPaid) })
+                                : p.principalPaid > 0
+                                  ? `${money(p.totalPaid)} (${money(p.principalPaid)} + ${money(p.interestPaid)} ${formatLang("int", "ਵਿਆਜ", lang)})`
+                                  : `${money(p.interestPaid)} ${formatLang("int", "ਵਿਆਜ", lang)}`}
+                            </span>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-7 px-2 text-xs"
+                              aria-label={`Edit payment ${p.date}`}
+                              onClick={() => setEditPayment({ limitId: cl.id, paymentId: p.id })}
+                            >
+                              <Pencil className="size-3" /> {t("edit")}
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-7 px-2 text-xs text-destructive"
+                              aria-label={`Delete payment ${p.date}`}
+                              onClick={async () => {
+                                if (!canDeleteCropLimitPayment(cl, p.id)) {
+                                  toast.error(t("cropPaymentDeleteBlockedErr"));
+                                  return;
+                                }
+                                if (
+                                  !(await ask({
+                                    title:
+                                      p.type === "transfer"
+                                        ? t("deleteCropTransferTitle")
+                                        : t("deleteCropPaymentTitle"),
+                                    description:
+                                      p.type === "transfer"
+                                        ? formatLang(
+                                            `This removes the transfer from ${cl.name}, deletes its linked deposit transaction from Transactions, and removes ${money(p.totalPaid)} from the linked account.`,
+                                            `ਇਹ ${cl.name} ਤੋਂ ਟ੍ਰਾਂਸਫਰ ਹਟਾਉਂਦਾ ਹੈ, ਲੈਣ-ਦੇਣ ਸੂਚੀ ਵਿੱਚੋਂ ਜੁੜਿਆ ਜਮ੍ਹਾ ਲੈਣ-ਦੇਣ ਮਿਟਾਉਂਦਾ ਹੈ, ਅਤੇ ਜੁੜੇ ਖਾਤੇ ਵਿੱਚੋਂ ${money(p.totalPaid)} ਘਟਾਉਂਦਾ ਹੈ।`,
+                                            lang,
+                                          )
+                                        : formatLang(
+                                            `This removes the payment from ${cl.name}, deletes its linked transaction from Transactions, and restores ${money(p.totalPaid)} to the linked account.`,
+                                            `ਇਹ ${cl.name} ਤੋਂ ਭੁਗਤਾਨ ਹਟਾਉਂਦਾ ਹੈ, ਲੈਣ-ਦੇਣ ਸੂਚੀ ਵਿੱਚੋਂ ਜੁੜਿਆ ਲੈਣ-ਦੇਣ ਮਿਟਾਉਂਦਾ ਹੈ, ਅਤੇ ${money(p.totalPaid)} ਜੁੜੇ ਖਾਤੇ ਵਿੱਚ ਬਹਾਲ ਕਰਦਾ ਹੈ।`,
+                                            lang,
+                                          ),
+                                  }))
+                                )
+                                  return;
+                                update((d) => deleteCropLimitPayment(d, cl.id, p.id));
+                                toast.success(
+                                  p.type === "transfer"
+                                    ? t("cropTransferDeletedToast")
+                                    : t("cropPaymentDeletedToast"),
+                                );
+                              }}
+                            >
+                              <Trash2 className="size-3" /> {t("delete")}
+                            </Button>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </section>
+            </Panel>
+          );
+        })}
       </div>
+
+      <Dialog
+        open={isCreateOpen || !!editId}
+        onOpenChange={(open) => {
+          if (!open) {
+            setEditId(null);
+            setForm(makeBlankForm());
+            setCreateOpen(false);
+          }
+        }}
+      >
+        <DialogContent
+          onOpenAutoFocus={(e) => e.preventDefault()}
+          className="block max-h-[85vh] supports-[height:100dvh]:max-h-[85dvh] w-[calc(100vw-1.5rem)] max-w-lg overflow-y-auto overscroll-contain"
+        >
+          <DialogHeader className="mb-3 text-left">
+            <DialogTitle>{editId ? t("editCropLimitTitle") : t("newCropLimitTitle")}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="crop-name">{t("limitNameLabel")}</Label>
+              <Input
+                id="crop-name"
+                placeholder={t("limitNamePlaceholder")}
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="crop-lender">{t("bankLenderOptLabel")}</Label>
+              <Input
+                id="crop-lender"
+                placeholder={t("bankLenderPlaceholder")}
+                value={form.lender}
+                onChange={(e) => setForm({ ...form, lender: e.target.value })}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <FieldLabel htmlFor="crop-principal" required>
+                {t("totalSanctionedLimit")}
+              </FieldLabel>
+              <MoneyInput
+                id="crop-principal"
+                min="0.01"
+                value={form.principalLimit}
+                onValueChange={(val) => setForm({ ...form, principalLimit: val })}
+              />
+              {sanctionedBelowUsed && (
+                <p className="text-xs text-loss">
+                  {tf("sanctionedBelowUsedErr", { amount: money(editingUsedPrincipal) })}
+                </p>
+              )}
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <FieldLabel htmlFor="crop-start" required>
+                  {t("startDateLabel")}
+                </FieldLabel>
+                <Input
+                  id="crop-start"
+                  type="date"
+                  value={form.startDate}
+                  onChange={(e) => {
+                    const nextStart = e.target.value;
+                    setForm({
+                      ...form,
+                      startDate: nextStart,
+                      expiryDate: nextStart ? addYearsYmd(nextStart, parsedYears) : form.expiryDate,
+                    });
+                  }}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="crop-years">{t("revolvingTermYearsLabel")}</Label>
+                <Input
+                  id="crop-years"
+                  type="number"
+                  min="1"
+                  max="30"
+                  className="num"
+                  value={form.revolvingYears}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    const n = Number(nextVal);
+                    const years = Number.isFinite(n) && n > 0 ? Math.round(n) : 10;
+                    setForm({
+                      ...form,
+                      revolvingYears: nextVal,
+                      expiryDate: form.startDate
+                        ? addYearsYmd(form.startDate, years)
+                        : form.expiryDate,
+                    });
+                  }}
+                />
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <FieldLabel htmlFor="crop-expiry" required>
+                {t("expiryRenewalDateLabel")}
+              </FieldLabel>
+              <Input
+                id="crop-expiry"
+                type="date"
+                value={form.expiryDate}
+                onChange={(e) => setForm({ ...form, expiryDate: e.target.value })}
+              />
+              <p className="text-xs text-muted-foreground">{t("expiryHelperText")}</p>
+              {!datesValid && <p className="text-xs text-loss">{t("expiryBeforeStartErr")}</p>}
+            </div>
+            <div className="space-y-1.5">
+              <FieldLabel htmlFor="crop-cycle" required>
+                {t("interestBillingCycleLabel")}
+              </FieldLabel>
+              <div
+                id="crop-cycle"
+                className="grid grid-cols-2 gap-2 rounded-lg border border-slate-300 bg-slate-100 p-1.5 dark:border-slate-700 dark:bg-slate-900/70"
+              >
+                {([6, 12] as const).map((months) => (
+                  <button
+                    key={months}
+                    type="button"
+                    onClick={() => setForm({ ...form, cycleMonths: months })}
+                    className={`rounded-md border-2 px-3 py-1.5 text-sm font-semibold transition ${
+                      form.cycleMonths === months
+                        ? "border-transparent bg-gradient-to-r from-slate-800 via-blue-900 to-sky-900 text-white shadow-sm"
+                        : "border-slate-600 bg-slate-200 text-slate-900 hover:bg-slate-300 dark:border-slate-400 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+                    }`}
+                  >
+                    {tf("monthsCountOpt", { months })}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="crop-rate">{t("annualRateOptLabel")}</Label>
+              <Input
+                id="crop-rate"
+                type="number"
+                step="any"
+                min="0"
+                className="num"
+                placeholder={t("leaveBlankAutoCalcPlaceholder")}
+                value={form.annualInterestRate}
+                onChange={(e) => setForm({ ...form, annualInterestRate: e.target.value })}
+              />
+              <p className="text-xs text-muted-foreground">{t("annualRateHelperText")}</p>
+            </div>
+            <div className="flex flex-wrap justify-end gap-2 pt-2 pb-10 sm:pb-6">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setEditId(null);
+                  setForm(makeBlankForm());
+                  setCreateOpen(false);
+                }}
+              >
+                {t("cancel")}
+              </Button>
+              <Button
+                type="button"
+                onClick={save}
+                disabled={
+                  !(parsedPrincipal > 0) || !datesValid || !rateValid || sanctionedBelowUsed
+                }
+              >
+                {editId ? t("save") : t("addCropLimitBtn")}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <CropLimitActionDialog modal={modal} onClose={() => setModal(null)} />
       <CropLimitPaymentEditDialog target={editPayment} onClose={() => setEditPayment(null)} />
@@ -831,7 +835,10 @@ function CropLimitActionDialog({ modal, onClose }: { modal: ActionModal; onClose
         if (!open) onClose();
       }}
     >
-      <DialogContent className="block max-h-[85vh] supports-[height:100dvh]:max-h-[85dvh] w-[calc(100vw-1.5rem)] max-w-lg overflow-y-auto overscroll-contain p-0">
+      <DialogContent
+        onOpenAutoFocus={(e) => e.preventDefault()}
+        className="block max-h-[85vh] supports-[height:100dvh]:max-h-[85dvh] w-[calc(100vw-1.5rem)] max-w-lg overflow-y-auto overscroll-contain p-0"
+      >
         <DialogHeader className="border-b border-border px-5 py-4 pr-12 text-left">
           <DialogTitle>
             {modal?.kind === "transfer"
@@ -885,25 +892,12 @@ function CropLimitActionForm({
     kind === "transfer" ? formatMoneyInput(availableLimit) : formatMoneyInput(usedPrincipal),
   );
   const [interestAmount, setInterestAmount] = useState(
-    defaultInterest > 0 ? formatMoneyInput(defaultInterest) : "0.00",
+    defaultInterest > 0 ? formatMoneyInput(defaultInterest) : "0",
   );
   const [timeframeMode, setTimeframeMode] = useState<"auto" | "6" | "12">("auto");
   const [note, setNote] = useState("");
   const submittedRef = useRef(false);
   const containerRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const raf = requestAnimationFrame(() => {
-      const container = containerRef.current;
-      if (!container) return;
-      container.scrollIntoView?.({ behavior: "smooth", block: "center" });
-      const firstInput = container.querySelector<HTMLElement>(
-        "input:not([disabled]):not([type='hidden']), select:not([disabled])",
-      );
-      firstInput?.focus?.({ preventScroll: true });
-    });
-    return () => cancelAnimationFrame(raf);
-  }, []);
 
   const parsedPrincipal = Math.round((Number(principalAmount) || 0) * 100) / 100;
   const parsedInterest = Math.round((Number(interestAmount) || 0) * 100) / 100;

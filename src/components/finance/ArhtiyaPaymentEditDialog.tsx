@@ -44,7 +44,10 @@ export function ArhtiyaRecordPaymentDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent className="block max-h-[85vh] supports-[height:100dvh]:max-h-[85dvh] w-[calc(100vw-1.5rem)] max-w-lg overflow-y-auto overscroll-contain p-0">
+      <DialogContent
+        onOpenAutoFocus={(e) => e.preventDefault()}
+        className="block max-h-[85vh] supports-[height:100dvh]:max-h-[85dvh] w-[calc(100vw-1.5rem)] max-w-lg overflow-y-auto overscroll-contain p-0"
+      >
         <DialogHeader className="border-b border-border px-5 py-4 pr-12 text-left">
           <DialogTitle>{t("arhtiyaRecordPaymentTitle")}</DialogTitle>
         </DialogHeader>
@@ -66,7 +69,7 @@ function ArhtiyaRecordPaymentForm({ loan, onClose }: { loan: ArhtiyaLoan; onClos
       if (!container) return;
       container.scrollIntoView?.({ behavior: "smooth", block: "center" });
       const firstInput = container.querySelector<HTMLElement>(
-        "input:not([disabled]):not([type='hidden']), select:not([disabled])",
+        "input:not([disabled]):not([type='hidden'])",
       );
       firstInput?.focus?.({ preventScroll: true });
     });
@@ -276,7 +279,10 @@ export function ArhtiyaPaymentEditDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent className="block max-h-[85vh] supports-[height:100dvh]:max-h-[85dvh] w-[calc(100vw-1.5rem)] max-w-lg overflow-y-auto overscroll-contain p-0">
+      <DialogContent
+        onOpenAutoFocus={(e) => e.preventDefault()}
+        className="block max-h-[85vh] supports-[height:100dvh]:max-h-[85dvh] w-[calc(100vw-1.5rem)] max-w-lg overflow-y-auto overscroll-contain p-0"
+      >
         <DialogHeader className="border-b border-border px-5 py-4 pr-12 text-left">
           <DialogTitle>{t("arhtiyaEditPaymentTitle")}</DialogTitle>
         </DialogHeader>
@@ -312,7 +318,7 @@ function ArhtiyaPaymentEditForm({
       if (!container) return;
       container.scrollIntoView?.({ behavior: "smooth", block: "center" });
       const firstInput = container.querySelector<HTMLElement>(
-        "input:not([disabled]):not([type='hidden']), select:not([disabled])",
+        "input:not([disabled]):not([type='hidden'])",
       );
       firstInput?.focus?.({ preventScroll: true });
     });

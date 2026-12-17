@@ -1,9 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useRef, useState } from "react";
-import { Check, Handshake, Landmark, Printer, Sprout } from "lucide-react";
+import { useState } from "react";
+import { Check, Handshake, Landmark, Plus, Printer, Sprout } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { PageTitle, Panel } from "@/components/finance/AppShell";
@@ -66,10 +67,10 @@ type Form = Record<(typeof FIELDS)[number][0], string>;
 const blank: Form = {
   name: "",
   lender: "",
-  principal: "0.00",
-  startingBalance: "0.00",
+  principal: "0",
+  startingBalance: "0",
   interestRate: "",
-  minimumPayment: "0.00",
+  minimumPayment: "0",
 };
 
 type DebtTab = "crop" | "standard" | "arhtiya";
@@ -104,26 +105,15 @@ function Debts() {
   const [section, setSection] = useState<DebtTab>(() => readDefaultDebtTab());
   const [form, setForm] = useState<Form>(blank);
   const [editId, setEditId] = useState<string | null>(null);
+  const [stdModalOpen, setStdModalOpen] = useState(false);
+  const [cropAddOpen, setCropAddOpen] = useState(false);
   const [arhtiyaForm, setArhtiyaForm] = useState<ArhtiyaFormState>(() => makeBlankArhtiyaForm());
   const [editArhtiyaId, setEditArhtiyaId] = useState<string | null>(null);
-  const standardFormPanelRef = useRef<HTMLDivElement>(null);
-  const arhtiyaFormPanelRef = useRef<HTMLDivElement>(null);
+  const [arhtiyaModalOpen, setArhtiyaModalOpen] = useState(false);
 
   const activeCropCount = (data.cropLimits ?? []).filter((c) => c.status === "active").length;
   const standardCount = data.debts.length;
   const arhtiyaCount = (data.arhtiyaLoans ?? []).length;
-
-  const scrollAndFocus = (ref: { current: HTMLDivElement | null }) => {
-    requestAnimationFrame(() => {
-      const container = ref.current;
-      if (!container) return;
-      container.scrollIntoView?.({ behavior: "smooth", block: "center" });
-      const firstInput = container.querySelector<HTMLElement>(
-        "input:not([disabled]):not([type='hidden']), select:not([disabled])",
-      );
-      firstInput?.focus?.({ preventScroll: true });
-    });
-  };
 
   const save = () => {
     if (!form.name.trim()) return;
@@ -145,6 +135,7 @@ function Debts() {
     toast.success(editId ? t("debtUpdatedToast") : t("debtAddedToast"));
     setForm(blank);
     setEditId(null);
+    setStdModalOpen(false);
   };
 
   const subText =
@@ -163,7 +154,41 @@ function Debts() {
 
   return (
     <>
-      <PageTitle title={t("debtsTitle")} sub={subText} />
+      <PageTitle
+        title={t("debtsTitle")}
+        sub={subText}
+        action={
+          section === "crop" ? (
+            <Button type="button" size="sm" onClick={() => setCropAddOpen(true)}>
+              <Plus className="size-4" /> {t("addCropLimitBtn")}
+            </Button>
+          ) : section === "standard" ? (
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                setEditId(null);
+                setForm(blank);
+                setStdModalOpen(true);
+              }}
+            >
+              <Plus className="size-4" /> {t("addDebtBtn")}
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                setEditArhtiyaId(null);
+                setArhtiyaForm(makeBlankArhtiyaForm());
+                setArhtiyaModalOpen(true);
+              }}
+            >
+              <Plus className="size-4" /> {t("addArhtiyaLoanBtn")}
+            </Button>
+          )
+        }
+      />
       <div className="mb-5 flex flex-wrap items-center gap-3">
         <div
           role="tablist"
@@ -223,9 +248,9 @@ function Debts() {
       </div>
 
       {section === "crop" ? (
-        <CropLimitsSection />
+        <CropLimitsSection createOpen={cropAddOpen} onCreateOpenChange={setCropAddOpen} />
       ) : section === "arhtiya" ? (
-        <div className="grid gap-6 lg:grid-cols-[1fr_21rem]">
+        <>
           <div className="space-y-4">
             {arhtiyaCount === 0 && (
               <Panel>
@@ -236,26 +261,44 @@ function Debts() {
               onEditLoan={(loan) => {
                 setEditArhtiyaId(loan.id);
                 setArhtiyaForm(arhtiyaFormFromLoan(loan));
-                scrollAndFocus(arhtiyaFormPanelRef);
+                setArhtiyaModalOpen(true);
               }}
             />
           </div>
-          <div ref={arhtiyaFormPanelRef}>
-            <Panel title={editArhtiyaId ? t("editArhtiyaLoanTitle") : t("newArhtiyaLoanTitle")}>
+          <Dialog
+            open={arhtiyaModalOpen || !!editArhtiyaId}
+            onOpenChange={(open) => {
+              if (!open) {
+                setArhtiyaModalOpen(false);
+                setEditArhtiyaId(null);
+                setArhtiyaForm(makeBlankArhtiyaForm());
+              }
+            }}
+          >
+            <DialogContent
+              onOpenAutoFocus={(e) => e.preventDefault()}
+              className="block max-h-[85vh] supports-[height:100dvh]:max-h-[85dvh] w-[calc(100vw-1.5rem)] max-w-lg overflow-y-auto overscroll-contain"
+            >
+              <DialogHeader className="mb-3 text-left">
+                <DialogTitle>
+                  {editArhtiyaId ? t("editArhtiyaLoanTitle") : t("newArhtiyaLoanTitle")}
+                </DialogTitle>
+              </DialogHeader>
               <ArhtiyaLoanFormFields
                 form={arhtiyaForm}
                 onChange={setArhtiyaForm}
                 editId={editArhtiyaId}
                 onCancel={() => {
+                  setArhtiyaModalOpen(false);
                   setEditArhtiyaId(null);
                   setArhtiyaForm(makeBlankArhtiyaForm());
                 }}
               />
-            </Panel>
-          </div>
-        </div>
+            </DialogContent>
+          </Dialog>
+        </>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
+        <>
           <div className="space-y-4">
             {standardCount === 0 && (
               <Panel>
@@ -381,7 +424,7 @@ function Debts() {
                           interestRate: String(d.interestRate),
                           minimumPayment: formatMoneyInput(d.minimumPayment),
                         });
-                        scrollAndFocus(standardFormPanelRef);
+                        setStdModalOpen(true);
                       }}
                     >
                       {t("edit")}
@@ -413,8 +456,23 @@ function Debts() {
               );
             })}
           </div>
-          <div ref={standardFormPanelRef}>
-            <Panel title={editId ? t("editDebtTitle") : t("newDebtTitle")}>
+          <Dialog
+            open={stdModalOpen || !!editId}
+            onOpenChange={(open) => {
+              if (!open) {
+                setStdModalOpen(false);
+                setEditId(null);
+                setForm(blank);
+              }
+            }}
+          >
+            <DialogContent
+              onOpenAutoFocus={(e) => e.preventDefault()}
+              className="block max-h-[85vh] supports-[height:100dvh]:max-h-[85dvh] w-[calc(100vw-1.5rem)] max-w-lg overflow-y-auto overscroll-contain"
+            >
+              <DialogHeader className="mb-3 text-left">
+                <DialogTitle>{editId ? t("editDebtTitle") : t("newDebtTitle")}</DialogTitle>
+              </DialogHeader>
               <div className="space-y-3">
                 {FIELDS.map(([k, labelKey, kind, req]) => (
                   <div key={k} className="space-y-1.5">
@@ -431,7 +489,7 @@ function Debts() {
                       <Input
                         id={`debt-${k}`}
                         type={kind}
-                        step="0.01"
+                        step={kind === "number" ? "any" : undefined}
                         className={kind === "number" ? "num" : ""}
                         value={form[k]}
                         onChange={(e) => setForm({ ...form, [k]: e.target.value })}
@@ -439,26 +497,26 @@ function Debts() {
                     )}
                   </div>
                 ))}
-                <div className="flex gap-2 pb-8">
-                  <Button onClick={save} disabled={!form.name.trim()}>
+                <div className="flex justify-end gap-2 pb-10 sm:pb-6">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      setStdModalOpen(false);
+                      setEditId(null);
+                      setForm(blank);
+                    }}
+                  >
+                    {t("cancel")}
+                  </Button>
+                  <Button type="button" onClick={save} disabled={!form.name.trim()}>
                     {editId ? t("save") : t("addDebtBtn")}
                   </Button>
-                  {editId && (
-                    <Button
-                      variant="outline"
-                      onClick={() => {
-                        setEditId(null);
-                        setForm(blank);
-                      }}
-                    >
-                      {t("cancel")}
-                    </Button>
-                  )}
                 </div>
               </div>
-            </Panel>
-          </div>
-        </div>
+            </DialogContent>
+          </Dialog>
+        </>
       )}
     </>
   );

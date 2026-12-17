@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, ImagePlus, Plus, Receipt, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { resizeReceiptToDataUrl } from "@/lib/account-icons";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
@@ -43,6 +44,7 @@ import { useT } from "@/lib/i18n";
 import { MoneyInput, formatMoneyInput } from "./MoneyInput";
 import { NativeSelect } from "./NativeSelect";
 import { PersonAccountSelect } from "./PersonAccountSelect";
+import { ReceiptViewerDialog } from "./ReceiptViewerDialog";
 import { FieldLabel, RequiredMark } from "./RequiredLabel";
 
 const parseTags = (s: string) => [
@@ -104,7 +106,7 @@ function recalculateAccountRowsForTotal(
         ? Math.max(0, totalCents - allocatedCents)
         : Math.round((totalCents * pct) / 100);
     allocatedCents += rowCents;
-    return { ...r, amount: (rowCents / 100).toFixed(2) };
+    return { ...r, amount: formatMoneyInput(rowCents / 100) };
   });
 }
 
@@ -130,9 +132,7 @@ export function TransactionDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         className="max-h-[92vh] overflow-y-auto sm:max-w-xl"
-        onOpenAutoFocus={(e) => {
-          if (!initial) e.preventDefault();
-        }}
+        onOpenAutoFocus={(e) => e.preventDefault()}
       >
         <DialogHeader>
           <DialogTitle className="font-display text-2xl">
@@ -181,7 +181,7 @@ function TxForm({
       if (!container) return;
       container.scrollIntoView?.({ behavior: "smooth", block: "center" });
       const firstInput = container.querySelector<HTMLElement>(
-        "input:not([disabled]):not([type='hidden']), select:not([disabled])",
+        "input:not([disabled]):not([type='hidden'])",
       );
       firstInput?.focus?.({ preventScroll: true });
     });
@@ -233,8 +233,11 @@ function TxForm({
       ? formatMoneyInput(initial.amount)
       : initialStmtCycle
         ? formatMoneyInput(initialStmtCycle.remainingStatementBalance)
-        : "0.00",
+        : "0",
   );
+  const [receiptImage, setReceiptImage] = useState(initial?.receiptImage ?? "");
+  const [receiptViewerOpen, setReceiptViewerOpen] = useState(false);
+  const receiptFileRef = useRef<HTMLInputElement | null>(null);
   const [tags, setTags] = useState(initial?.tags.join(", ") ?? "");
   const [comment, setComment] = useState(initial?.comment ?? "");
   const [debtId, setDebtId] = useState(initial?.debtId ?? "");
@@ -279,7 +282,7 @@ function TxForm({
   const canSplitAccount = kind === "expense" || kind === "income";
   const canLentSplit = kind === "expense" && direction !== "credit";
   const [accountSplit, setAccountSplit] = useState((initial?.accountSplits?.length ?? 0) > 1);
-  const makeAccountRow = (accId = "", amt = "0.00", pct = ""): AccountRow => ({
+  const makeAccountRow = (accId = "", amt = "0", pct = ""): AccountRow => ({
     key: uid(),
     accountId: accId,
     amount: amt,
@@ -294,7 +297,7 @@ function TxForm({
             s.percentage !== undefined ? String(s.percentage) : "",
           ),
         )
-      : [makeAccountRow(initialAccId, initial ? formatMoneyInput(initial.amount) : "0.00")],
+      : [makeAccountRow(initialAccId, initial ? formatMoneyInput(initial.amount) : "0")],
   );
   const splitAccountPool = shownAccounts.filter(
     (a) =>
@@ -307,7 +310,7 @@ function TxForm({
       key: uid(),
       categoryId: s?.categoryId ?? "",
       subcategoryId: s?.subcategoryId ?? "",
-      amount: s ? formatMoneyInput(s.amount) : "0.00",
+      amount: s ? formatMoneyInput(s.amount) : "0",
       tags: s?.tags?.join(", ") ?? "",
       isLent: !!s?.isLent,
       borrower: p.name,
@@ -506,6 +509,7 @@ function TxForm({
       ...(isRepayment && repaymentOriginal ? { originalTransactionId: repaymentOriginal } : {}),
       ...(purpose ? { purpose } : {}),
       ...(comment.trim() ? { comment: comment.trim() } : {}),
+      ...(receiptImage ? { receiptImage } : {}),
       tags: [
         ...new Set([
           ...parseTags(tags),
@@ -675,7 +679,7 @@ function TxForm({
                             type="number"
                             min="0"
                             max="100"
-                            step="0.01"
+                            step="any"
                             inputMode="decimal"
                             className="num pr-6 text-right"
                             placeholder="%"
@@ -726,7 +730,7 @@ function TxForm({
                       ...rs,
                       makeAccountRow(
                         "",
-                        accountRemaining > 0 ? accountRemaining.toFixed(2) : "0.00",
+                        accountRemaining > 0 ? formatMoneyInput(accountRemaining) : "0",
                       ),
                     ])
                   }
@@ -1201,7 +1205,7 @@ function TxForm({
                 onClick={() =>
                   setRows((rs) => [
                     ...rs,
-                    { ...toRow(), amount: remaining > 0 ? remaining.toFixed(2) : "0.00" },
+                    { ...toRow(), amount: remaining > 0 ? formatMoneyInput(remaining) : "0" },
                   ])
                 }
               >
@@ -1216,6 +1220,83 @@ function TxForm({
           )}
         </div>
       )}
+
+      <div className="border-t border-border pt-3" data-testid="tx-receipt-section">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Label htmlFor="tx-receipt-input">{t("attachReceiptLabel")}</Label>
+          <input
+            id="tx-receipt-input"
+            ref={receiptFileRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={async (e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (!file) return;
+              if (file.type && !file.type.startsWith("image/")) {
+                toast.error(t("receiptInvalidFileErr"));
+                return;
+              }
+              if (file.size > 10 * 1024 * 1024) {
+                toast.error(t("receiptTooLargeErr"));
+                return;
+              }
+              try {
+                const dataUrl = await resizeReceiptToDataUrl(file);
+                setReceiptImage(dataUrl);
+                toast.success(t("receiptAttachedToast"));
+              } catch {
+                toast.error(t("receiptLoadErr"));
+              }
+            }}
+          />
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => receiptFileRef.current?.click()}
+          >
+            <ImagePlus className="size-4" />{" "}
+            {receiptImage ? t("replaceReceiptBtn") : t("uploadReceiptBtn")}
+          </Button>
+        </div>
+        {receiptImage && (
+          <div className="mt-2 flex flex-wrap items-center gap-3 rounded-md border border-border bg-muted/30 p-2">
+            <button
+              type="button"
+              onClick={() => setReceiptViewerOpen(true)}
+              className="group relative overflow-hidden rounded border border-border bg-background"
+              aria-label={t("viewReceiptBtn")}
+            >
+              <img
+                src={receiptImage}
+                alt={t("receiptWord")}
+                className="h-14 w-14 object-cover transition-transform group-hover:scale-105"
+              />
+            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={() => setReceiptViewerOpen(true)}
+              >
+                <Receipt className="size-4" /> {t("viewReceiptBtn")}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="text-loss hover:text-loss"
+                onClick={() => setReceiptImage("")}
+              >
+                <Trash2 className="size-4" /> {t("removeReceiptBtn")}
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
 
       <div className="border-t border-border pt-3" data-testid="advanced-options-section">
         <button
@@ -1310,6 +1391,12 @@ function TxForm({
           {t("save")}
         </Button>
       </div>
+      <ReceiptViewerDialog
+        open={receiptViewerOpen}
+        onOpenChange={setReceiptViewerOpen}
+        receiptImage={receiptImage}
+        title={description.trim() || t("receiptViewerTitle")}
+      />
     </div>
   );
 }

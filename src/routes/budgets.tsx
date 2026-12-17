@@ -37,7 +37,7 @@ function Budgets() {
   const ask = useConfirm();
   const [month, setMonth] = useState(today().slice(0, 7));
   const [categoryId, setCategory] = useState("");
-  const [amount, setAmount] = useState("0.00");
+  const [amount, setAmount] = useState("0");
   const valid = !!categoryId && Number(amount) > 0;
   const save = () => {
     if (!valid) return;
@@ -50,7 +50,7 @@ function Budgets() {
     }));
     toast.success(t("budgetSavedToast"));
     setCategory("");
-    setAmount("0.00");
+    setAmount("0");
   };
   return (
     <>
@@ -104,7 +104,7 @@ function Budgets() {
                 onChange={(e) => {
                   setCategory(e.target.value);
                   const b = data.budgets.find((x) => x.categoryId === e.target.value);
-                  setAmount(b ? formatMoneyInput(b.amount) : "0.00");
+                  setAmount(b ? formatMoneyInput(b.amount) : "0");
                 }}
               >
                 <option value="">{t("chooseCategoryOpt")}</option>

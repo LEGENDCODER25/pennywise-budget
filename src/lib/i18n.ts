@@ -1235,6 +1235,40 @@ export const DICT = {
     pa: "ਪਹਿਲਾਂ ਤੋਂ ਚੁਣਿਆ ਖਾਤਾ ਅੱਪਡੇਟ ਕੀਤਾ ਗਿਆ: {name}",
   },
   notesLabel: { en: "Notes", pa: "ਨੋਟਸ" },
+
+  // Receipts, Account Colors/Uploads, Category Modal & Purpose Drill-down
+  receiptViewerTitle: { en: "Receipt Viewer", pa: "ਰਸੀਦ ਦਰਸ਼ਕ" },
+  zoomOutWord: { en: "Zoom out", pa: "ਜ਼ੂਮ ਆਉਟ" },
+  zoomInWord: { en: "Zoom in", pa: "ਜ਼ੂਮ ਇਨ" },
+  resetZoomWord: { en: "Reset zoom", pa: "ਜ਼ੂਮ ਰੀਸੈੱਟ" },
+  downloadReceiptBtn: { en: "Download Receipt", pa: "ਰਸੀਦ ਡਾਊਨਲੋਡ ਕਰੋ" },
+  receiptWord: { en: "Receipt", pa: "ਰਸੀਦ" },
+  attachReceiptLabel: { en: "Attach Receipt (Optional)", pa: "ਰਸੀਦ ਨੱਥੀ ਕਰੋ (ਵਿਕਲਪਿਕ)" },
+  receiptInvalidFileErr: {
+    en: "Choose an image file (PNG, JPG, WebP, SVG).",
+    pa: "ਇੱਕ ਚਿੱਤਰ ਫ਼ਾਈਲ ਚੁਣੋ (PNG, JPG, WebP, SVG)।",
+  },
+  receiptTooLargeErr: { en: "Image is too large.", pa: "ਚਿੱਤਰ ਬਹੁਤ ਵੱਡਾ ਹੈ।" },
+  receiptAttachedToast: { en: "Receipt attached", pa: "ਰਸੀਦ ਨੱਥੀ ਕੀਤੀ ਗਈ" },
+  receiptLoadErr: { en: "Could not load that image.", pa: "ਇਹ ਚਿੱਤਰ ਲੋਡ ਨਹੀਂ ਹੋ ਸਕਿਆ।" },
+  replaceReceiptBtn: { en: "Replace Receipt", pa: "ਰਸੀਦ ਬਦਲੋ" },
+  uploadReceiptBtn: { en: "Upload Receipt", pa: "ਰਸੀਦ ਅੱਪਲੋਡ ਕਰੋ" },
+  viewReceiptBtn: { en: "View Receipt", pa: "ਰਸੀਦ ਵੇਖੋ" },
+  removeReceiptBtn: { en: "Remove Receipt", pa: "ਰਸੀਦ ਹਟਾਓ" },
+  viewReceiptForAria: { en: "View receipt for {name}", pa: "{name} ਦੀ ਰਸੀਦ ਵੇਖੋ" },
+  uploadAccountPictureBtn: { en: "Upload Picture", pa: "ਤਸਵੀਰ ਅੱਪਲੋਡ ਕਰੋ" },
+  accountPictureAppliedToast: {
+    en: "Account picture updated",
+    pa: "ਖਾਤਾ ਤਸਵੀਰ ਅੱਪਡੇਟ ਹੋ ਗਈ",
+  },
+  cardColorLabel: { en: "Card Color", pa: "ਕਾਰਡ ਦਾ ਰੰਗ" },
+  customCardColorAria: { en: "Custom card color", pa: "ਕਸਟਮ ਕਾਰਡ ਰੰਗ" },
+  addCategoryBtn: { en: "Add Category", pa: "ਸ਼੍ਰੇਣੀ ਸ਼ਾਮਲ ਕਰੋ" },
+  purposeTransactionsTitle: { en: "{purpose} — Transactions", pa: "{purpose} — ਲੈਣ-ਦੇਣ" },
+  noTxForPurpose: {
+    en: "No expenses recorded for this purpose in this period.",
+    pa: "ਇਸ ਮਿਆਦ ਵਿੱਚ ਇਸ ਉਦੇਸ਼ ਲਈ ਕੋਈ ਖਰਚਾ ਦਰਜ ਨਹੀਂ ਹੈ।",
+  },
 } as const;
 
 export type DictKey = keyof typeof DICT;

@@ -50,7 +50,10 @@ export function CropLimitPaymentEditDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent className="block max-h-[85vh] supports-[height:100dvh]:max-h-[85dvh] w-[calc(100vw-1.5rem)] max-w-lg overflow-y-auto overscroll-contain p-0">
+      <DialogContent
+        onOpenAutoFocus={(e) => e.preventDefault()}
+        className="block max-h-[85vh] supports-[height:100dvh]:max-h-[85dvh] w-[calc(100vw-1.5rem)] max-w-lg overflow-y-auto overscroll-contain p-0"
+      >
         <DialogHeader className="border-b border-border px-5 py-4 pr-12 text-left">
           <DialogTitle>
             {payment?.type === "transfer"
@@ -92,7 +95,7 @@ function CropLimitPaymentEditForm({
       if (!container) return;
       container.scrollIntoView?.({ behavior: "smooth", block: "center" });
       const firstInput = container.querySelector<HTMLElement>(
-        "input:not([disabled]):not([type='hidden']), select:not([disabled])",
+        "input:not([disabled]):not([type='hidden'])",
       );
       firstInput?.focus?.({ preventScroll: true });
     });
@@ -157,7 +160,7 @@ function CropLimitPaymentEditForm({
   const [principalAmount, setPrincipalAmount] = useState(
     payment.type === "settle" || payment.type === "transfer"
       ? formatMoneyInput(payment.principalPaid)
-      : "0.00",
+      : "0",
   );
   const [interestAmount, setInterestAmount] = useState(formatMoneyInput(payment.interestPaid));
   const [timeframeMode, setTimeframeMode] = useState<"auto" | "6" | "12">("auto");

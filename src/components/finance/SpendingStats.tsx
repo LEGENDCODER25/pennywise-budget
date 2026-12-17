@@ -182,21 +182,23 @@ export function SpendingStats({
                                 type="button"
                                 aria-label={`Edit ${tx.description}`}
                                 onClick={() => handleEdit(tx)}
-                                className="group flex w-full items-center justify-between gap-2 rounded px-1.5 py-1.5 text-left text-xs transition-colors hover:bg-muted"
+                                className="group flex w-full items-start justify-between gap-2 rounded px-1.5 py-1.5 text-left text-xs transition-colors hover:bg-muted"
                               >
-                                <div className="min-w-0">
-                                  <div className="flex items-baseline gap-1.5">
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex flex-wrap items-baseline gap-1.5">
                                     <span className="num shrink-0 text-muted-foreground">
                                       {formatTxDateTime(tx.date, tx.time)}
                                     </span>
-                                    <span className="truncate font-medium">{tx.description}</span>
+                                    <span className="min-w-0 break-words whitespace-normal font-medium">
+                                      {tx.description}
+                                    </span>
                                   </div>
-                                  <p className="truncate text-[11px] text-muted-foreground">
+                                  <p className="min-w-0 break-words whitespace-normal text-[11px] text-muted-foreground">
                                     {accName}
                                     {tx.comment ? ` · ${tx.comment}` : ""}
                                   </p>
                                 </div>
-                                <span className="flex shrink-0 items-center gap-1.5">
+                                <span className="flex shrink-0 items-center gap-1.5 pt-0.5">
                                   <span
                                     className={`num font-medium ${spentAmount < 0 ? "text-gain" : ""}`}
                                   >

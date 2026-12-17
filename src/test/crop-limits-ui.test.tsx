@@ -88,6 +88,9 @@ describe("DebtsPage Crop Limit / Revolving Loan & PDF/Excel Export UI", () => {
     const cropTab = await screen.findByRole("tab", { name: /Crop Limit \/ Revolving Loan/i });
     fireEvent.click(cropTab);
 
+    // Open New Crop Limit modal via header "+" button
+    fireEvent.click(screen.getByRole("button", { name: /Add Crop Limit/i }));
+
     // Verify Cash toggle was removed and 10-year revolving term defaults automatically
     expect(screen.queryByLabelText(/Include available limit in Total Cash\/Balance/i)).toBeNull();
     expect((screen.getByLabelText(/Revolving Term \(Years\)/i) as HTMLInputElement).value).toBe(
@@ -99,7 +102,7 @@ describe("DebtsPage Crop Limit / Revolving Loan & PDF/Excel Export UI", () => {
       target: { value: "Rabi KCC" },
     });
     fireEvent.change(screen.getByLabelText(/Total Sanctioned Limit/i), {
-      target: { value: "1000000" }, // $10,000.00
+      target: { value: "10000" }, // $10,000
     });
     fireEvent.change(screen.getByLabelText(/Start Date/i), {
       target: { value: "2026-01-01" },
@@ -107,7 +110,7 @@ describe("DebtsPage Crop Limit / Revolving Loan & PDF/Excel Export UI", () => {
     expect((screen.getByLabelText(/Expiry \/ Renewal Date/i) as HTMLInputElement).value).toBe(
       "2036-01-01",
     );
-    fireEvent.click(screen.getByRole("button", { name: /Add Crop Limit/i }));
+    fireEvent.click(screen.getAllByRole("button", { name: /Add Crop Limit/i }).at(-1)!);
 
     expect(await screen.findByText("Rabi KCC")).toBeInTheDocument();
     expect(screen.getByText("10-Year Revolving")).toBeInTheDocument();
@@ -133,11 +136,11 @@ describe("DebtsPage Crop Limit / Revolving Loan & PDF/Excel Export UI", () => {
     expect(screen.getByLabelText(/Deposit To Account/i)).toHaveAttribute("required");
 
     // Exceeding available limit blocks submit
-    fireEvent.change(screen.getByLabelText(/Transfer Amount/i), { target: { value: "1200000" } });
+    fireEvent.change(screen.getByLabelText(/Transfer Amount/i), { target: { value: "12000" } });
     fireEvent.change(screen.getByLabelText(/Deposit To Account/i), { target: { value: "bank-1" } });
     expect(transferSubmit).toBeDisabled();
 
-    fireEvent.change(screen.getByLabelText(/Transfer Amount/i), { target: { value: "1000000" } });
+    fireEvent.change(screen.getByLabelText(/Transfer Amount/i), { target: { value: "10000" } });
     expect(transferSubmit).toBeEnabled();
     fireEvent.click(transferSubmit);
 
@@ -151,7 +154,7 @@ describe("DebtsPage Crop Limit / Revolving Loan & PDF/Excel Export UI", () => {
     fireEvent.click(screen.getByRole("button", { name: /Pay Interest Only/i }));
     fireEvent.change(screen.getByLabelText(/Payment Date/i), { target: { value: "2026-07-01" } });
     fireEvent.change(screen.getByLabelText(/Interest Payment Amount/i), {
-      target: { value: "45000" }, // $450.00
+      target: { value: "450" }, // $450
     });
     const payButtons = screen.getAllByRole("button", { name: /Pay Interest Only/i });
     const submitInterestBtn = payButtons[payButtons.length - 1]!;
@@ -169,18 +172,18 @@ describe("DebtsPage Crop Limit / Revolving Loan & PDF/Excel Export UI", () => {
     const settlePrincipalInput = screen.getByLabelText(
       /Settle Principal Amount/i,
     ) as HTMLInputElement;
-    expect(settlePrincipalInput.value).toBe("10000.00");
+    expect(settlePrincipalInput.value).toBe("10000");
 
     // Exceeding used principal blocks submit
-    fireEvent.change(settlePrincipalInput, { target: { value: "1200000" } });
+    fireEvent.change(settlePrincipalInput, { target: { value: "12000" } });
     fireEvent.change(screen.getByLabelText(/Pay From Account/i), { target: { value: "bank-1" } });
     const settleSubmit1 = screen.getAllByRole("button", { name: /^Settle Limit$/i }).at(-1)!;
     expect(settleSubmit1).toBeDisabled();
 
     // Valid partial installment: $4,000 principal + $100 interest
-    fireEvent.change(settlePrincipalInput, { target: { value: "400000" } });
+    fireEvent.change(settlePrincipalInput, { target: { value: "4000" } });
     fireEvent.change(screen.getByLabelText(/Remaining Interest Amount/i), {
-      target: { value: "10000" },
+      target: { value: "100" },
     });
     expect(settleSubmit1).toBeEnabled();
     fireEvent.click(settleSubmit1);
@@ -201,7 +204,7 @@ describe("DebtsPage Crop Limit / Revolving Loan & PDF/Excel Export UI", () => {
     expect(screen.queryByLabelText(/Description/i)).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText(/Settle Principal Amount/i), {
-      target: { value: "500000" }, // $5,000.00
+      target: { value: "5000" }, // $5,000
     });
     fireEvent.change(screen.getByLabelText(/Pay From Account/i), { target: { value: "cash-1" } });
     fireEvent.click(screen.getByRole("button", { name: /Save Changes/i }));
@@ -214,12 +217,12 @@ describe("DebtsPage Crop Limit / Revolving Loan & PDF/Excel Export UI", () => {
     expect(accountBalance(afterEditSaved, "bank-1")).toBe(34550);
     expect(accountBalance(afterEditSaved, "cash-1")).toBe(-100);
 
-    // 5) Pay remaining $5,000.00 in full -> Settle Limit & Pay Interest Only disable & Re-issue activates
+    // 5) Pay remaining $5,000 in full -> Settle Limit & Pay Interest Only disable & Re-issue activates
     fireEvent.click(screen.getByRole("button", { name: /^Settle Limit$/i }));
     const settlePrincipalInput2 = screen.getByLabelText(
       /Settle Principal Amount/i,
     ) as HTMLInputElement;
-    expect(settlePrincipalInput2.value).toBe("5000.00");
+    expect(settlePrincipalInput2.value).toBe("5000");
     fireEvent.change(screen.getByLabelText(/Pay From Account/i), { target: { value: "bank-1" } });
     fireEvent.click(screen.getAllByRole("button", { name: /^Settle Limit$/i }).at(-1)!);
 
@@ -295,7 +298,7 @@ describe("DebtsPage Crop Limit / Revolving Loan & PDF/Excel Export UI", () => {
     fireEvent.change(screen.getByLabelText(/Payment Date/i), { target: { value: "2026-07-01" } });
     fireEvent.change(screen.getByLabelText(/Payment Time/i), { target: { value: "09:15" } });
     fireEvent.change(screen.getByLabelText(/Interest Payment Amount/i), {
-      target: { value: "45000" },
+      target: { value: "450" },
     });
     fireEvent.change(screen.getByLabelText(/Pay From Account/i), { target: { value: "bank-1" } });
     fireEvent.click(screen.getAllByRole("button", { name: /Pay Interest Only/i }).at(-1)!);
@@ -305,7 +308,7 @@ describe("DebtsPage Crop Limit / Revolving Loan & PDF/Excel Export UI", () => {
     fireEvent.change(screen.getByLabelText(/Payment Date/i), { target: { value: "2026-07-02" } });
     fireEvent.change(screen.getByLabelText(/Payment Time/i), { target: { value: "11:45" } });
     fireEvent.change(screen.getByLabelText(/Interest Payment Amount/i), {
-      target: { value: "12000" },
+      target: { value: "120" },
     });
     fireEvent.change(screen.getByLabelText(/Pay From Account/i), { target: { value: "bank-1" } });
     fireEvent.click(screen.getAllByRole("button", { name: /Pay Interest Only/i }).at(-1)!);
@@ -315,7 +318,7 @@ describe("DebtsPage Crop Limit / Revolving Loan & PDF/Excel Export UI", () => {
     fireEvent.change(screen.getByLabelText(/Payment Date/i), { target: { value: "2026-12-31" } });
     fireEvent.change(screen.getByLabelText(/Payment Time/i), { target: { value: "16:20" } });
     fireEvent.change(screen.getByLabelText(/Remaining Interest Amount/i), {
-      target: { value: "30000" },
+      target: { value: "300" },
     });
     fireEvent.change(screen.getByLabelText(/Pay From Account/i), { target: { value: "bank-1" } });
     fireEvent.click(screen.getAllByRole("button", { name: /^Settle Limit$/i }).at(-1)!);
@@ -531,7 +534,7 @@ describe("DebtsPage Crop Limit / Revolving Loan & PDF/Excel Export UI", () => {
     // Edit settlement principal 1000 -> 500: account balance adjusts by 500 once (5000 -> 5500)
     fireEvent.click(screen.getAllByRole("button", { name: /Edit payment/i })[0]!);
     fireEvent.change(screen.getByLabelText(/Settle Principal Amount/i), {
-      target: { value: "50000" },
+      target: { value: "500" },
     });
     fireEvent.click(screen.getByRole("button", { name: /Save Changes/i }));
     const afterEdit = JSON.parse(localStorage.getItem("ledgerly:data:v1") ?? "{}") as FinanceData;
@@ -582,8 +585,9 @@ describe("DebtsPage Crop Limit / Revolving Loan & PDF/Excel Export UI", () => {
       </FinanceProvider>,
     );
 
-    // Switch to Merchant / Arhtiya Loan inside Debts & Loans tab
+    // Switch to Merchant / Arhtiya Loan inside Debts & Loans tab and click header '+' button
     fireEvent.click(await screen.findByRole("tab", { name: /Merchant \/ Arhtiya Loan/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Add Arhtiya Loan/i }));
 
     fireEvent.change(screen.getByLabelText(/Loan Name/i), {
       target: { value: "Mandi Advance" },
@@ -592,7 +596,7 @@ describe("DebtsPage Crop Limit / Revolving Loan & PDF/Excel Export UI", () => {
       target: { value: "Gill Traders" },
     });
     fireEvent.change(screen.getByLabelText(/Principal Amount/i), {
-      target: { value: "10000000" }, // 100,000.00
+      target: { value: "100000" }, // $100,000
     });
     fireEvent.change(screen.getByLabelText(/Start Date/i), {
       target: { value: "2026-01-01" },
@@ -604,15 +608,15 @@ describe("DebtsPage Crop Limit / Revolving Loan & PDF/Excel Export UI", () => {
       target: { value: "10" },
     });
 
-    // Pro-rata simple interest = 100,000 * 10% * 73/365 = 2,000.00
+    // Pro-rata simple interest = 100,000 * 10% * 73/365 = 2,000
     expect(screen.getByText(/Exact 73 days pro-rata interest/i)).toBeInTheDocument();
     expect((screen.getByLabelText(/Pro-rata Interest Amount/i) as HTMLInputElement).value).toBe(
-      "2000.00",
+      "2000",
     );
 
     // Verify principal deposit toggle was removed and account dropdown is mandatory *
     expect(screen.queryByLabelText(/Deposit loan principal into selected account/i)).toBeNull();
-    const addBtn = screen.getByRole("button", { name: /Add Arhtiya Loan/i });
+    const addBtn = screen.getAllByRole("button", { name: /Add Arhtiya Loan/i }).at(-1)!;
     expect(addBtn).toBeDisabled();
     fireEvent.change(screen.getByLabelText(/Deposit To \/ Pay From Account/i), {
       target: { value: "bank-1" },
@@ -630,10 +634,10 @@ describe("DebtsPage Crop Limit / Revolving Loan & PDF/Excel Export UI", () => {
     // Record partial repayment of $10,000 principal + $500 interest
     fireEvent.click(screen.getByRole("button", { name: /Record Payment/i }));
     fireEvent.change(screen.getByLabelText(/Principal Payment/i), {
-      target: { value: "1000000" },
+      target: { value: "10000" },
     });
     fireEvent.change(screen.getByLabelText(/Interest Payment/i), {
-      target: { value: "50000" },
+      target: { value: "500" },
     });
     fireEvent.click(screen.getAllByRole("button", { name: /Record Payment/i }).at(-1)!);
 
@@ -652,137 +656,127 @@ describe("DebtsPage Crop Limit / Revolving Loan & PDF/Excel Export UI", () => {
     expect(accountBalance(afterDel, "bank-1")).toBe(150000);
   });
 
-  it("applies high-visibility unselected tab styling and auto-scrolls & focuses forms on Edit clicks", async () => {
-    const scrollSpy = vi.fn();
-    const prevScrollIntoView = HTMLElement.prototype.scrollIntoView;
-    HTMLElement.prototype.scrollIntoView = scrollSpy;
+  it("applies high-visibility unselected tab styling and opens clean non-autofocused Edit modals", async () => {
+    localStorage.setItem(
+      "ledgerly:data:v1",
+      JSON.stringify({
+        ...emptyData(),
+        accounts: [
+          { id: "bank-1", name: "Farm Checking", type: "checking", openingBalance: 25000 },
+        ],
+        debts: [
+          {
+            id: "d-1",
+            name: "Tractor Loan",
+            lender: "Agri Bank",
+            principal: 50000,
+            startingBalance: 25000,
+            interestRate: 7.5,
+            minimumPayment: 1000,
+          },
+        ],
+        arhtiyaLoans: [
+          {
+            id: "ar-1",
+            name: "Mandi Advance",
+            merchantName: "Singh Traders",
+            principal: 20000,
+            startDate: "2026-01-01",
+            endDate: "2026-03-15",
+            annualInterestRate: 10,
+            interestAmount: 400,
+            accountId: "bank-1",
+            depositPrincipal: false,
+            payments: [],
+          },
+        ],
+        cropLimits: [
+          {
+            id: "cl-1",
+            name: "Kharif KCC",
+            sanctionedLimit: 10000,
+            usedPrincipal: 0,
+            principalLimit: 0,
+            cycleMonths: 12,
+            startDate: "2026-01-01",
+            interestStartDate: "2026-01-01",
+            includeInTotal: false,
+            status: "active",
+            cycleNumber: 1,
+            payments: [],
+          },
+        ],
+        transactions: [
+          {
+            id: "tx-1",
+            accountId: "bank-1",
+            date: "2026-02-01",
+            description: "Diesel purchase",
+            kind: "expense",
+            amount: 250,
+            splits: [],
+            tags: [],
+            includeInTotal: true,
+          },
+        ],
+      }),
+    );
 
-    try {
-      localStorage.setItem(
-        "ledgerly:data:v1",
-        JSON.stringify({
-          ...emptyData(),
-          accounts: [
-            { id: "bank-1", name: "Farm Checking", type: "checking", openingBalance: 25000 },
-          ],
-          debts: [
-            {
-              id: "d-1",
-              name: "Tractor Loan",
-              lender: "Agri Bank",
-              principal: 50000,
-              startingBalance: 25000,
-              interestRate: 7.5,
-              minimumPayment: 1000,
-            },
-          ],
-          arhtiyaLoans: [
-            {
-              id: "ar-1",
-              name: "Mandi Advance",
-              merchantName: "Singh Traders",
-              principal: 20000,
-              startDate: "2026-01-01",
-              endDate: "2026-03-15",
-              annualInterestRate: 10,
-              interestAmount: 400,
-              accountId: "bank-1",
-              depositPrincipal: false,
-              payments: [],
-            },
-          ],
-          cropLimits: [
-            {
-              id: "cl-1",
-              name: "Kharif KCC",
-              sanctionedLimit: 10000,
-              usedPrincipal: 0,
-              principalLimit: 0,
-              cycleMonths: 12,
-              startDate: "2026-01-01",
-              interestStartDate: "2026-01-01",
-              includeInTotal: false,
-              status: "active",
-              cycleNumber: 1,
-              payments: [],
-            },
-          ],
-          transactions: [
-            {
-              id: "tx-1",
-              accountId: "bank-1",
-              date: "2026-02-01",
-              description: "Diesel purchase",
-              kind: "expense",
-              amount: 250,
-              splits: [],
-              tags: [],
-              includeInTotal: true,
-            },
-          ],
-        }),
-      );
+    render(
+      <FinanceProvider>
+        <ConfirmProvider>
+          <DebtsPage />
+          <TransactionsPage />
+        </ConfirmProvider>
+      </FinanceProvider>,
+    );
 
-      render(
-        <FinanceProvider>
-          <ConfirmProvider>
-            <DebtsPage />
-            <TransactionsPage />
-          </ConfirmProvider>
-        </FinanceProvider>,
-      );
-
-      // Unified 3-tab selector defaults to Crop Limit, and unselected tabs have high-visibility dark borders
-      const cropTab = await screen.findByRole("tab", { name: /Crop Limit \/ Revolving Loan/i });
-      const standardTab = screen.getByRole("tab", { name: /Standard Debt \/ Loan/i });
-      const arhtiyaTab = screen.getByRole("tab", { name: /Merchant \/ Arhtiya Loan/i });
-      expect(cropTab).toHaveAttribute("aria-selected", "true");
-      for (const tab of [standardTab, arhtiyaTab]) {
-        expect(tab).toHaveAttribute("aria-selected", "false");
-        expect(tab.className).toContain("border-2");
-        expect(tab.className).toContain("border-slate-600");
-        expect(tab.className).toContain("bg-slate-200");
-        expect(tab.className).toContain("text-slate-900");
-        expect(tab.className).toContain("font-semibold");
-      }
-
-      // Edit Crop Limit -> smooth scrolls & focuses crop-name
-      scrollSpy.mockClear();
-      fireEvent.click(screen.getAllByRole("button", { name: /^Edit$/i })[0]!);
-      await vi.waitFor(() => {
-        expect(scrollSpy).toHaveBeenCalledWith({ behavior: "smooth", block: "center" });
-      });
-      expect(document.activeElement?.id).toBe("crop-name");
-
-      // Switch to Merchant / Arhtiya Loan tab & Edit -> smooth scrolls & focuses arhtiya-name
-      fireEvent.click(arhtiyaTab);
-      scrollSpy.mockClear();
-      fireEvent.click(screen.getAllByRole("button", { name: /^Edit$/i })[0]!);
-      await vi.waitFor(() => {
-        expect(scrollSpy).toHaveBeenCalledWith({ behavior: "smooth", block: "center" });
-      });
-      expect(document.activeElement?.id).toBe("arhtiya-name");
-
-      // Switch to Standard Debt tab & Edit -> smooth scrolls & focuses debt-name
-      fireEvent.click(standardTab);
-      scrollSpy.mockClear();
-      fireEvent.click(screen.getAllByRole("button", { name: /^Edit$/i })[0]!);
-      await vi.waitFor(() => {
-        expect(scrollSpy).toHaveBeenCalledWith({ behavior: "smooth", block: "center" });
-      });
-      expect(document.activeElement?.id).toBe("debt-name");
-
-      // Edit regular Transaction -> click row to open details, click Edit -> smooth scrolls & focuses TxForm input
-      fireEvent.click(screen.getByText(/Farm Checking/i, { selector: "p" }).closest("button")!);
-      scrollSpy.mockClear();
-      const dialogEditBtn = await screen.findByRole("button", { name: /^Edit$/i });
-      fireEvent.click(dialogEditBtn);
-      await vi.waitFor(() => {
-        expect(scrollSpy).toHaveBeenCalledWith({ behavior: "smooth", block: "center" });
-      });
-    } finally {
-      HTMLElement.prototype.scrollIntoView = prevScrollIntoView;
+    // Unified 3-tab selector defaults to Crop Limit, and unselected tabs have high-visibility dark borders
+    const cropTab = await screen.findByRole("tab", { name: /Crop Limit \/ Revolving Loan/i });
+    const standardTab = screen.getByRole("tab", { name: /Standard Debt \/ Loan/i });
+    const arhtiyaTab = screen.getByRole("tab", { name: /Merchant \/ Arhtiya Loan/i });
+    expect(cropTab).toHaveAttribute("aria-selected", "true");
+    for (const tab of [standardTab, arhtiyaTab]) {
+      expect(tab).toHaveAttribute("aria-selected", "false");
+      expect(tab.className).toContain("border-2");
+      expect(tab.className).toContain("border-slate-600");
+      expect(tab.className).toContain("bg-slate-200");
+      expect(tab.className).toContain("text-slate-900");
+      expect(tab.className).toContain("font-semibold");
     }
+
+    // Edit Crop Limit -> opens pre-filled modal without auto-focusing select/input
+    fireEvent.click(screen.getAllByRole("button", { name: /^Edit$/i })[0]!);
+    expect(((await screen.findByLabelText(/Limit Name/i)) as HTMLInputElement).value).toBe(
+      "Kharif KCC",
+    );
+    expect(document.activeElement?.tagName).not.toBe("SELECT");
+    fireEvent.click(screen.getByRole("button", { name: /^Cancel$/i }));
+
+    // Switch to Merchant / Arhtiya Loan tab & Edit -> opens pre-filled modal without select autofocus
+    fireEvent.click(arhtiyaTab);
+    fireEvent.click(screen.getAllByRole("button", { name: /^Edit$/i })[0]!);
+    expect(((await screen.findByLabelText(/Loan Name/i)) as HTMLInputElement).value).toBe(
+      "Mandi Advance",
+    );
+    expect(document.activeElement?.tagName).not.toBe("SELECT");
+    fireEvent.click(screen.getByRole("button", { name: /^Cancel$/i }));
+
+    // Switch to Standard Debt tab & Edit -> opens pre-filled modal without select autofocus
+    fireEvent.click(standardTab);
+    fireEvent.click(screen.getAllByRole("button", { name: /^Edit$/i })[0]!);
+    expect(((await screen.findByLabelText(/^Name/i)) as HTMLInputElement).value).toBe(
+      "Tractor Loan",
+    );
+    expect(document.activeElement?.tagName).not.toBe("SELECT");
+    fireEvent.click(screen.getByRole("button", { name: /^Cancel$/i }));
+
+    // Edit regular Transaction -> click row to open details, click Edit -> opens modal without select autofocus
+    fireEvent.click(screen.getByText(/Farm Checking/i, { selector: "p" }).closest("button")!);
+    const dialogEditBtn = await screen.findByRole("button", { name: /^Edit$/i });
+    fireEvent.click(dialogEditBtn);
+    await screen.findByLabelText(/Transaction type/i);
+    expect(document.activeElement?.tagName).not.toBe("SELECT");
   });
 
   it("supports Set as Default on Debts & Loans tabs using ਪਹਿਲਾਂ ਤੋਂ ਚੁਣਿਆ in Punjabi", async () => {

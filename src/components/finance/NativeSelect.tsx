@@ -6,7 +6,7 @@ export function NativeSelect({ className, ...props }: SelectHTMLAttributes<HTMLS
     <select
       {...props}
       className={cn(
-        "h-9 w-full rounded-md border border-input bg-paper px-2 text-sm outline-hidden focus-visible:ring-3 focus-visible:ring-ring/40",
+        "h-9 w-full rounded-md border border-input bg-paper px-2 text-base outline-hidden focus-visible:ring-3 focus-visible:ring-ring/40",
         className,
       )}
     />

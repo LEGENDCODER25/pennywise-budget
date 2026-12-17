@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { HandCoins, Pencil, Trash2, Undo2, ArrowUpRight } from "lucide-react";
+import { HandCoins, Pencil, Receipt, Trash2, Undo2, ArrowUpRight } from "lucide-react";
 import { CategoryIcon } from "@/lib/account-icons";
 import { originalTransaction, relatedTransactions } from "@/lib/transaction-links";
 import { Badge } from "@/components/ui/badge";
@@ -24,6 +24,7 @@ import { useFinance } from "@/lib/finance-store";
 import { useT } from "@/lib/i18n";
 import { Amount } from "./AppShell";
 import type { CollectTarget } from "./CollectionDialog";
+import { ReceiptViewerDialog } from "./ReceiptViewerDialog";
 
 export function TransactionDetailDialog({
   tx: initialTx,
@@ -43,9 +44,11 @@ export function TransactionDetailDialog({
   const { data } = useFinance();
   const { t, tf, kindLabel, loanPaymentBadge } = useT();
   const [linkedId, setLinkedId] = useState<string | null>(null);
+  const [receiptViewerOpen, setReceiptViewerOpen] = useState(false);
   const tx = data.transactions.find((entry) => entry.id === linkedId) ?? initialTx;
   const close = () => {
     setLinkedId(null);
+    setReceiptViewerOpen(false);
     onClose();
   };
 
@@ -79,9 +82,14 @@ export function TransactionDetailDialog({
 
   return (
     <Dialog open={!!initialTx} onOpenChange={(o) => !o && close()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+      <DialogContent
+        onOpenAutoFocus={(e) => e.preventDefault()}
+        className="max-h-[90vh] overflow-y-auto sm:max-w-lg"
+      >
         <DialogHeader>
-          <DialogTitle className="font-display text-2xl">{tx.description}</DialogTitle>
+          <DialogTitle className="font-display text-2xl break-words whitespace-normal">
+            {tx.description}
+          </DialogTitle>
         </DialogHeader>
         <div className="space-y-4 text-sm">
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-paper p-3">
@@ -261,7 +269,34 @@ export function TransactionDetailDialog({
             {tx.comment && (
               <div className="col-span-2">
                 <dt className="text-xs text-muted-foreground">{t("comments")}</dt>
-                <dd className="whitespace-pre-wrap">{tx.comment}</dd>
+                <dd className="whitespace-pre-wrap break-words">{tx.comment}</dd>
+              </div>
+            )}
+            {tx.receiptImage && (
+              <div className="col-span-2">
+                <dt className="text-xs text-muted-foreground">{t("receiptWord")}</dt>
+                <dd className="mt-1.5 flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setReceiptViewerOpen(true)}
+                    className="overflow-hidden rounded-md border border-border bg-muted/30"
+                    aria-label={t("viewReceiptBtn")}
+                  >
+                    <img
+                      src={tx.receiptImage}
+                      alt={t("receiptWord")}
+                      className="h-16 w-16 object-cover"
+                    />
+                  </button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setReceiptViewerOpen(true)}
+                  >
+                    <Receipt className="size-4" /> {t("viewReceiptBtn")}
+                  </Button>
+                </dd>
               </div>
             )}
           </dl>
@@ -441,6 +476,12 @@ export function TransactionDetailDialog({
           </div>
         </div>
       </DialogContent>
+      <ReceiptViewerDialog
+        open={receiptViewerOpen}
+        onOpenChange={setReceiptViewerOpen}
+        receiptImage={tx.receiptImage}
+        title={tx.description}
+      />
     </Dialog>
   );
 }

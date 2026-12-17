@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { Plus, Sprout, Trash2 } from "lucide-react";
+import { Plus, Receipt, Sprout, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -20,6 +20,7 @@ import {
   CropLimitPaymentEditDialog,
   type CropLimitPaymentEditTarget,
 } from "@/components/finance/CropLimitPaymentEditDialog";
+import { ReceiptViewerDialog } from "@/components/finance/ReceiptViewerDialog";
 import { TransactionDetailDialog } from "@/components/finance/TransactionDetailDialog";
 import { TransactionDialog } from "@/components/finance/TransactionForm";
 import { CategoryIcon } from "@/lib/account-icons";
@@ -88,6 +89,7 @@ function Ledger() {
   const [selecting, setSelecting] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [pinOpen, setPinOpen] = useState(false);
+  const [receiptPreviewTx, setReceiptPreviewTx] = useState<Transaction | null>(null);
 
   const baseTxs = filterTransactions(data, f);
   const matchedIds = useMemo(
@@ -353,6 +355,12 @@ function Ledger() {
                         {loanPaymentBadge(tx.cropPaymentType ?? tx.arhtiyaPaymentType ?? "")}
                       </Badge>
                     )}
+                    {selecting && tx.receiptImage && (
+                      <Badge variant="outline" className="shrink-0 text-[10px]">
+                        <Receipt className="mr-1 size-3" />
+                        {t("receiptWord")}
+                      </Badge>
+                    )}
                   </div>
                   <p className="mt-0.5 break-words text-xs text-muted-foreground">
                     {accName}
@@ -392,18 +400,33 @@ function Ledger() {
                       />
                     </div>
                   ) : (
-                    <button
-                      type="button"
-                      aria-label={`Details for ${tx.description}`}
-                      onClick={() => setDetailTx(tx)}
-                      className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3 text-left transition-colors hover:bg-muted/40"
-                    >
-                      {titleContent}
-                      <Amount
-                        value={displayAmount}
-                        className={`shrink-0 text-right font-medium ${tx.kind === "income" ? "text-gain" : ""}`}
-                      />
-                    </button>
+                    <div className="flex items-center gap-2 py-3">
+                      <button
+                        type="button"
+                        aria-label={`Details for ${tx.description}`}
+                        onClick={() => setDetailTx(tx)}
+                        className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded text-left transition-colors hover:bg-muted/40"
+                      >
+                        {titleContent}
+                        <Amount
+                          value={displayAmount}
+                          className={`shrink-0 text-right font-medium ${tx.kind === "income" ? "text-gain" : ""}`}
+                        />
+                      </button>
+                      {tx.receiptImage && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-7 shrink-0 px-2 text-xs"
+                          aria-label={tf("viewReceiptForAria", { name: tx.description })}
+                          onClick={() => setReceiptPreviewTx(tx)}
+                        >
+                          <Receipt className="size-3.5" />
+                          <span className="hidden sm:inline">{t("receiptWord")}</span>
+                        </Button>
+                      )}
+                    </div>
                   )}
                 </li>
               );
@@ -481,6 +504,12 @@ function Ledger() {
       <ArhtiyaPaymentEditDialog
         target={arhtiyaEditTarget}
         onClose={() => setArhtiyaEditTarget(null)}
+      />
+      <ReceiptViewerDialog
+        open={!!receiptPreviewTx}
+        onOpenChange={(o) => !o && setReceiptPreviewTx(null)}
+        receiptImage={receiptPreviewTx?.receiptImage}
+        title={receiptPreviewTx?.description}
       />
     </>
   );

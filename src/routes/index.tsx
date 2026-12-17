@@ -10,8 +10,9 @@ import { useConfirm } from "@/components/finance/ConfirmDialog";
 import { BudgetBars } from "@/components/finance/BudgetBars";
 import { CategoryPie, IncomeExpenseChart } from "@/components/finance/DashboardCharts";
 import { DueReminders } from "@/components/finance/DueReminders";
+import { PinVerifyDialog } from "@/components/finance/PinVerifyDialog";
 import { SpendingStats } from "@/components/finance/SpendingStats";
-import { AccountIcon } from "@/lib/account-icons";
+import { AccountIcon, contrastTextColor } from "@/lib/account-icons";
 import {
   accountBalance,
   cents,
@@ -66,6 +67,7 @@ function Dashboard() {
   const [startDate, setStartDate] = useState(() => `${today().slice(0, 7)}-01`);
   const [endDate, setEndDate] = useState(() => today());
   const [showAllAccounts, setShowAllAccounts] = useState(false);
+  const [erasePinOpen, setErasePinOpen] = useState(false);
   const cash = totalBalance(data);
   const nw = netWorth(data);
   const pendingLent =
@@ -197,30 +199,51 @@ function Dashboard() {
           ) : (
             <>
               <ul className="grid grid-cols-3 gap-2.5">
-                {shownAccounts.map((a) => (
-                  <li key={a.id} className="min-w-0">
-                    <Link
-                      to="/accounts/$accountId"
-                      params={{ accountId: a.id }}
-                      className="flex h-full flex-col justify-between gap-2 rounded-md border border-border bg-paper p-2.5 transition-colors hover:bg-muted/40 sm:p-3"
-                    >
-                      <div className="flex min-w-0 items-start gap-1.5">
-                        <AccountIcon
-                          icon={a.icon}
-                          type={a.type}
-                          className="mt-0.5 size-4 shrink-0 text-primary"
+                {shownAccounts.map((a) => {
+                  const cardBg = a.color?.trim();
+                  const cardFg = cardBg ? contrastTextColor(cardBg) : undefined;
+                  const isDarkCard = cardFg === "#ffffff";
+                  const darkContrastFix = isDarkCard
+                    ? "[&_.text-loss]:text-rose-200 [&_.text-gain]:text-emerald-200"
+                    : "";
+                  return (
+                    <li key={a.id} className="min-w-0">
+                      <Link
+                        to="/accounts/$accountId"
+                        params={{ accountId: a.id }}
+                        style={
+                          cardBg
+                            ? { backgroundColor: cardBg, color: cardFg, borderColor: cardBg }
+                            : undefined
+                        }
+                        className={`flex h-full flex-col justify-between gap-2 rounded-md border p-2.5 transition-colors sm:p-3 ${darkContrastFix} ${
+                          cardBg ? "hover:opacity-95" : "border-border bg-paper hover:bg-muted/40"
+                        }`}
+                      >
+                        <div className="flex min-w-0 items-start gap-1.5">
+                          <AccountIcon
+                            icon={a.icon}
+                            type={a.type}
+                            className={`mt-0.5 size-4 shrink-0 ${
+                              cardBg ? "text-current" : "text-primary"
+                            }`}
+                          />
+                          <span
+                            className={`truncate text-sm font-semibold leading-tight ${
+                              cardBg ? "" : "text-foreground"
+                            }`}
+                          >
+                            {a.name}
+                          </span>
+                        </div>
+                        <Amount
+                          value={accountBalance(data, a.id)}
+                          className="text-xs font-bold leading-none"
                         />
-                        <span className="truncate text-sm font-semibold leading-tight text-foreground">
-                          {a.name}
-                        </span>
-                      </div>
-                      <Amount
-                        value={accountBalance(data, a.id)}
-                        className="text-xs font-medium leading-none"
-                      />
-                    </Link>
-                  </li>
-                ))}
+                      </Link>
+                    </li>
+                  );
+                })}
               </ul>
               {modeAccounts.length > 3 && (
                 <div className="mt-3 border-t border-border pt-3">
@@ -360,22 +383,22 @@ function Dashboard() {
           variant="ghost"
           size="sm"
           className="text-destructive"
-          onClick={async () => {
-            if (
-              await ask({
-                title: t("eraseAllTitle"),
-                description: t("eraseAllDesc"),
-                action: t("moveToTrashAction"),
-              })
-            ) {
-              update((d) => moveAllToTrash(d));
-              toast(t("allItemsMovedToTrash"));
-            }
-          }}
+          onClick={() => setErasePinOpen(true)}
         >
           {t("eraseAllData")}
         </Button>
       </div>
+      <PinVerifyDialog
+        open={erasePinOpen}
+        onOpenChange={setErasePinOpen}
+        title={t("eraseAllTitle")}
+        description={t("eraseAllDesc")}
+        confirmLabel={t("moveToTrashAction")}
+        onVerified={() => {
+          update((d) => moveAllToTrash(d));
+          toast(t("allItemsMovedToTrash"));
+        }}
+      />
     </>
   );
 }

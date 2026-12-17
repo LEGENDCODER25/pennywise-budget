@@ -30,7 +30,7 @@ export function PaybackDialog({
   const { t } = useT();
   return (
     <Dialog open={!!payable} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
+      <DialogContent onOpenAutoFocus={(e) => e.preventDefault()}>
         <DialogHeader>
           <DialogTitle>{t("recordPayback")}</DialogTitle>
         </DialogHeader>

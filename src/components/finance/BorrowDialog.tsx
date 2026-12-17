@@ -29,7 +29,7 @@ export function BorrowDialog({
   const { t } = useT();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent onOpenAutoFocus={(e) => e.preventDefault()}>
         <DialogHeader>
           <DialogTitle>{t("borrowMoney")}</DialogTitle>
         </DialogHeader>
@@ -52,7 +52,7 @@ function BorrowForm({ onDone }: { onDone: () => void }) {
   const [toAccountId, setToAccountId] = useState(liquidAccounts[0]?.id ?? "");
   const [date, setDate] = useState(today());
   const [time, setTime] = useState(nowTime());
-  const [amount, setAmount] = useState("0.00");
+  const [amount, setAmount] = useState("0");
   const [comment, setComment] = useState("");
 
   const numAmount = Number(amount);

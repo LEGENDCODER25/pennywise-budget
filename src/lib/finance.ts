@@ -34,6 +34,8 @@ export interface Account {
   reminderSound?: ReminderSound;
   /** Key from ACCOUNT_ICONS shown next to the account. */
   icon?: string;
+  /** Optional background hex color for the account card. */
+  color?: string;
   /** Whether this account came from Default presets or was created as Custom. */
   source?: "default" | "custom";
 }
@@ -168,6 +170,8 @@ export interface Transaction {
   arhtiyaPaymentType?: "Arhtiya Loan Repayment" | "Arhtiya Loan Disbursement";
   /** Target credit card statement cycle closing date (YYYY-MM-DD) for statement-specific payments. */
   statementPeriodId?: string;
+  /** Optional compressed receipt image data URL. */
+  receiptImage?: string;
 }
 export interface Debt {
   id: string;
