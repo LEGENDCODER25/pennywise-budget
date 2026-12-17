@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Amount, PageTitle, Panel } from "@/components/finance/AppShell";
 import { useConfirm } from "@/components/finance/ConfirmDialog";
 import { BudgetBars } from "@/components/finance/BudgetBars";
@@ -13,6 +14,7 @@ import { DueReminders } from "@/components/finance/DueReminders";
 import { PinVerifyDialog } from "@/components/finance/PinVerifyDialog";
 import { SpendingStats } from "@/components/finance/SpendingStats";
 import { AccountIcon, contrastTextColor } from "@/lib/account-icons";
+import { useShowFullAccountNames } from "@/lib/account-name-pref";
 import {
   accountBalance,
   cents,
@@ -67,6 +69,7 @@ function Dashboard() {
   const [startDate, setStartDate] = useState(() => `${today().slice(0, 7)}-01`);
   const [endDate, setEndDate] = useState(() => today());
   const [showAllAccounts, setShowAllAccounts] = useState(false);
+  const [showFullNames, setShowFullNames] = useShowFullAccountNames();
   const [erasePinOpen, setErasePinOpen] = useState(false);
   const cash = totalBalance(data);
   const nw = netWorth(data);
@@ -187,7 +190,26 @@ function Dashboard() {
       </section>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_1.4fr]">
-        <Panel title={t("accountBalances")}>
+        <Panel>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-semibold">{t("accountBalances")}</h2>
+            {modeAccounts.length > 0 && (
+              <div className="flex items-center gap-2 text-sm">
+                <Label
+                  htmlFor="dash-full-names"
+                  className="cursor-pointer text-xs font-medium text-muted-foreground sm:text-sm"
+                >
+                  {t("fullNamesToggleLabel")}
+                </Label>
+                <Switch
+                  id="dash-full-names"
+                  aria-label={t("fullNamesToggleLabel")}
+                  checked={showFullNames}
+                  onCheckedChange={setShowFullNames}
+                />
+              </div>
+            )}
+          </div>
           {modeAccounts.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               {t("noAccountsInMode")}{" "}
@@ -229,9 +251,11 @@ function Dashboard() {
                             }`}
                           />
                           <span
-                            className={`truncate text-sm font-semibold leading-tight ${
-                              cardBg ? "" : "text-foreground"
-                            }`}
+                            className={`min-w-0 text-sm font-semibold ${
+                              showFullNames
+                                ? "whitespace-normal break-words leading-snug"
+                                : "truncate leading-tight"
+                            } ${cardBg ? "" : "text-foreground"}`}
                           >
                             {a.name}
                           </span>

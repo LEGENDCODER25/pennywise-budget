@@ -50,11 +50,8 @@ export function CropLimitPaymentEditDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent
-        onOpenAutoFocus={(e) => e.preventDefault()}
-        className="block max-h-[85vh] supports-[height:100dvh]:max-h-[85dvh] w-[calc(100vw-1.5rem)] max-w-lg overflow-y-auto overscroll-contain p-0"
-      >
-        <DialogHeader className="border-b border-border px-5 py-4 pr-12 text-left">
+      <DialogContent onOpenAutoFocus={(e) => e.preventDefault()} className="max-w-lg">
+        <DialogHeader>
           <DialogTitle>
             {payment?.type === "transfer"
               ? t("editCropTransferTitle")
@@ -259,8 +256,12 @@ function CropLimitPaymentEditForm({
   };
 
   return (
-    <div ref={formRef}>
-      <div data-testid="crop-edit-modal-scroll-body" className="space-y-4 px-5 py-4">
+    <div ref={formRef} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <div
+        data-testid="crop-edit-modal-scroll-body"
+        data-modal-scroll-body=""
+        className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-4 sm:px-6"
+      >
         <div className="rounded-lg border border-border bg-muted/30 p-3 text-sm">
           <div className="flex items-center justify-between gap-2">
             <span className="font-medium">{limit.name}</span>
@@ -505,7 +506,7 @@ function CropLimitPaymentEditForm({
 
       <div
         data-testid="crop-edit-modal-footer"
-        className="sticky bottom-0 z-10 border-t border-border bg-background/95 px-5 py-3.5 backdrop-blur"
+        className="shrink-0 sticky bottom-0 z-10 border-t border-border bg-background/95 px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur sm:px-6"
       >
         <div className="flex flex-wrap justify-end gap-2">
           <Button type="button" variant="outline" onClick={onClose}>

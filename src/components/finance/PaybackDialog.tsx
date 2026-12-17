@@ -1,7 +1,14 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -58,86 +65,88 @@ function PaybackForm({ payable, onClose }: { payable: Account; onClose: () => vo
       ? "Choose the original borrowing."
       : validatePayback(data, payable.id, from, Number(amount));
   return (
-    <div className="space-y-4">
-      <p className="font-medium">
-        {payable.lender || payable.name} · <span className="num">{money(owed)}</span>{" "}
-        {t("owedWord")}
-      </p>
-      {borrows.length > 0 ? (
+    <>
+      <DialogBody className="space-y-4">
+        <p className="font-medium">
+          {payable.lender || payable.name} · <span className="num">{money(owed)}</span>{" "}
+          {t("owedWord")}
+        </p>
+        {borrows.length > 0 ? (
+          <div className="space-y-1.5">
+            <FieldLabel htmlFor="payback-original" required>
+              {t("originalBorrowing")}
+            </FieldLabel>
+            <NativeSelect
+              id="payback-original"
+              value={originalId}
+              onChange={(event) => setOriginalId(event.target.value)}
+            >
+              <option value="">{t("chooseBorrowing")}</option>
+              {borrows.map((tx) => (
+                <option key={tx.id} value={tx.id}>
+                  {tx.date} · {tx.description} · {money(tx.amount)}
+                </option>
+              ))}
+            </NativeSelect>
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground">{t("paybackOpeningNotice")}</p>
+        )}
+        <div className="grid grid-cols-[1fr_auto] gap-2">
+          <div className="space-y-1.5">
+            <FieldLabel htmlFor="payback-date" required>
+              {t("date")}
+            </FieldLabel>
+            <Input
+              id="payback-date"
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="payback-time">{t("time")}</Label>
+            <Input
+              id="payback-time"
+              type="time"
+              step={60}
+              value={time}
+              onChange={(e) => setTime(e.target.value)}
+              className="num w-[8.5rem]"
+            />
+          </div>
+        </div>
         <div className="space-y-1.5">
-          <FieldLabel htmlFor="payback-original" required>
-            {t("originalBorrowing")}
+          <FieldLabel htmlFor="payback-amount" required>
+            {t("amount")}
           </FieldLabel>
-          <NativeSelect
-            id="payback-original"
-            value={originalId}
-            onChange={(event) => setOriginalId(event.target.value)}
-          >
-            <option value="">{t("chooseBorrowing")}</option>
-            {borrows.map((tx) => (
-              <option key={tx.id} value={tx.id}>
-                {tx.date} · {tx.description} · {money(tx.amount)}
+          <MoneyInput id="payback-amount" min="0.01" value={amount} onValueChange={setAmount} />
+        </div>
+        <div className="space-y-1.5">
+          <FieldLabel htmlFor="payback-from" required>
+            {t("paidFromAccountLower")}
+          </FieldLabel>
+          <NativeSelect id="payback-from" value={from} onChange={(e) => setFrom(e.target.value)}>
+            <option value="">{t("chooseAccountOpt")}</option>
+            {sources.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
               </option>
             ))}
           </NativeSelect>
         </div>
-      ) : (
-        <p className="text-xs text-muted-foreground">{t("paybackOpeningNotice")}</p>
-      )}
-      <div className="grid grid-cols-[1fr_auto] gap-2">
         <div className="space-y-1.5">
-          <FieldLabel htmlFor="payback-date" required>
-            {t("date")}
-          </FieldLabel>
+          <Label htmlFor="payback-comment">{t("comments")}</Label>
           <Input
-            id="payback-date"
-            type="date"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
+            id="payback-comment"
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+            placeholder={t("optionalNotePlaceholder")}
           />
         </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="payback-time">{t("time")}</Label>
-          <Input
-            id="payback-time"
-            type="time"
-            step={60}
-            value={time}
-            onChange={(e) => setTime(e.target.value)}
-            className="num w-[8.5rem]"
-          />
-        </div>
-      </div>
-      <div className="space-y-1.5">
-        <FieldLabel htmlFor="payback-amount" required>
-          {t("amount")}
-        </FieldLabel>
-        <MoneyInput id="payback-amount" min="0.01" value={amount} onValueChange={setAmount} />
-      </div>
-      <div className="space-y-1.5">
-        <FieldLabel htmlFor="payback-from" required>
-          {t("paidFromAccountLower")}
-        </FieldLabel>
-        <NativeSelect id="payback-from" value={from} onChange={(e) => setFrom(e.target.value)}>
-          <option value="">{t("chooseAccountOpt")}</option>
-          {sources.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name}
-            </option>
-          ))}
-        </NativeSelect>
-      </div>
-      <div className="space-y-1.5">
-        <Label htmlFor="payback-comment">{t("comments")}</Label>
-        <Input
-          id="payback-comment"
-          value={comment}
-          onChange={(e) => setComment(e.target.value)}
-          placeholder={t("optionalNotePlaceholder")}
-        />
-      </div>
-      {error && <p className="text-sm text-loss">{translateErr(error)}</p>}
-      <div className="flex justify-end gap-2 pb-10 sm:pb-8">
+        {error && <p className="text-sm text-loss">{translateErr(error)}</p>}
+      </DialogBody>
+      <DialogFooter>
         <Button variant="outline" onClick={onClose}>
           {t("cancel")}
         </Button>
@@ -173,7 +182,7 @@ function PaybackForm({ payable, onClose }: { payable: Account; onClose: () => vo
         >
           {t("recordPayback")}
         </Button>
-      </div>
-    </div>
+      </DialogFooter>
+    </>
   );
 }

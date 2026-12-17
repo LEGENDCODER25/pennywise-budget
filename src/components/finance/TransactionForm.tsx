@@ -3,7 +3,14 @@ import { ChevronDown, ChevronRight, ImagePlus, Plus, Receipt, Trash2 } from "luc
 import { toast } from "sonner";
 import { resizeReceiptToDataUrl } from "@/lib/account-icons";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -130,10 +137,7 @@ export function TransactionDialog({
   const { t } = useT();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        className="max-h-[92vh] overflow-y-auto sm:max-w-xl"
-        onOpenAutoFocus={(e) => e.preventDefault()}
-      >
+      <DialogContent className="sm:max-w-xl" onOpenAutoFocus={(e) => e.preventDefault()}>
         <DialogHeader>
           <DialogTitle className="font-display text-2xl">
             {initial ? t("editTransaction") : t("newTransaction")}
@@ -539,858 +543,878 @@ function TxForm({
   };
 
   return (
-    <div ref={formRef} className="space-y-4">
-      <div className="space-y-1.5">
-        <FieldLabel htmlFor="tx-type" required>
-          {t("transactionType")}
-        </FieldLabel>
-        <NativeSelect id="tx-type" value={kind} onChange={(e) => setKind(e.target.value as TxKind)}>
-          {(initial && !TX_TYPES.includes(initial.kind)
-            ? [...TX_TYPES, initial.kind]
-            : TX_TYPES
-          ).map((k) => (
-            <option key={k} value={k}>
-              {kindLabel(k, KIND_LABEL[k])}
-            </option>
-          ))}
-        </NativeSelect>
-      </div>
-      <div className="space-y-1.5" data-testid="tx-amount-section">
-        <FieldLabel htmlFor="tx-amount" required>
-          {t("totalAmount")}
-        </FieldLabel>
-        <MoneyInput id="tx-amount" min="0" value={amount} onValueChange={handleTotalAmountChange} />
-      </div>
-      <div className="grid gap-3 sm:grid-cols-2" data-testid="tx-core-section">
-        <div className="grid grid-cols-[1fr_auto] gap-2">
-          <div className="space-y-1.5">
-            <FieldLabel htmlFor="tx-date" required>
-              {t("date")}
+    <div ref={formRef} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <DialogBody className="space-y-4">
+        <div className="space-y-1.5">
+          <FieldLabel htmlFor="tx-type" required>
+            {t("transactionType")}
+          </FieldLabel>
+          <NativeSelect
+            id="tx-type"
+            value={kind}
+            onChange={(e) => setKind(e.target.value as TxKind)}
+          >
+            {(initial && !TX_TYPES.includes(initial.kind)
+              ? [...TX_TYPES, initial.kind]
+              : TX_TYPES
+            ).map((k) => (
+              <option key={k} value={k}>
+                {kindLabel(k, KIND_LABEL[k])}
+              </option>
+            ))}
+          </NativeSelect>
+        </div>
+        <div className="space-y-1.5" data-testid="tx-amount-section">
+          <FieldLabel htmlFor="tx-amount" required>
+            {t("totalAmount")}
+          </FieldLabel>
+          <MoneyInput
+            id="tx-amount"
+            min="0"
+            value={amount}
+            onValueChange={handleTotalAmountChange}
+          />
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2" data-testid="tx-core-section">
+          <div className="grid grid-cols-[1fr_auto] gap-2">
+            <div className="space-y-1.5">
+              <FieldLabel htmlFor="tx-date" required>
+                {t("date")}
+              </FieldLabel>
+              <Input
+                id="tx-date"
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="tx-time">{t("time")}</Label>
+              <Input
+                id="tx-time"
+                type="time"
+                step={60}
+                value={time}
+                onChange={(e) => setTime(e.target.value)}
+                className="num w-[8.5rem]"
+              />
+            </div>
+          </div>
+          <div
+            data-testid="account-split-section"
+            className={`space-y-1.5 ${canSplitAccount && accountSplit ? "sm:col-span-2 rounded-md border border-border p-3" : ""}`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <FieldLabel
+                htmlFor={canSplitAccount && accountSplit ? undefined : "tx-account"}
+                required
+              >
+                {isTransfer ? t("fromAccount") : t("account")}
+              </FieldLabel>
+              {canSplitAccount && (
+                <div
+                  role="group"
+                  aria-label={t("accountSplitModeAria")}
+                  className="grid grid-cols-2 gap-1 rounded-md bg-muted p-0.5 text-xs"
+                >
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={!accountSplit ? "secondary" : "ghost"}
+                    onClick={() => toggleAccountSplit(false)}
+                  >
+                    {t("singleMode")}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={accountSplit ? "secondary" : "ghost"}
+                    onClick={() => toggleAccountSplit(true)}
+                  >
+                    {t("splitMode")}
+                  </Button>
+                </div>
+              )}
+            </div>
+            {!(canSplitAccount && accountSplit) ? (
+              <NativeSelect
+                id="tx-account"
+                value={accountId}
+                onChange={(e) => {
+                  setAccountId(e.target.value);
+                  if (!initial && (kind === "income" || kind === "expense"))
+                    setKind(
+                      data.accounts.find((a) => a.id === e.target.value)?.defaultMode ?? "expense",
+                    );
+                }}
+              >
+                {(accountId && !shownAccounts.some((a) => a.id === accountId)
+                  ? [...shownAccounts, ...data.accounts.filter((a) => a.id === accountId)]
+                  : shownAccounts
+                ).map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </NativeSelect>
+            ) : (
+              <>
+                <div className="space-y-2">
+                  {accountRows.map((r, i) => {
+                    const rowAccounts =
+                      r.accountId && !splitAccountPool.some((a) => a.id === r.accountId)
+                        ? [
+                            ...splitAccountPool,
+                            ...data.accounts.filter((a) => a.id === r.accountId),
+                          ]
+                        : splitAccountPool;
+                    return (
+                      <div
+                        key={r.key}
+                        className={`grid gap-2 rounded-md border border-border p-2 ${
+                          kind === "income"
+                            ? "grid-cols-[1fr_4.75rem_7rem_auto]"
+                            : "grid-cols-[1fr_7.5rem_auto]"
+                        }`}
+                      >
+                        <NativeSelect
+                          aria-label={`Split account ${i + 1}`}
+                          value={r.accountId}
+                          onChange={(e) => setAccountRow(r.key, { accountId: e.target.value })}
+                        >
+                          <option value="">{t("chooseAccountOpt")}</option>
+                          {rowAccounts.map((a) => (
+                            <option key={a.id} value={a.id}>
+                              {a.name}
+                            </option>
+                          ))}
+                        </NativeSelect>
+                        {kind === "income" && (
+                          <div className="relative">
+                            <Input
+                              aria-label={tf("percentageAria", { n: i + 1 })}
+                              type="number"
+                              min="0"
+                              max="100"
+                              step="any"
+                              inputMode="decimal"
+                              className="num pr-6 text-right"
+                              placeholder="%"
+                              value={r.percentage}
+                              onChange={(e) => handleAccountPercentageChange(r.key, e.target.value)}
+                            />
+                            <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
+                              %
+                            </span>
+                          </div>
+                        )}
+                        <MoneyInput
+                          aria-label={`Split account amount ${i + 1}`}
+                          min="0"
+                          value={r.amount}
+                          onValueChange={(val) =>
+                            setAccountRow(r.key, { amount: val, percentage: "" })
+                          }
+                        />
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label={t("removeAccountRowAria")}
+                          disabled={accountRows.length <= 2}
+                          onClick={() =>
+                            setAccountRows((rs) => {
+                              const next = rs.filter((x) => x.key !== r.key);
+                              return kind === "income"
+                                ? recalculateAccountRowsForTotal(next, total, true)
+                                : next;
+                            })
+                          }
+                        >
+                          <Trash2 className="size-4" />
+                        </Button>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      setAccountRows((rs) => [
+                        ...rs,
+                        makeAccountRow(
+                          "",
+                          accountRemaining > 0 ? formatMoneyInput(accountRemaining) : "0",
+                        ),
+                      ])
+                    }
+                  >
+                    <Plus className="size-4" /> {t("addAccountRow")}
+                  </Button>
+                  <div className="flex flex-wrap items-center gap-3 text-sm">
+                    <span className="num text-muted-foreground">
+                      {tf("allocatedAmountLabel", { amount: money(accountAllocated) })}
+                    </span>
+                    <span
+                      className={`num font-medium ${accountRemaining === 0 ? "text-gain" : "text-loss"}`}
+                    >
+                      {accountRemaining === 0
+                        ? `${t("balancedWord")} (${money(0)})`
+                        : tf("remainingAmountLabel", { amount: money(accountRemaining) })}
+                    </span>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+          {isTransfer && (
+            <div className="space-y-1.5">
+              <FieldLabel htmlFor="tx-to" required>
+                {t("toAccount")}
+              </FieldLabel>
+              <NativeSelect
+                id="tx-to"
+                value={toAccountId}
+                onChange={(e) => {
+                  const nextTo = e.target.value;
+                  setToAccount(nextTo);
+                  const nextCard = data.accounts.find(
+                    (a) => a.id === nextTo && a.type === "credit",
+                  );
+                  if (!nextCard) {
+                    setCardPayMode("general");
+                    setStatementPeriodId("");
+                  } else {
+                    const cycles = accountStatementCycles(data, nextCard.id, initial?.id);
+                    const eligible = cycles.filter((c) => c.statementOwed > 0);
+                    const firstUnpaid =
+                      eligible.find((c) => c.remainingStatementBalance > 0) ??
+                      eligible[0] ??
+                      cycles[0];
+                    if (cardPayMode === "statement") {
+                      setStatementPeriodId(firstUnpaid?.id ?? "");
+                      if (firstUnpaid && firstUnpaid.remainingStatementBalance > 0) {
+                        setAmount(formatMoneyInput(firstUnpaid.remainingStatementBalance));
+                      }
+                    } else {
+                      setStatementPeriodId("");
+                    }
+                  }
+                }}
+              >
+                <option value="">{t("chooseAccountOpt")}</option>
+                {(toAccountId && !shownAccounts.some((a) => a.id === toAccountId)
+                  ? [...shownAccounts, ...data.accounts.filter((a) => a.id === toAccountId)]
+                  : shownAccounts
+                )
+                  .filter((a) => a.id !== accountId)
+                  .map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+              </NativeSelect>
+            </div>
+          )}
+          {isCardPayment && (
+            <div
+              data-testid="card-payment-section"
+              className="space-y-2.5 rounded-md border border-border bg-muted/30 p-3 sm:col-span-2"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-sm font-medium">{t("creditCardPaymentLabel")}</span>
+                <div
+                  role="group"
+                  aria-label={t("creditCardPaymentModeAria")}
+                  className="grid grid-cols-2 gap-1 rounded-md bg-muted p-0.5 text-xs"
+                >
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={cardPayMode === "statement" ? "secondary" : "ghost"}
+                    onClick={() => {
+                      setCardPayMode("statement");
+                      const fallbackCycle =
+                        selectorCardCycles.find((c) => c.remainingStatementBalance > 0) ??
+                        selectorCardCycles[0];
+                      const nextId = selectedCardCycle?.id ?? fallbackCycle?.id ?? "";
+                      setStatementPeriodId(nextId);
+                      const targetCycle = selectorCardCycles.find((c) => c.id === nextId);
+                      if (targetCycle) {
+                        setAmount(formatMoneyInput(targetCycle.remainingStatementBalance));
+                      }
+                    }}
+                  >
+                    {t("paySpecificStatement")}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={cardPayMode === "general" ? "secondary" : "ghost"}
+                    onClick={() => {
+                      setCardPayMode("general");
+                      setStatementPeriodId("");
+                    }}
+                  >
+                    {t("generalPayment")}
+                  </Button>
+                </div>
+              </div>
+              {cardPayMode === "statement" ? (
+                selectorCardCycles.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">{t("noCardStatementsHint")}</p>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="space-y-1.5">
+                      <FieldLabel htmlFor="tx-statement-period" required>
+                        {t("statementPeriod")}
+                      </FieldLabel>
+                      <NativeSelect
+                        id="tx-statement-period"
+                        value={statementPeriodId}
+                        onChange={(e) => {
+                          const nextId = e.target.value;
+                          setStatementPeriodId(nextId);
+                          const chosen = selectorCardCycles.find((c) => c.id === nextId);
+                          if (chosen) {
+                            setAmount(formatMoneyInput(chosen.remainingStatementBalance));
+                          }
+                        }}
+                      >
+                        <option value="">{t("chooseStatementOpt")}</option>
+                        {selectorCardCycles.map((c) => {
+                          const statusLabel =
+                            c.paymentStatus === "paid"
+                              ? t("paidBadge")
+                              : c.paymentStatus === "partial"
+                                ? t("partiallyPaidBadge")
+                                : t("unpaidBadge");
+                          return (
+                            <option key={c.id} value={c.id}>
+                              {c.startDate} – {c.endDate} · {money(c.remainingStatementBalance)} (
+                              {statusLabel})
+                            </option>
+                          );
+                        })}
+                      </NativeSelect>
+                    </div>
+                    {selectedCardCycle && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                        <span>
+                          {t("statementTotalLabel")}:{" "}
+                          <strong className="num text-foreground">
+                            {money(selectedCardCycle.statementOwed)}
+                          </strong>
+                        </span>
+                        <span>
+                          {t("remainingStatementBalance")}:{" "}
+                          <strong className="num text-foreground">
+                            {money(selectedCardCycle.remainingStatementBalance)}
+                          </strong>
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                  <span>{t("generalPaymentHint")}</span>
+                  <span>
+                    {t("overallCardBalanceLabel")}:{" "}
+                    <strong className="num text-foreground">{money(overallCardBalance)}</strong>
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+          {isRepayment && borrows.length > 0 && (
+            <div className="space-y-1.5">
+              <FieldLabel htmlFor="tx-borrow-original" required>
+                {t("originalBorrowing")}
+              </FieldLabel>
+              <NativeSelect
+                id="tx-borrow-original"
+                value={repaymentOriginal}
+                onChange={(event) => setOriginalBorrow(event.target.value)}
+              >
+                <option value="">{t("chooseBorrowing")}</option>
+                {borrows.map((tx) => (
+                  <option key={tx.id} value={tx.id}>
+                    {tx.date} · {tx.description} · {money(tx.amount)}
+                  </option>
+                ))}
+              </NativeSelect>
+            </div>
+          )}
+          {kind === "lent" && (
+            <div className="space-y-1.5">
+              <FieldLabel htmlFor="tx-borrower" required>
+                {t("personAccount")}
+              </FieldLabel>
+              <PersonAccountSelect
+                id="tx-borrower"
+                value={personKey}
+                onChange={(sel) => {
+                  setPersonKey(sel.key);
+                  setPersonId(sel.personId ?? "");
+                  setBorrower(sel.name);
+                }}
+                placeholder={t("choosePersonPlaceholder")}
+              />
+            </div>
+          )}
+          {isReturn && (
+            <div className="space-y-1.5">
+              <FieldLabel htmlFor="tx-original" required>
+                {t("originalExpense")}
+              </FieldLabel>
+              <NativeSelect
+                id="tx-original"
+                value={originalExpenseId}
+                onChange={(e) => {
+                  setOriginalExpense(e.target.value);
+                  const expense = data.transactions.find((x) => x.id === e.target.value);
+                  if (expense) {
+                    setSplit(false);
+                    const firstNonLent = expense.splits.find((s) => !s.isLent);
+                    if (firstNonLent) {
+                      setRows([toRow({ ...firstNonLent, amount: Number(amount) || 0 })]);
+                    }
+                    setTags(expense.tags.join(", "));
+                  }
+                }}
+              >
+                <option value="">{t("chooseOriginalExpense")}</option>
+                {data.transactions
+                  .filter((x) => canReturn(x) && x.id !== initial?.id)
+                  .map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.date} · {x.description} · {money(x.amount)}
+                    </option>
+                  ))}
+              </NativeSelect>
+              {linkedExpense && linkedExpense.splits.filter((s) => !s.isLent).length > 1 && (
+                <div className="mt-2 rounded-md border border-border bg-muted/40 p-2">
+                  <p className="mb-1.5 text-xs font-medium">{t("selectSplitReturn")}</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {linkedExpense.splits
+                      .filter((s) => !s.isLent)
+                      .map((s, idx) => (
+                        <Button
+                          key={`${s.categoryId}-${s.subcategoryId ?? ""}-${idx}`}
+                          type="button"
+                          size="sm"
+                          variant={
+                            !split &&
+                            rows[0]?.categoryId === s.categoryId &&
+                            (rows[0]?.subcategoryId ?? "") === (s.subcategoryId ?? "")
+                              ? "default"
+                              : "outline"
+                          }
+                          onClick={() => {
+                            setSplit(false);
+                            setRows([toRow({ ...s, amount: Number(amount) || 0 })]);
+                          }}
+                        >
+                          {categoryLabel(data, s)} ({money(s.amount)})
+                        </Button>
+                      ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+          <div className="space-y-1.5 sm:col-span-2">
+            <FieldLabel htmlFor="tx-desc" required>
+              {t("description")}
             </FieldLabel>
             <Input
-              id="tx-date"
-              type="date"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
+              id="tx-desc"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder={t("descPlaceholder")}
             />
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="tx-time">{t("time")}</Label>
-            <Input
-              id="tx-time"
-              type="time"
-              step={60}
-              value={time}
-              onChange={(e) => setTime(e.target.value)}
-              className="num w-[8.5rem]"
-            />
+          {!noCats && (
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label>{t("directionOverride")}</Label>
+              <div className="grid grid-cols-3 gap-1 rounded-md bg-muted p-1">
+                {(["", "credit", "debit"] as const).map((d) => (
+                  <Button
+                    key={d}
+                    type="button"
+                    size="sm"
+                    variant={direction === d ? "secondary" : "ghost"}
+                    aria-pressed={direction === d}
+                    onClick={() => setDirection(d)}
+                  >
+                    {d === ""
+                      ? t("defaultOpt")
+                      : d === "credit"
+                        ? t("creditPlus")
+                        : t("debitMinus")}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          )}
+          <div className="flex items-center justify-between sm:col-span-2">
+            <Label htmlFor="tx-include">{t("includeInTotal")}</Label>
+            <Switch id="tx-include" checked={includeInTotal} onCheckedChange={setInclude} />
           </div>
         </div>
-        <div
-          data-testid="account-split-section"
-          className={`space-y-1.5 ${canSplitAccount && accountSplit ? "sm:col-span-2 rounded-md border border-border p-3" : ""}`}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <FieldLabel
-              htmlFor={canSplitAccount && accountSplit ? undefined : "tx-account"}
-              required
-            >
-              {isTransfer ? t("fromAccount") : t("account")}
-            </FieldLabel>
-            {canSplitAccount && (
-              <div
-                role="group"
-                aria-label={t("accountSplitModeAria")}
-                className="grid grid-cols-2 gap-1 rounded-md bg-muted p-0.5 text-xs"
-              >
+
+        {!noCats && (
+          <div className="border-t border-border pt-3" data-testid="tx-category-section">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <span className="text-sm font-medium">
+                {t("categoryAndSubcategory")}
+                <RequiredMark />
+              </span>
+              <div className="grid grid-cols-2 gap-1 rounded-md bg-muted p-0.5 text-xs">
                 <Button
                   type="button"
                   size="sm"
-                  variant={!accountSplit ? "secondary" : "ghost"}
-                  onClick={() => toggleAccountSplit(false)}
+                  variant={!split ? "secondary" : "ghost"}
+                  onClick={() => toggleSplit(false)}
                 >
                   {t("singleMode")}
                 </Button>
                 <Button
                   type="button"
                   size="sm"
-                  variant={accountSplit ? "secondary" : "ghost"}
-                  onClick={() => toggleAccountSplit(true)}
+                  variant={split ? "secondary" : "ghost"}
+                  onClick={() => toggleSplit(true)}
                 >
                   {t("splitMode")}
                 </Button>
               </div>
-            )}
-          </div>
-          {!(canSplitAccount && accountSplit) ? (
-            <NativeSelect
-              id="tx-account"
-              value={accountId}
-              onChange={(e) => {
-                setAccountId(e.target.value);
-                if (!initial && (kind === "income" || kind === "expense"))
-                  setKind(
-                    data.accounts.find((a) => a.id === e.target.value)?.defaultMode ?? "expense",
-                  );
-              }}
-            >
-              {(accountId && !shownAccounts.some((a) => a.id === accountId)
-                ? [...shownAccounts, ...data.accounts.filter((a) => a.id === accountId)]
-                : shownAccounts
-              ).map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </NativeSelect>
-          ) : (
-            <>
-              <div className="space-y-2">
-                {accountRows.map((r, i) => {
-                  const rowAccounts =
-                    r.accountId && !splitAccountPool.some((a) => a.id === r.accountId)
-                      ? [...splitAccountPool, ...data.accounts.filter((a) => a.id === r.accountId)]
-                      : splitAccountPool;
-                  return (
-                    <div
-                      key={r.key}
-                      className={`grid gap-2 rounded-md border border-border p-2 ${
-                        kind === "income"
-                          ? "grid-cols-[1fr_4.75rem_7rem_auto]"
-                          : "grid-cols-[1fr_7.5rem_auto]"
-                      }`}
+            </div>
+            <div className="space-y-2">
+              {effectiveRows.map((r, i) => {
+                const cat = data.categories.find((c) => c.id === r.categoryId);
+                const showLentControls = canLentSplit && split;
+                const isLentLine = canLentSplit && r.isLent;
+                return (
+                  <div
+                    key={r.key}
+                    className={`grid gap-2 rounded-md ${split ? "grid-cols-[1fr_1fr] border border-border p-2 sm:grid-cols-[1fr_1fr_6.5rem_auto]" : "grid-cols-2"}`}
+                  >
+                    {showLentControls && (
+                      <div className="col-span-full flex items-center justify-between gap-2">
+                        <span className="text-xs font-medium text-muted-foreground">
+                          {tf("lineNumber", { n: i + 1 })}
+                        </span>
+                        <div className="grid grid-cols-2 gap-1 rounded-md bg-muted p-0.5 text-xs">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant={!isLentLine ? "secondary" : "ghost"}
+                            className="h-6 px-2 text-xs"
+                            onClick={() => setRow(r.key, { isLent: false })}
+                          >
+                            {t("category")}
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant={isLentLine ? "secondary" : "ghost"}
+                            className="h-6 px-2 text-xs"
+                            onClick={() =>
+                              setRow(r.key, { isLent: true, categoryId: "", subcategoryId: "" })
+                            }
+                          >
+                            {t("markSplitAsLent")}
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                    <NativeSelect
+                      aria-label={`Category ${i + 1}`}
+                      value={isLentLine ? "__lent__" : r.categoryId}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val === "__lent__") {
+                          setRow(r.key, { isLent: true, categoryId: "", subcategoryId: "" });
+                        } else {
+                          setRow(r.key, { isLent: false, categoryId: val, subcategoryId: "" });
+                        }
+                      }}
                     >
+                      <option value="">{t("categoryPlaceholderOpt")}</option>
+                      {canLentSplit && <option value="__lent__">{t("markSplitAsLent")}</option>}
+                      {(r.categoryId && !shownCategories.some((c) => c.id === r.categoryId)
+                        ? [
+                            ...shownCategories,
+                            ...data.categories.filter((c) => c.id === r.categoryId),
+                          ]
+                        : shownCategories
+                      ).map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                    {isLentLine ? (
+                      <PersonAccountSelect
+                        ariaLabel={`Person account for line ${i + 1}`}
+                        value={r.personKey}
+                        onChange={(sel) =>
+                          setRow(r.key, {
+                            personKey: sel.key,
+                            personId: sel.personId ?? "",
+                            borrower: sel.name,
+                          })
+                        }
+                        placeholder={t("choosePersonPlaceholder")}
+                      />
+                    ) : (
                       <NativeSelect
-                        aria-label={`Split account ${i + 1}`}
-                        value={r.accountId}
-                        onChange={(e) => setAccountRow(r.key, { accountId: e.target.value })}
+                        aria-label={`Subcategory ${i + 1}`}
+                        value={r.subcategoryId}
+                        onChange={(e) => setRow(r.key, { subcategoryId: e.target.value })}
+                        disabled={!cat?.subcategories.length}
                       >
-                        <option value="">{t("chooseAccountOpt")}</option>
-                        {rowAccounts.map((a) => (
-                          <option key={a.id} value={a.id}>
-                            {a.name}
+                        <option value="">
+                          {cat ? t("generalOpt") : t("subcategoryPlaceholderOpt")}
+                        </option>
+                        {cat?.subcategories.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name}
                           </option>
                         ))}
                       </NativeSelect>
-                      {kind === "income" && (
-                        <div className="relative">
-                          <Input
-                            aria-label={tf("percentageAria", { n: i + 1 })}
-                            type="number"
-                            min="0"
-                            max="100"
-                            step="any"
-                            inputMode="decimal"
-                            className="num pr-6 text-right"
-                            placeholder="%"
-                            value={r.percentage}
-                            onChange={(e) => handleAccountPercentageChange(r.key, e.target.value)}
-                          />
-                          <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
-                            %
-                          </span>
-                        </div>
-                      )}
-                      <MoneyInput
-                        aria-label={`Split account amount ${i + 1}`}
-                        min="0"
-                        value={r.amount}
-                        onValueChange={(val) =>
-                          setAccountRow(r.key, { amount: val, percentage: "" })
-                        }
-                      />
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        aria-label={t("removeAccountRowAria")}
-                        disabled={accountRows.length <= 2}
-                        onClick={() =>
-                          setAccountRows((rs) => {
-                            const next = rs.filter((x) => x.key !== r.key);
-                            return kind === "income"
-                              ? recalculateAccountRowsForTotal(next, total, true)
-                              : next;
-                          })
-                        }
-                      >
-                        <Trash2 className="size-4" />
-                      </Button>
-                    </div>
-                  );
-                })}
-              </div>
-              <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                    )}
+                    {split && (
+                      <>
+                        <MoneyInput
+                          aria-label={`Split amount ${i + 1}`}
+                          min="0"
+                          value={r.amount}
+                          onValueChange={(val) => setRow(r.key, { amount: val })}
+                        />
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label="Remove line"
+                          disabled={rows.length <= 2}
+                          onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}
+                        >
+                          <Trash2 className="size-4" />
+                        </Button>
+                        <Input
+                          aria-label={`Split tags ${i + 1}`}
+                          className="col-span-full"
+                          value={r.tags}
+                          onChange={(e) => setRow(r.key, { tags: e.target.value })}
+                          placeholder={t("splitTagsPlaceholder")}
+                        />
+                      </>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            {split && (
+              <div className="mt-3 flex items-center justify-between gap-2">
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
                   onClick={() =>
-                    setAccountRows((rs) => [
+                    setRows((rs) => [
                       ...rs,
-                      makeAccountRow(
-                        "",
-                        accountRemaining > 0 ? formatMoneyInput(accountRemaining) : "0",
-                      ),
+                      { ...toRow(), amount: remaining > 0 ? formatMoneyInput(remaining) : "0" },
                     ])
                   }
                 >
-                  <Plus className="size-4" /> {t("addAccountRow")}
+                  <Plus className="size-4" /> {t("addLine")}
                 </Button>
-                <div className="flex flex-wrap items-center gap-3 text-sm">
-                  <span className="num text-muted-foreground">
-                    {tf("allocatedAmountLabel", { amount: money(accountAllocated) })}
-                  </span>
-                  <span
-                    className={`num font-medium ${accountRemaining === 0 ? "text-gain" : "text-loss"}`}
-                  >
-                    {accountRemaining === 0
-                      ? `${t("balancedWord")} (${money(0)})`
-                      : tf("remainingAmountLabel", { amount: money(accountRemaining) })}
-                  </span>
-                </div>
-              </div>
-            </>
-          )}
-        </div>
-        {isTransfer && (
-          <div className="space-y-1.5">
-            <FieldLabel htmlFor="tx-to" required>
-              {t("toAccount")}
-            </FieldLabel>
-            <NativeSelect
-              id="tx-to"
-              value={toAccountId}
-              onChange={(e) => {
-                const nextTo = e.target.value;
-                setToAccount(nextTo);
-                const nextCard = data.accounts.find((a) => a.id === nextTo && a.type === "credit");
-                if (!nextCard) {
-                  setCardPayMode("general");
-                  setStatementPeriodId("");
-                } else {
-                  const cycles = accountStatementCycles(data, nextCard.id, initial?.id);
-                  const eligible = cycles.filter((c) => c.statementOwed > 0);
-                  const firstUnpaid =
-                    eligible.find((c) => c.remainingStatementBalance > 0) ??
-                    eligible[0] ??
-                    cycles[0];
-                  if (cardPayMode === "statement") {
-                    setStatementPeriodId(firstUnpaid?.id ?? "");
-                    if (firstUnpaid && firstUnpaid.remainingStatementBalance > 0) {
-                      setAmount(formatMoneyInput(firstUnpaid.remainingStatementBalance));
-                    }
-                  } else {
-                    setStatementPeriodId("");
-                  }
-                }
-              }}
-            >
-              <option value="">{t("chooseAccountOpt")}</option>
-              {(toAccountId && !shownAccounts.some((a) => a.id === toAccountId)
-                ? [...shownAccounts, ...data.accounts.filter((a) => a.id === toAccountId)]
-                : shownAccounts
-              )
-                .filter((a) => a.id !== accountId)
-                .map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-            </NativeSelect>
-          </div>
-        )}
-        {isCardPayment && (
-          <div
-            data-testid="card-payment-section"
-            className="space-y-2.5 rounded-md border border-border bg-muted/30 p-3 sm:col-span-2"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-sm font-medium">{t("creditCardPaymentLabel")}</span>
-              <div
-                role="group"
-                aria-label={t("creditCardPaymentModeAria")}
-                className="grid grid-cols-2 gap-1 rounded-md bg-muted p-0.5 text-xs"
-              >
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={cardPayMode === "statement" ? "secondary" : "ghost"}
-                  onClick={() => {
-                    setCardPayMode("statement");
-                    const fallbackCycle =
-                      selectorCardCycles.find((c) => c.remainingStatementBalance > 0) ??
-                      selectorCardCycles[0];
-                    const nextId = selectedCardCycle?.id ?? fallbackCycle?.id ?? "";
-                    setStatementPeriodId(nextId);
-                    const targetCycle = selectorCardCycles.find((c) => c.id === nextId);
-                    if (targetCycle) {
-                      setAmount(formatMoneyInput(targetCycle.remainingStatementBalance));
-                    }
-                  }}
-                >
-                  {t("paySpecificStatement")}
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={cardPayMode === "general" ? "secondary" : "ghost"}
-                  onClick={() => {
-                    setCardPayMode("general");
-                    setStatementPeriodId("");
-                  }}
-                >
-                  {t("generalPayment")}
-                </Button>
-              </div>
-            </div>
-            {cardPayMode === "statement" ? (
-              selectorCardCycles.length === 0 ? (
-                <p className="text-xs text-muted-foreground">{t("noCardStatementsHint")}</p>
-              ) : (
-                <div className="space-y-2">
-                  <div className="space-y-1.5">
-                    <FieldLabel htmlFor="tx-statement-period" required>
-                      {t("statementPeriod")}
-                    </FieldLabel>
-                    <NativeSelect
-                      id="tx-statement-period"
-                      value={statementPeriodId}
-                      onChange={(e) => {
-                        const nextId = e.target.value;
-                        setStatementPeriodId(nextId);
-                        const chosen = selectorCardCycles.find((c) => c.id === nextId);
-                        if (chosen) {
-                          setAmount(formatMoneyInput(chosen.remainingStatementBalance));
-                        }
-                      }}
-                    >
-                      <option value="">{t("chooseStatementOpt")}</option>
-                      {selectorCardCycles.map((c) => {
-                        const statusLabel =
-                          c.paymentStatus === "paid"
-                            ? t("paidBadge")
-                            : c.paymentStatus === "partial"
-                              ? t("partiallyPaidBadge")
-                              : t("unpaidBadge");
-                        return (
-                          <option key={c.id} value={c.id}>
-                            {c.startDate} – {c.endDate} · {money(c.remainingStatementBalance)} (
-                            {statusLabel})
-                          </option>
-                        );
-                      })}
-                    </NativeSelect>
-                  </div>
-                  {selectedCardCycle && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-                      <span>
-                        {t("statementTotalLabel")}:{" "}
-                        <strong className="num text-foreground">
-                          {money(selectedCardCycle.statementOwed)}
-                        </strong>
-                      </span>
-                      <span>
-                        {t("remainingStatementBalance")}:{" "}
-                        <strong className="num text-foreground">
-                          {money(selectedCardCycle.remainingStatementBalance)}
-                        </strong>
-                      </span>
-                    </div>
-                  )}
-                </div>
-              )
-            ) : (
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-                <span>{t("generalPaymentHint")}</span>
-                <span>
-                  {t("overallCardBalanceLabel")}:{" "}
-                  <strong className="num text-foreground">{money(overallCardBalance)}</strong>
+                <span className={`num text-sm ${remaining === 0 ? "text-gain" : "text-loss"}`}>
+                  {remaining === 0
+                    ? t("balancedWord")
+                    : tf("remainingAmountLabel", { amount: money(remaining) })}
                 </span>
               </div>
             )}
           </div>
         )}
-        {isRepayment && borrows.length > 0 && (
-          <div className="space-y-1.5">
-            <FieldLabel htmlFor="tx-borrow-original" required>
-              {t("originalBorrowing")}
-            </FieldLabel>
-            <NativeSelect
-              id="tx-borrow-original"
-              value={repaymentOriginal}
-              onChange={(event) => setOriginalBorrow(event.target.value)}
-            >
-              <option value="">{t("chooseBorrowing")}</option>
-              {borrows.map((tx) => (
-                <option key={tx.id} value={tx.id}>
-                  {tx.date} · {tx.description} · {money(tx.amount)}
-                </option>
-              ))}
-            </NativeSelect>
-          </div>
-        )}
-        {kind === "lent" && (
-          <div className="space-y-1.5">
-            <FieldLabel htmlFor="tx-borrower" required>
-              {t("personAccount")}
-            </FieldLabel>
-            <PersonAccountSelect
-              id="tx-borrower"
-              value={personKey}
-              onChange={(sel) => {
-                setPersonKey(sel.key);
-                setPersonId(sel.personId ?? "");
-                setBorrower(sel.name);
-              }}
-              placeholder={t("choosePersonPlaceholder")}
-            />
-          </div>
-        )}
-        {isReturn && (
-          <div className="space-y-1.5">
-            <FieldLabel htmlFor="tx-original" required>
-              {t("originalExpense")}
-            </FieldLabel>
-            <NativeSelect
-              id="tx-original"
-              value={originalExpenseId}
-              onChange={(e) => {
-                setOriginalExpense(e.target.value);
-                const expense = data.transactions.find((x) => x.id === e.target.value);
-                if (expense) {
-                  setSplit(false);
-                  const firstNonLent = expense.splits.find((s) => !s.isLent);
-                  if (firstNonLent) {
-                    setRows([toRow({ ...firstNonLent, amount: Number(amount) || 0 })]);
-                  }
-                  setTags(expense.tags.join(", "));
+
+        <div className="border-t border-border pt-3" data-testid="tx-receipt-section">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Label htmlFor="tx-receipt-input">{t("attachReceiptLabel")}</Label>
+            <input
+              id="tx-receipt-input"
+              ref={receiptFileRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (!file) return;
+                if (file.type && !file.type.startsWith("image/")) {
+                  toast.error(t("receiptInvalidFileErr"));
+                  return;
+                }
+                if (file.size > 10 * 1024 * 1024) {
+                  toast.error(t("receiptTooLargeErr"));
+                  return;
+                }
+                try {
+                  const dataUrl = await resizeReceiptToDataUrl(file);
+                  setReceiptImage(dataUrl);
+                  toast.success(t("receiptAttachedToast"));
+                } catch {
+                  toast.error(t("receiptLoadErr"));
                 }
               }}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => receiptFileRef.current?.click()}
             >
-              <option value="">{t("chooseOriginalExpense")}</option>
-              {data.transactions
-                .filter((x) => canReturn(x) && x.id !== initial?.id)
-                .map((x) => (
-                  <option key={x.id} value={x.id}>
-                    {x.date} · {x.description} · {money(x.amount)}
-                  </option>
-                ))}
-            </NativeSelect>
-            {linkedExpense && linkedExpense.splits.filter((s) => !s.isLent).length > 1 && (
-              <div className="mt-2 rounded-md border border-border bg-muted/40 p-2">
-                <p className="mb-1.5 text-xs font-medium">{t("selectSplitReturn")}</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {linkedExpense.splits
-                    .filter((s) => !s.isLent)
-                    .map((s, idx) => (
-                      <Button
-                        key={`${s.categoryId}-${s.subcategoryId ?? ""}-${idx}`}
-                        type="button"
-                        size="sm"
-                        variant={
-                          !split &&
-                          rows[0]?.categoryId === s.categoryId &&
-                          (rows[0]?.subcategoryId ?? "") === (s.subcategoryId ?? "")
-                            ? "default"
-                            : "outline"
-                        }
-                        onClick={() => {
-                          setSplit(false);
-                          setRows([toRow({ ...s, amount: Number(amount) || 0 })]);
-                        }}
-                      >
-                        {categoryLabel(data, s)} ({money(s.amount)})
-                      </Button>
-                    ))}
-                </div>
-              </div>
-            )}
+              <ImagePlus className="size-4" />{" "}
+              {receiptImage ? t("replaceReceiptBtn") : t("uploadReceiptBtn")}
+            </Button>
           </div>
-        )}
-        <div className="space-y-1.5 sm:col-span-2">
-          <FieldLabel htmlFor="tx-desc" required>
-            {t("description")}
-          </FieldLabel>
-          <Input
-            id="tx-desc"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder={t("descPlaceholder")}
-          />
-        </div>
-        {!noCats && (
-          <div className="space-y-1.5 sm:col-span-2">
-            <Label>{t("directionOverride")}</Label>
-            <div className="grid grid-cols-3 gap-1 rounded-md bg-muted p-1">
-              {(["", "credit", "debit"] as const).map((d) => (
+          {receiptImage && (
+            <div className="mt-2 flex flex-wrap items-center gap-3 rounded-md border border-border bg-muted/30 p-2">
+              <button
+                type="button"
+                onClick={() => setReceiptViewerOpen(true)}
+                className="group relative overflow-hidden rounded border border-border bg-background"
+                aria-label={t("viewReceiptBtn")}
+              >
+                <img
+                  src={receiptImage}
+                  alt={t("receiptWord")}
+                  className="h-14 w-14 object-cover transition-transform group-hover:scale-105"
+                />
+              </button>
+              <div className="flex flex-wrap items-center gap-2">
                 <Button
-                  key={d}
                   type="button"
                   size="sm"
-                  variant={direction === d ? "secondary" : "ghost"}
-                  aria-pressed={direction === d}
-                  onClick={() => setDirection(d)}
+                  variant="secondary"
+                  onClick={() => setReceiptViewerOpen(true)}
                 >
-                  {d === "" ? t("defaultOpt") : d === "credit" ? t("creditPlus") : t("debitMinus")}
+                  <Receipt className="size-4" /> {t("viewReceiptBtn")}
                 </Button>
-              ))}
-            </div>
-          </div>
-        )}
-        <div className="flex items-center justify-between sm:col-span-2">
-          <Label htmlFor="tx-include">{t("includeInTotal")}</Label>
-          <Switch id="tx-include" checked={includeInTotal} onCheckedChange={setInclude} />
-        </div>
-      </div>
-
-      {!noCats && (
-        <div className="border-t border-border pt-3" data-testid="tx-category-section">
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <span className="text-sm font-medium">
-              {t("categoryAndSubcategory")}
-              <RequiredMark />
-            </span>
-            <div className="grid grid-cols-2 gap-1 rounded-md bg-muted p-0.5 text-xs">
-              <Button
-                type="button"
-                size="sm"
-                variant={!split ? "secondary" : "ghost"}
-                onClick={() => toggleSplit(false)}
-              >
-                {t("singleMode")}
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant={split ? "secondary" : "ghost"}
-                onClick={() => toggleSplit(true)}
-              >
-                {t("splitMode")}
-              </Button>
-            </div>
-          </div>
-          <div className="space-y-2">
-            {effectiveRows.map((r, i) => {
-              const cat = data.categories.find((c) => c.id === r.categoryId);
-              const showLentControls = canLentSplit && split;
-              const isLentLine = canLentSplit && r.isLent;
-              return (
-                <div
-                  key={r.key}
-                  className={`grid gap-2 rounded-md ${split ? "grid-cols-[1fr_1fr] border border-border p-2 sm:grid-cols-[1fr_1fr_6.5rem_auto]" : "grid-cols-2"}`}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="text-loss hover:text-loss"
+                  onClick={() => setReceiptImage("")}
                 >
-                  {showLentControls && (
-                    <div className="col-span-full flex items-center justify-between gap-2">
-                      <span className="text-xs font-medium text-muted-foreground">
-                        {tf("lineNumber", { n: i + 1 })}
-                      </span>
-                      <div className="grid grid-cols-2 gap-1 rounded-md bg-muted p-0.5 text-xs">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant={!isLentLine ? "secondary" : "ghost"}
-                          className="h-6 px-2 text-xs"
-                          onClick={() => setRow(r.key, { isLent: false })}
-                        >
-                          {t("category")}
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant={isLentLine ? "secondary" : "ghost"}
-                          className="h-6 px-2 text-xs"
-                          onClick={() =>
-                            setRow(r.key, { isLent: true, categoryId: "", subcategoryId: "" })
-                          }
-                        >
-                          {t("markSplitAsLent")}
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-                  <NativeSelect
-                    aria-label={`Category ${i + 1}`}
-                    value={isLentLine ? "__lent__" : r.categoryId}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      if (val === "__lent__") {
-                        setRow(r.key, { isLent: true, categoryId: "", subcategoryId: "" });
-                      } else {
-                        setRow(r.key, { isLent: false, categoryId: val, subcategoryId: "" });
-                      }
-                    }}
-                  >
-                    <option value="">{t("categoryPlaceholderOpt")}</option>
-                    {canLentSplit && <option value="__lent__">{t("markSplitAsLent")}</option>}
-                    {(r.categoryId && !shownCategories.some((c) => c.id === r.categoryId)
-                      ? [
-                          ...shownCategories,
-                          ...data.categories.filter((c) => c.id === r.categoryId),
-                        ]
-                      : shownCategories
-                    ).map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                  {isLentLine ? (
-                    <PersonAccountSelect
-                      ariaLabel={`Person account for line ${i + 1}`}
-                      value={r.personKey}
-                      onChange={(sel) =>
-                        setRow(r.key, {
-                          personKey: sel.key,
-                          personId: sel.personId ?? "",
-                          borrower: sel.name,
-                        })
-                      }
-                      placeholder={t("choosePersonPlaceholder")}
-                    />
-                  ) : (
-                    <NativeSelect
-                      aria-label={`Subcategory ${i + 1}`}
-                      value={r.subcategoryId}
-                      onChange={(e) => setRow(r.key, { subcategoryId: e.target.value })}
-                      disabled={!cat?.subcategories.length}
-                    >
-                      <option value="">
-                        {cat ? t("generalOpt") : t("subcategoryPlaceholderOpt")}
-                      </option>
-                      {cat?.subcategories.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.name}
-                        </option>
-                      ))}
-                    </NativeSelect>
-                  )}
-                  {split && (
-                    <>
-                      <MoneyInput
-                        aria-label={`Split amount ${i + 1}`}
-                        min="0"
-                        value={r.amount}
-                        onValueChange={(val) => setRow(r.key, { amount: val })}
-                      />
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        aria-label="Remove line"
-                        disabled={rows.length <= 2}
-                        onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}
-                      >
-                        <Trash2 className="size-4" />
-                      </Button>
-                      <Input
-                        aria-label={`Split tags ${i + 1}`}
-                        className="col-span-full"
-                        value={r.tags}
-                        onChange={(e) => setRow(r.key, { tags: e.target.value })}
-                        placeholder={t("splitTagsPlaceholder")}
-                      />
-                    </>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-          {split && (
-            <div className="mt-3 flex items-center justify-between gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() =>
-                  setRows((rs) => [
-                    ...rs,
-                    { ...toRow(), amount: remaining > 0 ? formatMoneyInput(remaining) : "0" },
-                  ])
-                }
-              >
-                <Plus className="size-4" /> {t("addLine")}
-              </Button>
-              <span className={`num text-sm ${remaining === 0 ? "text-gain" : "text-loss"}`}>
-                {remaining === 0
-                  ? t("balancedWord")
-                  : tf("remainingAmountLabel", { amount: money(remaining) })}
-              </span>
-            </div>
-          )}
-        </div>
-      )}
-
-      <div className="border-t border-border pt-3" data-testid="tx-receipt-section">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Label htmlFor="tx-receipt-input">{t("attachReceiptLabel")}</Label>
-          <input
-            id="tx-receipt-input"
-            ref={receiptFileRef}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            onChange={async (e) => {
-              const file = e.target.files?.[0];
-              e.target.value = "";
-              if (!file) return;
-              if (file.type && !file.type.startsWith("image/")) {
-                toast.error(t("receiptInvalidFileErr"));
-                return;
-              }
-              if (file.size > 10 * 1024 * 1024) {
-                toast.error(t("receiptTooLargeErr"));
-                return;
-              }
-              try {
-                const dataUrl = await resizeReceiptToDataUrl(file);
-                setReceiptImage(dataUrl);
-                toast.success(t("receiptAttachedToast"));
-              } catch {
-                toast.error(t("receiptLoadErr"));
-              }
-            }}
-          />
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => receiptFileRef.current?.click()}
-          >
-            <ImagePlus className="size-4" />{" "}
-            {receiptImage ? t("replaceReceiptBtn") : t("uploadReceiptBtn")}
-          </Button>
-        </div>
-        {receiptImage && (
-          <div className="mt-2 flex flex-wrap items-center gap-3 rounded-md border border-border bg-muted/30 p-2">
-            <button
-              type="button"
-              onClick={() => setReceiptViewerOpen(true)}
-              className="group relative overflow-hidden rounded border border-border bg-background"
-              aria-label={t("viewReceiptBtn")}
-            >
-              <img
-                src={receiptImage}
-                alt={t("receiptWord")}
-                className="h-14 w-14 object-cover transition-transform group-hover:scale-105"
-              />
-            </button>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                onClick={() => setReceiptViewerOpen(true)}
-              >
-                <Receipt className="size-4" /> {t("viewReceiptBtn")}
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                className="text-loss hover:text-loss"
-                onClick={() => setReceiptImage("")}
-              >
-                <Trash2 className="size-4" /> {t("removeReceiptBtn")}
-              </Button>
-            </div>
-          </div>
-        )}
-      </div>
-
-      <div className="border-t border-border pt-3" data-testid="advanced-options-section">
-        <button
-          type="button"
-          aria-expanded={advancedOpen}
-          onClick={() => setAdvancedOpen((o) => !o)}
-          className="flex w-full items-center justify-between rounded-md border border-border bg-muted/40 px-3 py-2 text-left text-sm font-medium transition-colors hover:bg-muted/70"
-        >
-          <span>{t("advancedOptions")}</span>
-          {advancedOpen ? (
-            <ChevronDown className="size-4 text-muted-foreground" />
-          ) : (
-            <ChevronRight className="size-4 text-muted-foreground" />
-          )}
-        </button>
-        {advancedOpen && (
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="tx-purpose">{t("purpose")}</Label>
-              <NativeSelect
-                id="tx-purpose"
-                value={purpose}
-                onChange={(e) => setPurpose(e.target.value)}
-              >
-                <option value="">{t("noPurpose")}</option>
-                {[...new Set([...data.purposes, ...(purpose ? [purpose] : [])])].map((p) => (
-                  <option key={p} value={p}>
-                    {p}
-                  </option>
-                ))}
-              </NativeSelect>
-            </div>
-            {!initial && kind !== "lent" && (
-              <div className="space-y-1.5">
-                <Label htmlFor="tx-repeat">{t("repeatLabel")}</Label>
-                <NativeSelect
-                  id="tx-repeat"
-                  value={repeat}
-                  onChange={(e) => setRepeat(e.target.value as "" | Frequency)}
-                >
-                  <option value="">{t("doesNotRepeat")}</option>
-                  <option value="weekly">{t("everyWeek")}</option>
-                  <option value="monthly">{t("everyMonth")}</option>
-                </NativeSelect>
+                  <Trash2 className="size-4" /> {t("removeReceiptBtn")}
+                </Button>
               </div>
-            )}
-            <div className="space-y-1.5">
-              <Label htmlFor="tx-tags">{t("tags")}</Label>
-              <Input
-                id="tx-tags"
-                value={tags}
-                onChange={(e) => setTags(e.target.value)}
-                placeholder={t("tagsPlaceholder")}
-              />
             </div>
-            {kind === "expense" && (
+          )}
+        </div>
+
+        <div className="border-t border-border pt-3" data-testid="advanced-options-section">
+          <button
+            type="button"
+            aria-expanded={advancedOpen}
+            onClick={() => setAdvancedOpen((o) => !o)}
+            className="flex w-full items-center justify-between rounded-md border border-border bg-muted/40 px-3 py-2 text-left text-sm font-medium transition-colors hover:bg-muted/70"
+          >
+            <span>{t("advancedOptions")}</span>
+            {advancedOpen ? (
+              <ChevronDown className="size-4 text-muted-foreground" />
+            ) : (
+              <ChevronRight className="size-4 text-muted-foreground" />
+            )}
+          </button>
+          {advancedOpen && (
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label htmlFor="tx-debt">{t("loanDebtPayment")}</Label>
+                <Label htmlFor="tx-purpose">{t("purpose")}</Label>
                 <NativeSelect
-                  id="tx-debt"
-                  value={debtId}
-                  onChange={(e) => setDebtId(e.target.value)}
+                  id="tx-purpose"
+                  value={purpose}
+                  onChange={(e) => setPurpose(e.target.value)}
                 >
-                  <option value="">{t("notDebtPayment")}</option>
-                  {data.debts.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.name}
+                  <option value="">{t("noPurpose")}</option>
+                  {[...new Set([...data.purposes, ...(purpose ? [purpose] : [])])].map((p) => (
+                    <option key={p} value={p}>
+                      {p}
                     </option>
                   ))}
                 </NativeSelect>
               </div>
-            )}
-            <div className="space-y-1.5 sm:col-span-2">
-              <Label htmlFor="tx-comment">{t("comments")}</Label>
-              <Input
-                id="tx-comment"
-                value={comment}
-                onChange={(e) => setComment(e.target.value)}
-                placeholder={t("commentPlaceholder")}
-              />
+              {!initial && kind !== "lent" && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="tx-repeat">{t("repeatLabel")}</Label>
+                  <NativeSelect
+                    id="tx-repeat"
+                    value={repeat}
+                    onChange={(e) => setRepeat(e.target.value as "" | Frequency)}
+                  >
+                    <option value="">{t("doesNotRepeat")}</option>
+                    <option value="weekly">{t("everyWeek")}</option>
+                    <option value="monthly">{t("everyMonth")}</option>
+                  </NativeSelect>
+                </div>
+              )}
+              <div className="space-y-1.5">
+                <Label htmlFor="tx-tags">{t("tags")}</Label>
+                <Input
+                  id="tx-tags"
+                  value={tags}
+                  onChange={(e) => setTags(e.target.value)}
+                  placeholder={t("tagsPlaceholder")}
+                />
+              </div>
+              {kind === "expense" && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="tx-debt">{t("loanDebtPayment")}</Label>
+                  <NativeSelect
+                    id="tx-debt"
+                    value={debtId}
+                    onChange={(e) => setDebtId(e.target.value)}
+                  >
+                    <option value="">{t("notDebtPayment")}</option>
+                    {data.debts.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.name}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </div>
+              )}
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label htmlFor="tx-comment">{t("comments")}</Label>
+                <Input
+                  id="tx-comment"
+                  value={comment}
+                  onChange={(e) => setComment(e.target.value)}
+                  placeholder={t("commentPlaceholder")}
+                />
+              </div>
             </div>
-          </div>
-        )}
-      </div>
+          )}
+        </div>
 
-      {error && <p className="text-sm text-loss">{translateErr(error)}</p>}
-      <div className="flex justify-end gap-2 pb-10 sm:pb-8">
+        {error && <p className="text-sm text-loss">{translateErr(error)}</p>}
+      </DialogBody>
+      <DialogFooter>
         <Button variant="outline" onClick={onDone}>
           {t("cancel")}
         </Button>
         <Button onClick={save} disabled={!!error}>
           {t("save")}
         </Button>
-      </div>
+      </DialogFooter>
       <ReceiptViewerDialog
         open={receiptViewerOpen}
         onOpenChange={setReceiptViewerOpen}

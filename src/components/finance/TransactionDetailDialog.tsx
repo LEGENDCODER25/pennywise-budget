@@ -4,7 +4,14 @@ import { CategoryIcon } from "@/lib/account-icons";
 import { originalTransaction, relatedTransactions } from "@/lib/transaction-links";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   canReturn,
   categoryLabel,
@@ -82,16 +89,13 @@ export function TransactionDetailDialog({
 
   return (
     <Dialog open={!!initialTx} onOpenChange={(o) => !o && close()}>
-      <DialogContent
-        onOpenAutoFocus={(e) => e.preventDefault()}
-        className="max-h-[90vh] overflow-y-auto sm:max-w-lg"
-      >
+      <DialogContent onOpenAutoFocus={(e) => e.preventDefault()} className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="font-display text-2xl break-words whitespace-normal">
             {tx.description}
           </DialogTitle>
         </DialogHeader>
-        <div className="space-y-4 text-sm">
+        <DialogBody className="space-y-4 text-sm">
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-paper p-3">
             <div>
               <p className="text-xs text-muted-foreground">{t("transactionDetails")}</p>
@@ -406,75 +410,74 @@ export function TransactionDetailDialog({
           {tx.kind === "expense" && !canReturn(tx) && (
             <p className="text-xs text-muted-foreground">{t("creditNoReturn")}</p>
           )}
-
-          <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-3">
-            {onQuickReturn &&
-              canReturn(tx) &&
-              (!tx.splits.length || tx.splits.some((s) => !s.isLent)) && (
-                <>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      close();
-                      onQuickReturn(tx, "refund");
-                    }}
-                  >
-                    <Undo2 className="size-4" /> {t("markAsRefund")}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      close();
-                      onQuickReturn(tx, "reimbursement");
-                    }}
-                  >
-                    <HandCoins className="size-4" /> {t("recordReimbursement")}
-                  </Button>
-                </>
-              )}
-            {onCollect && tx.kind === "lent" && lentLeft > 0 && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  close();
-                  onCollect(tx);
-                }}
-              >
-                <HandCoins className="size-4" /> {t("recordCollection")}
-              </Button>
+        </DialogBody>
+        <DialogFooter>
+          {onQuickReturn &&
+            canReturn(tx) &&
+            (!tx.splits.length || tx.splits.some((s) => !s.isLent)) && (
+              <>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    close();
+                    onQuickReturn(tx, "refund");
+                  }}
+                >
+                  <Undo2 className="size-4" /> {t("markAsRefund")}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    close();
+                    onQuickReturn(tx, "reimbursement");
+                  }}
+                >
+                  <HandCoins className="size-4" /> {t("recordReimbursement")}
+                </Button>
+              </>
             )}
-            {onEdit && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  close();
-                  onEdit(tx);
-                }}
-              >
-                <Pencil className="size-4" /> {t("edit")}
-              </Button>
-            )}
-            {onDelete && (
-              <Button
-                size="sm"
-                variant="destructive"
-                onClick={() => {
-                  close();
-                  onDelete(tx);
-                }}
-              >
-                <Trash2 className="size-4" /> {t("delete")}
-              </Button>
-            )}
-            <Button size="sm" variant="ghost" onClick={close}>
-              {t("close")}
+          {onCollect && tx.kind === "lent" && lentLeft > 0 && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                close();
+                onCollect(tx);
+              }}
+            >
+              <HandCoins className="size-4" /> {t("recordCollection")}
             </Button>
-          </div>
-        </div>
+          )}
+          {onEdit && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                close();
+                onEdit(tx);
+              }}
+            >
+              <Pencil className="size-4" /> {t("edit")}
+            </Button>
+          )}
+          {onDelete && (
+            <Button
+              size="sm"
+              variant="destructive"
+              onClick={() => {
+                close();
+                onDelete(tx);
+              }}
+            >
+              <Trash2 className="size-4" /> {t("delete")}
+            </Button>
+          )}
+          <Button size="sm" variant="ghost" onClick={close}>
+            {t("close")}
+          </Button>
+        </DialogFooter>
       </DialogContent>
       <ReceiptViewerDialog
         open={receiptViewerOpen}

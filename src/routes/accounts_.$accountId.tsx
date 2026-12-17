@@ -19,7 +19,14 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Amount, PageTitle, Panel } from "@/components/finance/AppShell";
 import { useConfirm } from "@/components/finance/ConfirmDialog";
@@ -832,133 +839,139 @@ function AccountLedger() {
           {!openingUnlocked ? (
             !hasPin ? (
               <form
-                className="space-y-3"
+                className="flex min-h-0 flex-1 flex-col overflow-hidden"
                 onSubmit={(e) => {
                   e.preventDefault();
                   void setupOpeningPin();
                 }}
               >
-                <div className="flex items-start gap-2 text-sm text-muted-foreground">
-                  <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" />
-                  <span>{t("openingPinProtectDesc")}</span>
-                </div>
-                <div className="space-y-1.5">
-                  <FieldLabel htmlFor="open-new-pin" required>
-                    {t("fourDigitPin")}
-                  </FieldLabel>
-                  <Input
-                    id="open-new-pin"
-                    type="password"
-                    inputMode="numeric"
-                    maxLength={4}
-                    pattern="\d{4}"
-                    className="num"
-                    value={pin}
-                    onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
-                    placeholder="••••"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <FieldLabel htmlFor="open-confirm-pin" required>
-                    {t("confirmFourDigitPin")}
-                  </FieldLabel>
-                  <Input
-                    id="open-confirm-pin"
-                    type="password"
-                    inputMode="numeric"
-                    maxLength={4}
-                    pattern="\d{4}"
-                    className="num"
-                    value={confirmPin}
-                    onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
-                    placeholder="••••"
-                  />
-                </div>
-                {pinErr && <p className="text-sm text-loss">{pinErr}</p>}
-                <div className="flex justify-end gap-2 pb-8">
+                <DialogBody className="space-y-3">
+                  <div className="flex items-start gap-2 text-sm text-muted-foreground">
+                    <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" />
+                    <span>{t("openingPinProtectDesc")}</span>
+                  </div>
+                  <div className="space-y-1.5">
+                    <FieldLabel htmlFor="open-new-pin" required>
+                      {t("fourDigitPin")}
+                    </FieldLabel>
+                    <Input
+                      id="open-new-pin"
+                      type="password"
+                      inputMode="numeric"
+                      maxLength={4}
+                      pattern="\d{4}"
+                      className="num"
+                      value={pin}
+                      onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                      placeholder="••••"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <FieldLabel htmlFor="open-confirm-pin" required>
+                      {t("confirmFourDigitPin")}
+                    </FieldLabel>
+                    <Input
+                      id="open-confirm-pin"
+                      type="password"
+                      inputMode="numeric"
+                      maxLength={4}
+                      pattern="\d{4}"
+                      className="num"
+                      value={confirmPin}
+                      onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                      placeholder="••••"
+                    />
+                  </div>
+                  {pinErr && <p className="text-sm text-loss">{pinErr}</p>}
+                </DialogBody>
+                <DialogFooter>
                   <Button type="button" variant="outline" onClick={closeOpeningModal}>
                     {t("cancel")}
                   </Button>
                   <Button type="submit" disabled={!isPin(pin) || !isPin(confirmPin)}>
                     {t("setPinAndContinue")}
                   </Button>
-                </div>
+                </DialogFooter>
               </form>
             ) : (
               <form
-                className="space-y-3"
+                className="flex min-h-0 flex-1 flex-col overflow-hidden"
                 onSubmit={(e) => {
                   e.preventDefault();
                   void verifyOpeningPin();
                 }}
               >
-                <p className="text-sm text-muted-foreground">
-                  {formatLang(
-                    "Enter your 4-digit Trashbin PIN to adjust the original opening balance for ",
-                    "ਇਸ ਖਾਤੇ ਦਾ ਮੂਲ ਸ਼ੁਰੂਆਤੀ ਬਕਾਇਆ ਬਦਲਣ ਲਈ ਆਪਣਾ 4-ਅੰਕਾਂ ਦਾ ਰੱਦੀ PIN ਦਰਜ ਕਰੋ: ",
-                    lang,
-                  )}
-                  <span className="font-medium text-foreground">{acc.name}</span>.
-                </p>
-                <div className="space-y-1.5">
-                  <FieldLabel htmlFor="open-pin" required>
-                    {t("fourDigitPin")}
-                  </FieldLabel>
-                  <Input
-                    id="open-pin"
-                    type="password"
-                    inputMode="numeric"
-                    maxLength={4}
-                    pattern="\d{4}"
-                    className="num"
-                    value={pin}
-                    onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
-                    placeholder="••••"
-                  />
-                </div>
-                {pinErr && <p className="text-sm text-loss">{pinErr}</p>}
-                <div className="flex justify-end gap-2 pb-8">
+                <DialogBody className="space-y-3">
+                  <p className="text-sm text-muted-foreground">
+                    {formatLang(
+                      "Enter your 4-digit Trashbin PIN to adjust the original opening balance for ",
+                      "ਇਸ ਖਾਤੇ ਦਾ ਮੂਲ ਸ਼ੁਰੂਆਤੀ ਬਕਾਇਆ ਬਦਲਣ ਲਈ ਆਪਣਾ 4-ਅੰਕਾਂ ਦਾ ਰੱਦੀ PIN ਦਰਜ ਕਰੋ: ",
+                      lang,
+                    )}
+                    <span className="font-medium text-foreground">{acc.name}</span>.
+                  </p>
+                  <div className="space-y-1.5">
+                    <FieldLabel htmlFor="open-pin" required>
+                      {t("fourDigitPin")}
+                    </FieldLabel>
+                    <Input
+                      id="open-pin"
+                      type="password"
+                      inputMode="numeric"
+                      maxLength={4}
+                      pattern="\d{4}"
+                      className="num"
+                      value={pin}
+                      onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                      placeholder="••••"
+                    />
+                  </div>
+                  {pinErr && <p className="text-sm text-loss">{pinErr}</p>}
+                </DialogBody>
+                <DialogFooter>
                   <Button type="button" variant="outline" onClick={closeOpeningModal}>
                     {t("cancel")}
                   </Button>
                   <Button type="submit" disabled={!isPin(pin)}>
                     {t("continueWord")}
                   </Button>
-                </div>
+                </DialogFooter>
               </form>
             )
           ) : (
             <form
-              className="space-y-4"
+              className="flex min-h-0 flex-1 flex-col overflow-hidden"
               onSubmit={(e) => {
                 e.preventDefault();
                 saveOpeningBalance();
               }}
             >
-              <div className="space-y-1.5">
-                <FieldLabel htmlFor="edit-opening-balance" required>
-                  {t("originalOpeningBalance")}
-                </FieldLabel>
-                <MoneyInput
-                  id="edit-opening-balance"
-                  value={openingDraft}
-                  onValueChange={setOpeningDraft}
-                />
-              </div>
-              <div className="rounded-md bg-muted/50 px-3 py-2 text-sm">
-                <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground">{t("recalculatedCurrentBalance")}</span>
-                  <Amount value={previewCurrentBalance} className="font-semibold" />
+              <DialogBody className="space-y-4">
+                <div className="space-y-1.5">
+                  <FieldLabel htmlFor="edit-opening-balance" required>
+                    {t("originalOpeningBalance")}
+                  </FieldLabel>
+                  <MoneyInput
+                    id="edit-opening-balance"
+                    value={openingDraft}
+                    onValueChange={setOpeningDraft}
+                  />
                 </div>
-              </div>
-              <div className="flex justify-end gap-2 pb-8">
+                <div className="rounded-md bg-muted/50 px-3 py-2 text-sm">
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground">{t("recalculatedCurrentBalance")}</span>
+                    <Amount value={previewCurrentBalance} className="font-semibold" />
+                  </div>
+                </div>
+              </DialogBody>
+              <DialogFooter>
                 <Button type="button" variant="outline" onClick={closeOpeningModal}>
                   {t("cancel")}
                 </Button>
                 <Button type="submit" disabled={!Number.isFinite(parsedDraft)}>
                   {t("save")}
                 </Button>
-              </div>
+              </DialogFooter>
             </form>
           )}
         </DialogContent>

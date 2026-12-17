@@ -85,11 +85,11 @@ describe("DebtsPage Crop Limit / Revolving Loan & PDF/Excel Export UI", () => {
       </FinanceProvider>,
     );
 
-    const cropTab = await screen.findByRole("tab", { name: /Crop Limit \/ Revolving Loan/i });
+    const cropTab = await screen.findByRole("tab", { name: /Crop Limit \/ Revolving/i });
     fireEvent.click(cropTab);
 
-    // Open New Crop Limit modal via header "+" button
-    fireEvent.click(screen.getByRole("button", { name: /Add Crop Limit/i }));
+    // Open New Crop Limit modal via section "+" button
+    fireEvent.click(screen.getAllByRole("button", { name: /Add Crop Limit/i })[0]!);
 
     // Verify Cash toggle was removed and 10-year revolving term defaults automatically
     expect(screen.queryByLabelText(/Include available limit in Total Cash\/Balance/i)).toBeNull();
@@ -278,14 +278,15 @@ describe("DebtsPage Crop Limit / Revolving Loan & PDF/Excel Export UI", () => {
       </FinanceProvider>,
     );
 
-    fireEvent.click(await screen.findByRole("tab", { name: /Crop Limit \/ Revolving Loan/i }));
+    fireEvent.click(await screen.findByRole("tab", { name: /Crop Limit \/ Revolving/i }));
 
     // 0) Transfer $10,000 to Farm Checking
     fireEvent.click(screen.getByRole("button", { name: /Transfer to Account/i }));
     const dialogEl = screen.getByRole("dialog");
     const modalFooter = screen.getByTestId("crop-modal-footer");
-    expect(dialogEl.className).toContain("overflow-y-auto");
-    expect(dialogEl.className).toContain("max-h-[85vh]");
+    expect(dialogEl.className).toContain("overflow-hidden");
+    expect(dialogEl.className).toContain("max-h-[85dvh]");
+    expect(screen.getByTestId("crop-modal-scroll-body").className).toContain("overflow-y-auto");
     expect(modalFooter.className).toContain("sticky");
     expect(modalFooter.className).toContain("bottom-0");
     fireEvent.change(screen.getByLabelText(/Transfer Date/i), { target: { value: "2026-01-05" } });
@@ -403,7 +404,7 @@ describe("DebtsPage Crop Limit / Revolving Loan & PDF/Excel Export UI", () => {
     expect(pdfMocks.downloadDebtPdf).toHaveBeenCalledTimes(1);
 
     // 2) Crop Limit card Print / Download PDF
-    fireEvent.click(screen.getByRole("tab", { name: /Crop Limit \/ Revolving Loan/i }));
+    fireEvent.click(screen.getByRole("tab", { name: /Crop Limit \/ Revolving/i }));
     const cropPdfBtn = await screen
       .findAllByRole("button", { name: /Print \/ Download PDF/i })
       .then((btns) => btns.at(-1)!);
@@ -513,7 +514,7 @@ describe("DebtsPage Crop Limit / Revolving Loan & PDF/Excel Export UI", () => {
       </FinanceProvider>,
     );
 
-    fireEvent.click(await screen.findByRole("tab", { name: /Crop Limit \/ Revolving Loan/i }));
+    fireEvent.click(await screen.findByRole("tab", { name: /Crop Limit \/ Revolving/i }));
 
     // Transfer 1,000 into Farm Checking (5000 -> 6000)
     fireEvent.click(screen.getByRole("button", { name: /Transfer to Account/i }));
@@ -585,9 +586,9 @@ describe("DebtsPage Crop Limit / Revolving Loan & PDF/Excel Export UI", () => {
       </FinanceProvider>,
     );
 
-    // Switch to Merchant / Arhtiya Loan inside Debts & Loans tab and click header '+' button
+    // Switch to Merchant / Arhtiya Loan inside Debts & Loans tab and click section '+' button
     fireEvent.click(await screen.findByRole("tab", { name: /Merchant \/ Arhtiya Loan/i }));
-    fireEvent.click(screen.getByRole("button", { name: /Add Arhtiya Loan/i }));
+    fireEvent.click(screen.getAllByRole("button", { name: /Add Merchant \/ Arhtiya Loan/i })[0]!);
 
     fireEvent.change(screen.getByLabelText(/Loan Name/i), {
       target: { value: "Mandi Advance" },
@@ -616,7 +617,7 @@ describe("DebtsPage Crop Limit / Revolving Loan & PDF/Excel Export UI", () => {
 
     // Verify principal deposit toggle was removed and account dropdown is mandatory *
     expect(screen.queryByLabelText(/Deposit loan principal into selected account/i)).toBeNull();
-    const addBtn = screen.getAllByRole("button", { name: /Add Arhtiya Loan/i }).at(-1)!;
+    const addBtn = screen.getAllByRole("button", { name: /Add Merchant \/ Arhtiya Loan/i }).at(-1)!;
     expect(addBtn).toBeDisabled();
     fireEvent.change(screen.getByLabelText(/Deposit To \/ Pay From Account/i), {
       target: { value: "bank-1" },
@@ -732,7 +733,7 @@ describe("DebtsPage Crop Limit / Revolving Loan & PDF/Excel Export UI", () => {
     );
 
     // Unified 3-tab selector defaults to Crop Limit, and unselected tabs have high-visibility dark borders
-    const cropTab = await screen.findByRole("tab", { name: /Crop Limit \/ Revolving Loan/i });
+    const cropTab = await screen.findByRole("tab", { name: /Crop Limit \/ Revolving/i });
     const standardTab = screen.getByRole("tab", { name: /Standard Debt \/ Loan/i });
     const arhtiyaTab = screen.getByRole("tab", { name: /Merchant \/ Arhtiya Loan/i });
     expect(cropTab).toHaveAttribute("aria-selected", "true");
@@ -788,7 +789,7 @@ describe("DebtsPage Crop Limit / Revolving Loan & PDF/Excel Export UI", () => {
       </FinanceProvider>,
     );
 
-    const cropTab = await screen.findByRole("tab", { name: /Crop Limit \/ Revolving Loan/i });
+    const cropTab = await screen.findByRole("tab", { name: /Crop Limit \/ Revolving/i });
     expect(cropTab).toHaveAttribute("aria-selected", "true");
     expect(screen.getByTestId("debts-default-badge")).toHaveTextContent("Default");
 
@@ -918,7 +919,7 @@ describe("DebtsPage Crop Limit / Revolving Loan & PDF/Excel Export UI", () => {
     expect(screen.getAllByRole("heading", { name: "ਰੱਦੀ" }).length).toBeGreaterThan(0);
     expect(screen.getByRole("heading", { name: "ਸੈਟਿੰਗਾਂ" })).toBeInTheDocument();
     expect(screen.getAllByText(/10-ਸਾਲਾ ਰਿਵਾਲਵਿੰਗ ਮਿਆਦ/i).length).toBeGreaterThan(0);
-    expect(screen.getByRole("tab", { name: /ਫਸਲ ਲਿਮਿਟ \/ ਰਿਵਾਲਵਿੰਗ ਲੋਨ/i })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /ਫਸਲ ਲਿਮਿਟ \/ ਰਿਵਾਲਵਿੰਗ/i })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /ਆਮ ਕਰਜ਼ਾ \/ ਲੋਨ/i })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /ਵਪਾਰੀ \/ ਆੜ੍ਹਤੀਆ ਕਰਜ਼ਾ/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /ਖਾਤੇ ਵਿੱਚ ਟ੍ਰਾਂਸਫਰ ਕਰੋ/i })).toBeInTheDocument();

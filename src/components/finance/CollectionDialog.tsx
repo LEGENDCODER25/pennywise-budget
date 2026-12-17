@@ -1,7 +1,14 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -89,67 +96,69 @@ function CollectionForm({ loan, onClose }: { loan: CollectTarget; onClose: () =>
   const [comment, setComment] = useState("");
   const error = !date ? "Choose a date." : validateCollection(data, target.id, to, Number(amount));
   return (
-    <div className="space-y-4">
-      <p className="font-medium">
-        {target.borrower} · <span className="num">{money(pending)}</span> {t("pendingWord")}
-      </p>
-      <div className="grid grid-cols-[1fr_auto] gap-2">
+    <>
+      <DialogBody className="space-y-4">
+        <p className="font-medium">
+          {target.borrower} · <span className="num">{money(pending)}</span> {t("pendingWord")}
+        </p>
+        <div className="grid grid-cols-[1fr_auto] gap-2">
+          <div className="space-y-1.5">
+            <FieldLabel htmlFor="collection-date" required>
+              {t("date")}
+            </FieldLabel>
+            <Input
+              id="collection-date"
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="collection-time">{t("time")}</Label>
+            <Input
+              id="collection-time"
+              type="time"
+              step={60}
+              value={time}
+              onChange={(e) => setTime(e.target.value)}
+              className="num w-[8.5rem]"
+            />
+          </div>
+        </div>
         <div className="space-y-1.5">
-          <FieldLabel htmlFor="collection-date" required>
-            {t("date")}
+          <FieldLabel htmlFor="collection-amount" required>
+            {t("amount")}
           </FieldLabel>
-          <Input
-            id="collection-date"
-            type="date"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-          />
+          <MoneyInput id="collection-amount" min="0.01" value={amount} onValueChange={setAmount} />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="collection-time">{t("time")}</Label>
+          <FieldLabel htmlFor="collection-to" required>
+            {t("receivingAccount")}
+          </FieldLabel>
+          <NativeSelect id="collection-to" value={to} onChange={(e) => setTo(e.target.value)}>
+            <option value="">{t("chooseAccountOpt")}</option>
+            {(to && !visibleAccounts(data).some((a) => a.id === to)
+              ? [...visibleAccounts(data), ...data.accounts.filter((a) => a.id === to)]
+              : visibleAccounts(data)
+            ).map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </NativeSelect>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="collection-comment">{t("comments")}</Label>
           <Input
-            id="collection-time"
-            type="time"
-            step={60}
-            value={time}
-            onChange={(e) => setTime(e.target.value)}
-            className="num w-[8.5rem]"
+            id="collection-comment"
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+            placeholder={t("collectionNotePlaceholder")}
           />
         </div>
-      </div>
-      <div className="space-y-1.5">
-        <FieldLabel htmlFor="collection-amount" required>
-          {t("amount")}
-        </FieldLabel>
-        <MoneyInput id="collection-amount" min="0.01" value={amount} onValueChange={setAmount} />
-      </div>
-      <div className="space-y-1.5">
-        <FieldLabel htmlFor="collection-to" required>
-          {t("receivingAccount")}
-        </FieldLabel>
-        <NativeSelect id="collection-to" value={to} onChange={(e) => setTo(e.target.value)}>
-          <option value="">{t("chooseAccountOpt")}</option>
-          {(to && !visibleAccounts(data).some((a) => a.id === to)
-            ? [...visibleAccounts(data), ...data.accounts.filter((a) => a.id === to)]
-            : visibleAccounts(data)
-          ).map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name}
-            </option>
-          ))}
-        </NativeSelect>
-      </div>
-      <div className="space-y-1.5">
-        <Label htmlFor="collection-comment">{t("comments")}</Label>
-        <Input
-          id="collection-comment"
-          value={comment}
-          onChange={(e) => setComment(e.target.value)}
-          placeholder={t("collectionNotePlaceholder")}
-        />
-      </div>
-      {error && <p className="text-sm text-loss">{translateErr(error)}</p>}
-      <div className="flex justify-end gap-2 pb-10 sm:pb-8">
+        {error && <p className="text-sm text-loss">{translateErr(error)}</p>}
+      </DialogBody>
+      <DialogFooter data-testid="collection-modal-footer">
         <Button variant="outline" onClick={onClose}>
           {t("cancel")}
         </Button>
@@ -186,8 +195,8 @@ function CollectionForm({ loan, onClose }: { loan: CollectTarget; onClose: () =>
         >
           {t("recordCollection")}
         </Button>
-      </div>
-    </div>
+      </DialogFooter>
+    </>
   );
 }
 
@@ -245,81 +254,83 @@ function CollectTotalForm({
         : null;
 
   return (
-    <div className="space-y-4">
-      <div className="rounded-md border border-border bg-muted/40 p-3 text-sm">
-        <p className="font-medium">
-          {person.name} · <span className="num text-gain">{money(totalRemaining)}</span>{" "}
-          {t("totalWord")}
-        </p>
-        <p className="mt-1 text-xs text-muted-foreground">
-          {formatLang(
-            `Settles ${unsettled.length} pending transaction${unsettled.length === 1 ? "" : "s"} and links back to each original transaction:`,
-            `${unsettled.length} ਬਕਾਇਆ ਲੈਣ-ਦੇਣ ਦਾ ਨਿਪਟਾਰਾ ਕਰਦਾ ਹੈ ਅਤੇ ਹਰੇਕ ਮੂਲ ਲੈਣ-ਦੇਣ ਨਾਲ ਜੁੜਦਾ ਹੈ:`,
-            lang,
-          )}
-        </p>
-        <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
-          {unsettled.map(({ entry, remaining }) => (
-            <li key={entry.id} className="flex items-start justify-between gap-2">
-              <span className="min-w-0 break-words whitespace-normal">
-                <span className="num">{entry.date}</span> · {entry.description}
-              </span>
-              <span className="num shrink-0 font-medium text-foreground">{money(remaining)}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
-      <div className="grid grid-cols-[1fr_auto] gap-2">
+    <>
+      <DialogBody className="space-y-4">
+        <div className="rounded-md border border-border bg-muted/40 p-3 text-sm">
+          <p className="font-medium">
+            {person.name} · <span className="num text-gain">{money(totalRemaining)}</span>{" "}
+            {t("totalWord")}
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {formatLang(
+              `Settles ${unsettled.length} pending transaction${unsettled.length === 1 ? "" : "s"} and links back to each original transaction:`,
+              `${unsettled.length} ਬਕਾਇਆ ਲੈਣ-ਦੇਣ ਦਾ ਨਿਪਟਾਰਾ ਕਰਦਾ ਹੈ ਅਤੇ ਹਰੇਕ ਮੂਲ ਲੈਣ-ਦੇਣ ਨਾਲ ਜੁੜਦਾ ਹੈ:`,
+              lang,
+            )}
+          </p>
+          <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
+            {unsettled.map(({ entry, remaining }) => (
+              <li key={entry.id} className="flex items-start justify-between gap-2">
+                <span className="min-w-0 break-words whitespace-normal">
+                  <span className="num">{entry.date}</span> · {entry.description}
+                </span>
+                <span className="num shrink-0 font-medium text-foreground">{money(remaining)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="grid grid-cols-[1fr_auto] gap-2">
+          <div className="space-y-1.5">
+            <FieldLabel htmlFor="collect-all-date" required>
+              {t("date")}
+            </FieldLabel>
+            <Input
+              id="collect-all-date"
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="collect-all-time">{t("time")}</Label>
+            <Input
+              id="collect-all-time"
+              type="time"
+              step={60}
+              value={time}
+              onChange={(e) => setTime(e.target.value)}
+              className="num w-[8.5rem]"
+            />
+          </div>
+        </div>
         <div className="space-y-1.5">
-          <FieldLabel htmlFor="collect-all-date" required>
-            {t("date")}
+          <FieldLabel htmlFor="collect-all-to" required>
+            {t("receivingAccount")}
           </FieldLabel>
-          <Input
-            id="collect-all-date"
-            type="date"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-          />
+          <NativeSelect id="collect-all-to" value={to} onChange={(e) => setTo(e.target.value)}>
+            <option value="">{t("chooseAccountOpt")}</option>
+            {(to && !shownAccounts.some((a) => a.id === to)
+              ? [...shownAccounts, ...data.accounts.filter((a) => a.id === to)]
+              : shownAccounts
+            ).map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </NativeSelect>
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="collect-all-time">{t("time")}</Label>
+          <Label htmlFor="collect-all-comment">{t("comments")}</Label>
           <Input
-            id="collect-all-time"
-            type="time"
-            step={60}
-            value={time}
-            onChange={(e) => setTime(e.target.value)}
-            className="num w-[8.5rem]"
+            id="collect-all-comment"
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+            placeholder={t("settlementNotePlaceholder")}
           />
         </div>
-      </div>
-      <div className="space-y-1.5">
-        <FieldLabel htmlFor="collect-all-to" required>
-          {t("receivingAccount")}
-        </FieldLabel>
-        <NativeSelect id="collect-all-to" value={to} onChange={(e) => setTo(e.target.value)}>
-          <option value="">{t("chooseAccountOpt")}</option>
-          {(to && !shownAccounts.some((a) => a.id === to)
-            ? [...shownAccounts, ...data.accounts.filter((a) => a.id === to)]
-            : shownAccounts
-          ).map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name}
-            </option>
-          ))}
-        </NativeSelect>
-      </div>
-      <div className="space-y-1.5">
-        <Label htmlFor="collect-all-comment">{t("comments")}</Label>
-        <Input
-          id="collect-all-comment"
-          value={comment}
-          onChange={(e) => setComment(e.target.value)}
-          placeholder={t("settlementNotePlaceholder")}
-        />
-      </div>
-      {error && <p className="text-sm text-loss">{translateErr(error)}</p>}
-      <div className="flex justify-end gap-2 pb-10 sm:pb-8">
+        {error && <p className="text-sm text-loss">{translateErr(error)}</p>}
+      </DialogBody>
+      <DialogFooter data-testid="collect-total-modal-footer">
         <Button variant="outline" onClick={onClose}>
           {t("cancel")}
         </Button>
@@ -362,7 +373,7 @@ function CollectTotalForm({
         >
           {tf("collectTotalButton", { amount: money(totalRemaining) })}
         </Button>
-      </div>
-    </div>
+      </DialogFooter>
+    </>
   );
 }

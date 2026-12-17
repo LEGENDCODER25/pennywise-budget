@@ -584,7 +584,7 @@ export const DICT = {
   // Debts & Loans (Unified 3-Tab + Standard + Crop Limit + Arhtiya)
   debtsTitle: { en: "Debts & Loans", pa: "ਕਰਜ਼ੇ" },
   debtsTabsAria: { en: "Debts & Loans sections", pa: "ਕਰਜ਼ੇ ਅਤੇ ਲੋਨ ਭਾਗ" },
-  tabCropLimit: { en: "Crop Limit / Revolving Loan", pa: "ਫਸਲ ਲਿਮਿਟ / ਰਿਵਾਲਵਿੰਗ ਲੋਨ" },
+  tabCropLimit: { en: "Crop Limit / Revolving", pa: "ਫਸਲ ਲਿਮਿਟ / ਰਿਵਾਲਵਿੰਗ" },
   tabStandardDebt: { en: "Standard Debt / Loan", pa: "ਆਮ ਕਰਜ਼ਾ / ਲੋਨ" },
   tabArhtiyaLoan: { en: "Merchant / Arhtiya Loan", pa: "ਵਪਾਰੀ / ਆੜ੍ਹਤੀਆ ਕਰਜ਼ਾ" },
   setAsDefaultBtn: { en: "Set as Default", pa: "ਪਹਿਲਾਂ ਤੋਂ ਚੁਣਿਆ ਵਜੋਂ ਸੈੱਟ ਕਰੋ" },
@@ -630,6 +630,7 @@ export const DICT = {
   editDebtTitle: { en: "Edit debt", pa: "ਕਰਜ਼ਾ ਸੋਧੋ" },
   newDebtTitle: { en: "New debt or loan", pa: "ਨਵਾਂ ਕਰਜ਼ਾ ਜਾਂ ਲੋਨ" },
   addDebtBtn: { en: "Add debt", pa: "ਕਰਜ਼ਾ ਸ਼ਾਮਲ ਕਰੋ" },
+  addStandardLoanBtn: { en: "Add Standard Loan", pa: "ਆਮ ਕਰਜ਼ਾ ਸ਼ਾਮਲ ਕਰੋ" },
   debtUpdatedToast: { en: "Debt updated", pa: "ਕਰਜ਼ਾ ਅੱਪਡੇਟ ਹੋ ਗਿਆ" },
   debtAddedToast: { en: "Debt added", pa: "ਕਰਜ਼ਾ ਸ਼ਾਮਲ ਹੋ ਗਿਆ" },
   debtMovedTrashToast: { en: "Debt moved to Trashbin", pa: "ਕਰਜ਼ਾ ਰੱਦੀ ਵਿੱਚ ਭੇਜਿਆ ਗਿਆ" },
@@ -802,6 +803,10 @@ export const DICT = {
   editArhtiyaLoanTitle: { en: "Edit Arhtiya loan", pa: "ਆੜ੍ਹਤੀਆ ਕਰਜ਼ਾ ਸੋਧੋ" },
   newArhtiyaLoanTitle: { en: "New Arhtiya loan", pa: "ਨਵਾਂ ਆੜ੍ਹਤੀਆ ਕਰਜ਼ਾ" },
   addArhtiyaLoanBtn: { en: "Add Arhtiya Loan", pa: "ਆੜ੍ਹਤੀਆ ਕਰਜ਼ਾ ਸ਼ਾਮਲ ਕਰੋ" },
+  addMerchantArhtiyaLoanBtn: {
+    en: "Add Merchant / Arhtiya Loan",
+    pa: "ਵਪਾਰੀ / ਆੜ੍ਹਤੀਆ ਕਰਜ਼ਾ ਸ਼ਾਮਲ ਕਰੋ",
+  },
   arhtiyaLoanUpdatedToast: { en: "Arhtiya loan updated", pa: "ਆੜ੍ਹਤੀਆ ਕਰਜ਼ਾ ਅੱਪਡੇਟ ਹੋ ਗਿਆ" },
   arhtiyaLoanAddedToast: { en: "Arhtiya loan added", pa: "ਆੜ੍ਹਤੀਆ ਕਰਜ਼ਾ ਸ਼ਾਮਲ ਹੋ ਗਿਆ" },
   arhtiyaMovedTrashToast: {
@@ -1269,6 +1274,7 @@ export const DICT = {
     en: "No expenses recorded for this purpose in this period.",
     pa: "ਇਸ ਮਿਆਦ ਵਿੱਚ ਇਸ ਉਦੇਸ਼ ਲਈ ਕੋਈ ਖਰਚਾ ਦਰਜ ਨਹੀਂ ਹੈ।",
   },
+  fullNamesToggleLabel: { en: "Full Names", pa: "ਪੂਰੇ ਨਾਮ" },
 } as const;
 
 export type DictKey = keyof typeof DICT;

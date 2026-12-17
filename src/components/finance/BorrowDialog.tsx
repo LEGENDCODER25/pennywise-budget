@@ -1,7 +1,14 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "./NativeSelect";
@@ -119,89 +126,91 @@ function BorrowForm({ onDone }: { onDone: () => void }) {
   };
 
   return (
-    <div className="space-y-4">
-      <div className="space-y-1.5">
-        <FieldLabel htmlFor="borrow-person" required>
-          {t("personAccount")}
-        </FieldLabel>
-        <PersonAccountSelect
-          id="borrow-person"
-          value={personKey}
-          onChange={(sel) => {
-            setPersonKey(sel.key);
-            setPersonId(sel.personId ?? "");
-            setLenderName(sel.name);
-          }}
-          placeholder={t("choosePersonPlaceholder")}
-        />
-      </div>
-      <div className="space-y-1.5">
-        <FieldLabel htmlFor="borrow-to" required>
-          {t("depositIntoAccount")}
-        </FieldLabel>
-        <NativeSelect
-          id="borrow-to"
-          value={toAccountId}
-          onChange={(e) => setToAccountId(e.target.value)}
-        >
-          <option value="">{t("chooseAccountOpt")}</option>
-          {liquidAccounts.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name}
-            </option>
-          ))}
-        </NativeSelect>
-      </div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="grid grid-cols-[1fr_auto] gap-2">
-          <div className="space-y-1.5">
-            <FieldLabel htmlFor="borrow-date" required>
-              {t("date")}
-            </FieldLabel>
-            <Input
-              id="borrow-date"
-              type="date"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-            />
+    <>
+      <DialogBody className="space-y-4">
+        <div className="space-y-1.5">
+          <FieldLabel htmlFor="borrow-person" required>
+            {t("personAccount")}
+          </FieldLabel>
+          <PersonAccountSelect
+            id="borrow-person"
+            value={personKey}
+            onChange={(sel) => {
+              setPersonKey(sel.key);
+              setPersonId(sel.personId ?? "");
+              setLenderName(sel.name);
+            }}
+            placeholder={t("choosePersonPlaceholder")}
+          />
+        </div>
+        <div className="space-y-1.5">
+          <FieldLabel htmlFor="borrow-to" required>
+            {t("depositIntoAccount")}
+          </FieldLabel>
+          <NativeSelect
+            id="borrow-to"
+            value={toAccountId}
+            onChange={(e) => setToAccountId(e.target.value)}
+          >
+            <option value="">{t("chooseAccountOpt")}</option>
+            {liquidAccounts.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </NativeSelect>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-[1fr_auto] gap-2">
+            <div className="space-y-1.5">
+              <FieldLabel htmlFor="borrow-date" required>
+                {t("date")}
+              </FieldLabel>
+              <Input
+                id="borrow-date"
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="borrow-time">{t("time")}</Label>
+              <Input
+                id="borrow-time"
+                type="time"
+                step={60}
+                value={time}
+                onChange={(e) => setTime(e.target.value)}
+                className="num w-[8rem]"
+              />
+            </div>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="borrow-time">{t("time")}</Label>
-            <Input
-              id="borrow-time"
-              type="time"
-              step={60}
-              value={time}
-              onChange={(e) => setTime(e.target.value)}
-              className="num w-[8rem]"
-            />
+            <FieldLabel htmlFor="borrow-amount" required>
+              {t("amount")}
+            </FieldLabel>
+            <MoneyInput id="borrow-amount" value={amount} onValueChange={setAmount} />
           </div>
         </div>
         <div className="space-y-1.5">
-          <FieldLabel htmlFor="borrow-amount" required>
-            {t("amount")}
-          </FieldLabel>
-          <MoneyInput id="borrow-amount" value={amount} onValueChange={setAmount} />
+          <FieldLabel htmlFor="borrow-comment">{t("comments")}</FieldLabel>
+          <Input
+            id="borrow-comment"
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+            placeholder={t("optionalNotePlaceholder")}
+          />
         </div>
-      </div>
-      <div className="space-y-1.5">
-        <FieldLabel htmlFor="borrow-comment">{t("comments")}</FieldLabel>
-        <Input
-          id="borrow-comment"
-          value={comment}
-          onChange={(e) => setComment(e.target.value)}
-          placeholder={t("optionalNotePlaceholder")}
-        />
-      </div>
-      {error && <p className="text-sm text-loss">{translateErr(error)}</p>}
-      <div className="flex justify-end gap-2 pb-10 sm:pb-8">
+        {error && <p className="text-sm text-loss">{translateErr(error)}</p>}
+      </DialogBody>
+      <DialogFooter>
         <Button variant="outline" onClick={onDone}>
           {t("cancel")}
         </Button>
         <Button onClick={save} disabled={!!error}>
           {t("borrowMoney")}
         </Button>
-      </div>
-    </div>
+      </DialogFooter>
+    </>
   );
 }

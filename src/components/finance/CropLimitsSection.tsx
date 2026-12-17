@@ -4,6 +4,7 @@ import {
   CalendarClock,
   Pencil,
   Percent,
+  Plus,
   Printer,
   RefreshCw,
   Sprout,
@@ -12,7 +13,14 @@ import {
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Panel } from "@/components/finance/AppShell";
@@ -226,12 +234,17 @@ export function CropLimitsSection({
       <div className="min-w-0 space-y-4">
         {orderedLimits.length === 0 && (
           <Panel>
-            <div className="flex items-start gap-3">
-              <Sprout className="mt-0.5 size-5 shrink-0 text-primary" />
-              <div>
-                <p className="font-medium">{t("noCropLimitsYet")}</p>
-                <p className="mt-1 text-sm text-muted-foreground">{t("noCropLimitsDesc")}</p>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <Sprout className="mt-0.5 size-5 shrink-0 text-primary" />
+                <div>
+                  <p className="font-medium">{t("noCropLimitsYet")}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">{t("noCropLimitsDesc")}</p>
+                </div>
               </div>
+              <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
+                <Plus className="size-4" /> {t("addCropLimitBtn")}
+              </Button>
             </div>
           </Panel>
         )}
@@ -658,14 +671,11 @@ export function CropLimitsSection({
           }
         }}
       >
-        <DialogContent
-          onOpenAutoFocus={(e) => e.preventDefault()}
-          className="block max-h-[85vh] supports-[height:100dvh]:max-h-[85dvh] w-[calc(100vw-1.5rem)] max-w-lg overflow-y-auto overscroll-contain"
-        >
-          <DialogHeader className="mb-3 text-left">
+        <DialogContent onOpenAutoFocus={(e) => e.preventDefault()} className="max-w-lg">
+          <DialogHeader>
             <DialogTitle>{editId ? t("editCropLimitTitle") : t("newCropLimitTitle")}</DialogTitle>
           </DialogHeader>
-          <div className="space-y-3">
+          <DialogBody className="space-y-3">
             <div className="space-y-1.5">
               <Label htmlFor="crop-name">{t("limitNameLabel")}</Label>
               <Input
@@ -794,29 +804,27 @@ export function CropLimitsSection({
               />
               <p className="text-xs text-muted-foreground">{t("annualRateHelperText")}</p>
             </div>
-            <div className="flex flex-wrap justify-end gap-2 pt-2 pb-10 sm:pb-6">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  setEditId(null);
-                  setForm(makeBlankForm());
-                  setCreateOpen(false);
-                }}
-              >
-                {t("cancel")}
-              </Button>
-              <Button
-                type="button"
-                onClick={save}
-                disabled={
-                  !(parsedPrincipal > 0) || !datesValid || !rateValid || sanctionedBelowUsed
-                }
-              >
-                {editId ? t("save") : t("addCropLimitBtn")}
-              </Button>
-            </div>
-          </div>
+          </DialogBody>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setEditId(null);
+                setForm(makeBlankForm());
+                setCreateOpen(false);
+              }}
+            >
+              {t("cancel")}
+            </Button>
+            <Button
+              type="button"
+              onClick={save}
+              disabled={!(parsedPrincipal > 0) || !datesValid || !rateValid || sanctionedBelowUsed}
+            >
+              {editId ? t("save") : t("addCropLimitBtn")}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
@@ -835,11 +843,8 @@ function CropLimitActionDialog({ modal, onClose }: { modal: ActionModal; onClose
         if (!open) onClose();
       }}
     >
-      <DialogContent
-        onOpenAutoFocus={(e) => e.preventDefault()}
-        className="block max-h-[85vh] supports-[height:100dvh]:max-h-[85dvh] w-[calc(100vw-1.5rem)] max-w-lg overflow-y-auto overscroll-contain p-0"
-      >
-        <DialogHeader className="border-b border-border px-5 py-4 pr-12 text-left">
+      <DialogContent onOpenAutoFocus={(e) => e.preventDefault()} className="max-w-lg">
+        <DialogHeader>
           <DialogTitle>
             {modal?.kind === "transfer"
               ? t("transferToAccount")
@@ -958,8 +963,12 @@ function CropLimitActionForm({
     Math.min(sanctionedCents, availableLimitCents + Math.max(0, parsedPrincipalCents)) / 100;
 
   return (
-    <div ref={containerRef}>
-      <div data-testid="crop-modal-scroll-body" className="space-y-4 px-5 py-4">
+    <div ref={containerRef} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <div
+        data-testid="crop-modal-scroll-body"
+        data-modal-scroll-body=""
+        className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-4 sm:px-6"
+      >
         <div className="rounded-lg border border-border bg-muted/30 p-3 text-sm">
           <div className="flex items-center justify-between gap-2">
             <span className="font-medium">{limit.name}</span>
@@ -1238,7 +1247,7 @@ function CropLimitActionForm({
 
       <div
         data-testid="crop-modal-footer"
-        className="sticky bottom-0 z-10 border-t border-border bg-background/95 px-5 pt-3.5 pb-8 backdrop-blur"
+        className="shrink-0 sticky bottom-0 z-10 border-t border-border bg-background/95 px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur sm:px-6"
       >
         {kind === "transfer" ? (
           <div className="flex flex-wrap justify-end gap-2">

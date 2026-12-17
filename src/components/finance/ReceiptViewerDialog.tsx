@@ -28,14 +28,14 @@ export function ReceiptViewerDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         onOpenAutoFocus={(e) => e.preventDefault()}
-        className="w-[calc(100vw-1rem)] max-w-4xl max-h-[92vh] overflow-y-auto bg-zinc-950 text-zinc-50 border-zinc-800 p-4 sm:p-5"
+        className="max-w-4xl bg-zinc-950 text-zinc-50 border-zinc-800"
       >
-        <DialogHeader className="pr-8">
+        <DialogHeader className="border-zinc-800">
           <DialogTitle className="text-zinc-50 break-words whitespace-normal">
             {title || t("receiptViewerTitle")}
           </DialogTitle>
         </DialogHeader>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-3">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-zinc-800 px-5 py-2.5 sm:px-6">
           <div className="flex items-center gap-1.5">
             <Button
               type="button"
@@ -75,17 +75,22 @@ export function ReceiptViewerDialog({
             </a>
           </Button>
         </div>
-        <div className="flex min-h-[260px] max-h-[68vh] items-center justify-center overflow-auto rounded-md bg-black/70 p-2">
-          <img
-            src={receiptImage}
-            alt={title || t("receiptWord")}
-            style={{
-              transform: `scale(${zoom})`,
-              transformOrigin: "center center",
-              transition: "transform 150ms ease-out",
-            }}
-            className="max-h-[64vh] max-w-full rounded object-contain select-none"
-          />
+        <div
+          data-modal-scroll-body=""
+          className="min-h-0 flex-1 overflow-auto overscroll-contain bg-black/70 p-3 sm:p-5"
+        >
+          <div className="flex min-h-[260px] items-center justify-center">
+            <img
+              src={receiptImage}
+              alt={title || t("receiptWord")}
+              style={{
+                transform: `scale(${zoom})`,
+                transformOrigin: "center center",
+                transition: "transform 150ms ease-out",
+              }}
+              className="max-h-[60dvh] max-w-full rounded object-contain select-none"
+            />
+          </div>
         </div>
       </DialogContent>
     </Dialog>

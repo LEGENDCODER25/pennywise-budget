@@ -46,8 +46,16 @@ import {
   type AccountType,
   type ReminderSound,
 } from "@/lib/finance";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { ReorderItems } from "@/components/finance/ReorderItems";
+import { useShowFullAccountNames } from "@/lib/account-name-pref";
 import { today, useFinance } from "@/lib/finance-store";
 import { formatLang, useT } from "@/lib/i18n";
 import { downloadFullReportBundle, downloadPersonLedgerPdf } from "@/lib/pdf";
@@ -104,6 +112,7 @@ function Accounts() {
 
   const [viewOverride, setView] = useState<"list" | "grid" | null>(null);
   const view = viewOverride ?? data.settings.defaultView ?? "grid";
+  const [showFullNames, setShowFullNames] = useShowFullAccountNames();
   const [reordering, setReordering] = useState(false);
   const [selecting, setSelecting] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
@@ -300,254 +309,260 @@ function Accounts() {
     },
   ].filter((g) => g.items.length > 0);
 
+  const accountNameClass = showFullNames
+    ? "min-w-0 whitespace-normal break-words text-sm font-semibold leading-snug sm:text-base"
+    : "min-w-0 truncate text-sm font-semibold leading-tight sm:text-base";
+
   const accountForm = (
-    <div className="space-y-3">
-      <div className="space-y-1.5">
-        <FieldLabel htmlFor="acc-name" required>
-          {t("accountName")}
-        </FieldLabel>
-        <Input
-          id="acc-name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder={t("accountNamePlaceholder")}
-        />
-      </div>
-      <div className="space-y-1.5">
-        <FieldLabel htmlFor="acc-type" required>
-          {t("accountType")}
-        </FieldLabel>
-        <NativeSelect
-          id="acc-type"
-          value={type}
-          onChange={(e) => {
-            const next = e.target.value as AccountType;
-            setType(next);
-            if (!iconTouched) setIcon(defaultIconForType(next));
-            if (next === "payable" && !depositTo && liquidAccounts[0]) {
-              setDepositTo(liquidAccounts[0].id);
-            }
-          }}
-        >
-          {ACCOUNT_TYPES.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {accountType(opt.value, opt.label)}
-            </option>
-          ))}
-        </NativeSelect>
-      </div>
-      <div className="space-y-1.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Label>{t("accountIcon")}</Label>
-          <div className="flex items-center gap-1.5">
-            <input
-              ref={accImgFileRef}
-              type="file"
-              accept="image/*"
-              aria-label={t("uploadAccountPictureBtn")}
-              className="hidden"
-              onChange={async (e) => {
-                const file = e.target.files?.[0];
-                e.target.value = "";
-                if (!file) return;
-                if (file.type && !file.type.startsWith("image/")) {
-                  toast.error(t("receiptInvalidFileErr"));
-                  return;
-                }
-                if (file.size > 5 * 1024 * 1024) {
-                  toast.error(t("receiptTooLargeErr"));
-                  return;
-                }
-                try {
-                  const dataUrl = await resizeImageToDataUrl(file);
-                  setIcon(dataUrl);
-                  setIconTouched(true);
-                  toast.success(t("accountPictureAppliedToast"));
-                } catch {
-                  toast.error(t("receiptLoadErr"));
-                }
-              }}
-            />
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => accImgFileRef.current?.click()}
-            >
-              <ImagePlus className="size-4" /> {t("uploadAccountPictureBtn")}
-            </Button>
-            {icon.startsWith("data:image/") && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setIcon(defaultIconForType(type));
-                  setIconTouched(false);
-                }}
-              >
-                {t("clear")}
-              </Button>
-            )}
-          </div>
-        </div>
-        <IconPicker
-          value={icon}
-          onChange={(k) => {
-            setIcon(k);
-            setIconTouched(true);
-          }}
-          defaultTab="bank"
-        />
-      </div>
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-between gap-2">
-          <Label htmlFor="acc-color">{t("cardColorLabel")}</Label>
-          {color && (
-            <Button type="button" size="sm" variant="ghost" onClick={() => setColor("")}>
-              {t("defaultOpt")}
-            </Button>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {CARD_COLORS.map((hex) => (
-            <button
-              key={hex}
-              type="button"
-              aria-label={`${t("cardColorLabel")} ${hex}`}
-              aria-pressed={color.toLowerCase() === hex}
-              onClick={() => setColor(hex)}
-              className={`size-6 rounded-full border transition-transform ${
-                color.toLowerCase() === hex
-                  ? "scale-110 border-foreground ring-2 ring-primary/40"
-                  : "border-border"
-              }`}
-              style={{ backgroundColor: hex }}
-            />
-          ))}
-          <input
-            id="acc-color"
-            type="color"
-            aria-label={t("customCardColorAria")}
-            value={color || "#1e3a8a"}
-            onChange={(e) => setColor(e.target.value)}
-            className="h-6 w-9 cursor-pointer rounded border border-border bg-transparent p-0"
-          />
-        </div>
-      </div>
-      {type === "payable" && (
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <DialogBody className="space-y-3">
         <div className="space-y-1.5">
-          <Label htmlFor="acc-lender">{t("borrowedFrom")}</Label>
+          <FieldLabel htmlFor="acc-name" required>
+            {t("accountName")}
+          </FieldLabel>
           <Input
-            id="acc-lender"
-            value={lender}
-            onChange={(e) => setLender(e.target.value)}
-            placeholder={t("borrowedFromPlaceholder")}
+            id="acc-name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder={t("accountNamePlaceholder")}
           />
         </div>
-      )}
-      <div className="space-y-1.5">
-        <FieldLabel htmlFor="acc-open" required>
-          {type === "payable" ? t("amountBorrowed") : t("openingBalance")}
-        </FieldLabel>
-        <MoneyInput id="acc-open" value={opening} onValueChange={setOpening} />
-      </div>
-      {!editId && type === "payable" && liquidAccounts.length > 0 && (
         <div className="space-y-1.5">
-          <Label htmlFor="acc-deposit">{t("depositIntoAccount")}</Label>
+          <FieldLabel htmlFor="acc-type" required>
+            {t("accountType")}
+          </FieldLabel>
           <NativeSelect
-            id="acc-deposit"
-            value={depositTo}
-            onChange={(e) => setDepositTo(e.target.value)}
+            id="acc-type"
+            value={type}
+            onChange={(e) => {
+              const next = e.target.value as AccountType;
+              setType(next);
+              if (!iconTouched) setIcon(defaultIconForType(next));
+              if (next === "payable" && !depositTo && liquidAccounts[0]) {
+                setDepositTo(liquidAccounts[0].id);
+              }
+            }}
           >
-            <option value="">{t("openingOnlyOpt")}</option>
-            {liquidAccounts.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
+            {ACCOUNT_TYPES.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {accountType(opt.value, opt.label)}
               </option>
             ))}
           </NativeSelect>
         </div>
-      )}
-      <div className="space-y-1.5">
-        <Label htmlFor="acc-mode">{t("defaultModeLabel")}</Label>
-        <NativeSelect
-          id="acc-mode"
-          value={defaultMode}
-          onChange={(e) => setMode(e.target.value as "income" | "expense")}
-        >
-          <option value="expense">{t("expensesLabel")}</option>
-          <option value="income">{t("income")}</option>
-        </NativeSelect>
-      </div>
-      {supportsStatementDay && (
         <div className="space-y-1.5">
-          <Label htmlFor="acc-statement">
-            {type === "credit" ? t("statementDateOpt") : t("monthlyStatementDayOpt")}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Label>{t("accountIcon")}</Label>
+            <div className="flex items-center gap-1.5">
+              <input
+                ref={accImgFileRef}
+                type="file"
+                accept="image/*"
+                aria-label={t("uploadAccountPictureBtn")}
+                className="hidden"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (!file) return;
+                  if (file.type && !file.type.startsWith("image/")) {
+                    toast.error(t("receiptInvalidFileErr"));
+                    return;
+                  }
+                  if (file.size > 5 * 1024 * 1024) {
+                    toast.error(t("receiptTooLargeErr"));
+                    return;
+                  }
+                  try {
+                    const dataUrl = await resizeImageToDataUrl(file);
+                    setIcon(dataUrl);
+                    setIconTouched(true);
+                    toast.success(t("accountPictureAppliedToast"));
+                  } catch {
+                    toast.error(t("receiptLoadErr"));
+                  }
+                }}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => accImgFileRef.current?.click()}
+              >
+                <ImagePlus className="size-4" /> {t("uploadAccountPictureBtn")}
+              </Button>
+              {icon.startsWith("data:image/") && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setIcon(defaultIconForType(type));
+                    setIconTouched(false);
+                  }}
+                >
+                  {t("clear")}
+                </Button>
+              )}
+            </div>
+          </div>
+          <IconPicker
+            value={icon}
+            onChange={(k) => {
+              setIcon(k);
+              setIconTouched(true);
+            }}
+            defaultTab="bank"
+          />
+        </div>
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <Label htmlFor="acc-color">{t("cardColorLabel")}</Label>
+            {color && (
+              <Button type="button" size="sm" variant="ghost" onClick={() => setColor("")}>
+                {t("defaultOpt")}
+              </Button>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {CARD_COLORS.map((hex) => (
+              <button
+                key={hex}
+                type="button"
+                aria-label={`${t("cardColorLabel")} ${hex}`}
+                aria-pressed={color.toLowerCase() === hex}
+                onClick={() => setColor(hex)}
+                className={`size-6 rounded-full border transition-transform ${
+                  color.toLowerCase() === hex
+                    ? "scale-110 border-foreground ring-2 ring-primary/40"
+                    : "border-border"
+                }`}
+                style={{ backgroundColor: hex }}
+              />
+            ))}
+            <input
+              id="acc-color"
+              type="color"
+              aria-label={t("customCardColorAria")}
+              value={color || "#1e3a8a"}
+              onChange={(e) => setColor(e.target.value)}
+              className="h-6 w-9 cursor-pointer rounded border border-border bg-transparent p-0"
+            />
+          </div>
+        </div>
+        {type === "payable" && (
+          <div className="space-y-1.5">
+            <Label htmlFor="acc-lender">{t("borrowedFrom")}</Label>
+            <Input
+              id="acc-lender"
+              value={lender}
+              onChange={(e) => setLender(e.target.value)}
+              placeholder={t("borrowedFromPlaceholder")}
+            />
+          </div>
+        )}
+        <div className="space-y-1.5">
+          <FieldLabel htmlFor="acc-open" required>
+            {type === "payable" ? t("amountBorrowed") : t("openingBalance")}
+          </FieldLabel>
+          <MoneyInput id="acc-open" value={opening} onValueChange={setOpening} />
+        </div>
+        {!editId && type === "payable" && liquidAccounts.length > 0 && (
+          <div className="space-y-1.5">
+            <Label htmlFor="acc-deposit">{t("depositIntoAccount")}</Label>
+            <NativeSelect
+              id="acc-deposit"
+              value={depositTo}
+              onChange={(e) => setDepositTo(e.target.value)}
+            >
+              <option value="">{t("openingOnlyOpt")}</option>
+              {liquidAccounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </NativeSelect>
+          </div>
+        )}
+        <div className="space-y-1.5">
+          <Label htmlFor="acc-mode">{t("defaultModeLabel")}</Label>
+          <NativeSelect
+            id="acc-mode"
+            value={defaultMode}
+            onChange={(e) => setMode(e.target.value as "income" | "expense")}
+          >
+            <option value="expense">{t("expensesLabel")}</option>
+            <option value="income">{t("income")}</option>
+          </NativeSelect>
+        </div>
+        {supportsStatementDay && (
+          <div className="space-y-1.5">
+            <Label htmlFor="acc-statement">
+              {type === "credit" ? t("statementDateOpt") : t("monthlyStatementDayOpt")}
+            </Label>
+            <Input
+              id="acc-statement"
+              className="num"
+              type="number"
+              min="1"
+              max="31"
+              value={statementDay}
+              onChange={(e) => setStatementDay(e.target.value)}
+              placeholder={t("dayPlaceholderStmt")}
+            />
+            {!statementOk && <p className="text-xs text-loss">{t("enterDay1to31")}</p>}
+          </div>
+        )}
+        <div className="space-y-1.5">
+          <Label htmlFor="acc-due">
+            {type === "credit" ? t("dueDateOpt") : t("paymentDueDayOpt")}
           </Label>
           <Input
-            id="acc-statement"
+            id="acc-due"
             className="num"
             type="number"
             min="1"
             max="31"
-            value={statementDay}
-            onChange={(e) => setStatementDay(e.target.value)}
-            placeholder={t("dayPlaceholderStmt")}
+            value={dueDay}
+            onChange={(e) => setDueDay(e.target.value)}
+            placeholder={type === "credit" ? t("dayPlaceholderCredit") : t("dayPlaceholderLoan")}
           />
-          {!statementOk && <p className="text-xs text-loss">{t("enterDay1to31")}</p>}
+          {!dueOk && <p className="text-xs text-loss">{t("enterDay1to31")}</p>}
         </div>
-      )}
-      <div className="space-y-1.5">
-        <Label htmlFor="acc-due">
-          {type === "credit" ? t("dueDateOpt") : t("paymentDueDayOpt")}
-        </Label>
-        <Input
-          id="acc-due"
-          className="num"
-          type="number"
-          min="1"
-          max="31"
-          value={dueDay}
-          onChange={(e) => setDueDay(e.target.value)}
-          placeholder={type === "credit" ? t("dayPlaceholderCredit") : t("dayPlaceholderLoan")}
-        />
-        {!dueOk && <p className="text-xs text-loss">{t("enterDay1to31")}</p>}
-      </div>
-      {dueDay && dueOk && (
-        <div className="space-y-1.5">
-          <Label htmlFor="acc-sound">{t("reminderSound")}</Label>
-          <div className="flex gap-2">
-            <NativeSelect
-              id="acc-sound"
-              value={sound}
-              onChange={(e) => setSound(e.target.value as ReminderSound)}
-            >
-              {SOUNDS.map((x) => (
-                <option key={x.value} value={x.value}>
-                  {soundLabel(x.value, x.label)}
-                </option>
-              ))}
-            </NativeSelect>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              aria-label={t("previewSoundAria")}
-              disabled={sound === "none"}
-              onClick={() => playSound(sound)}
-            >
-              <Volume2 className="size-4" />
-            </Button>
+        {dueDay && dueOk && (
+          <div className="space-y-1.5">
+            <Label htmlFor="acc-sound">{t("reminderSound")}</Label>
+            <div className="flex gap-2">
+              <NativeSelect
+                id="acc-sound"
+                value={sound}
+                onChange={(e) => setSound(e.target.value as ReminderSound)}
+              >
+                {SOUNDS.map((x) => (
+                  <option key={x.value} value={x.value}>
+                    {soundLabel(x.value, x.label)}
+                  </option>
+                ))}
+              </NativeSelect>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label={t("previewSoundAria")}
+                disabled={sound === "none"}
+                onClick={() => playSound(sound)}
+              >
+                <Volume2 className="size-4" />
+              </Button>
+            </div>
+            <p className="text-xs text-muted-foreground">{t("reminderSoundHint")}</p>
           </div>
-          <p className="text-xs text-muted-foreground">{t("reminderSoundHint")}</p>
+        )}
+        <div className="flex items-center justify-between">
+          <Label htmlFor="acc-include">{t("includeInTotal")}</Label>
+          <Switch id="acc-include" checked={includeInTotal} onCheckedChange={setInclude} />
         </div>
-      )}
-      <div className="flex items-center justify-between">
-        <Label htmlFor="acc-include">{t("includeInTotal")}</Label>
-        <Switch id="acc-include" checked={includeInTotal} onCheckedChange={setInclude} />
-      </div>
-      <div className="flex justify-end gap-2 pb-10 sm:pb-8">
+      </DialogBody>
+      <DialogFooter>
         <Button variant="outline" onClick={clear}>
           {t("cancel")}
         </Button>
@@ -557,7 +572,7 @@ function Accounts() {
         >
           {editId ? t("save") : t("addAccount")}
         </Button>
-      </div>
+      </DialogFooter>
     </div>
   );
 
@@ -591,22 +606,38 @@ function Accounts() {
       />
       <div>
         <Panel>
-          <div className="mb-3 flex items-center justify-end gap-2 text-sm">
-            <Label
-              htmlFor="acc-view"
-              className={view === "list" ? "text-foreground" : "text-muted-foreground"}
-            >
-              {t("listWord")}
-            </Label>
-            <Switch
-              id="acc-view"
-              aria-label={t("gridWord")}
-              checked={view === "grid"}
-              onCheckedChange={(g) => setView(g ? "grid" : "list")}
-            />
-            <span className={view === "grid" ? "text-foreground" : "text-muted-foreground"}>
-              {t("gridWord")}
-            </span>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3 text-sm">
+            <div className="flex items-center gap-2">
+              <Label
+                htmlFor="acc-full-names"
+                className="cursor-pointer text-xs font-medium text-muted-foreground sm:text-sm"
+              >
+                {t("fullNamesToggleLabel")}
+              </Label>
+              <Switch
+                id="acc-full-names"
+                aria-label={t("fullNamesToggleLabel")}
+                checked={showFullNames}
+                onCheckedChange={setShowFullNames}
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <Label
+                htmlFor="acc-view"
+                className={view === "list" ? "text-foreground" : "text-muted-foreground"}
+              >
+                {t("listWord")}
+              </Label>
+              <Switch
+                id="acc-view"
+                aria-label={t("gridWord")}
+                checked={view === "grid"}
+                onCheckedChange={(g) => setView(g ? "grid" : "list")}
+              />
+              <span className={view === "grid" ? "text-foreground" : "text-muted-foreground"}>
+                {t("gridWord")}
+              </span>
+            </div>
           </div>
           <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
             <Button
@@ -715,9 +746,7 @@ function Accounts() {
                         type={a.type}
                         className={`mt-0.5 size-4 shrink-0 ${cardBg ? "text-current" : "text-primary"}`}
                       />
-                      <p className="min-w-0 break-words text-sm font-semibold leading-tight sm:text-base">
-                        {a.name}
-                      </p>
+                      <p className={accountNameClass}>{a.name}</p>
                     </div>
                     <Amount
                       value={accountBalance(data, a.id)}
@@ -804,9 +833,7 @@ function Accounts() {
                                   className={`mt-0.5 size-4 shrink-0 ${cardBg ? "text-current" : "text-primary"}`}
                                 />
                                 <span
-                                  className={`min-w-0 break-words text-sm font-semibold leading-tight sm:text-base ${
-                                    cardBg ? "" : "text-foreground"
-                                  }`}
+                                  className={`${accountNameClass} ${cardBg ? "" : "text-foreground"}`}
                                 >
                                   {a.name}
                                 </span>
@@ -844,9 +871,7 @@ function Accounts() {
                                   className={`mt-0.5 size-4 shrink-0 ${cardBg ? "text-current" : "text-primary"}`}
                                 />
                                 <span
-                                  className={`min-w-0 break-words text-sm font-semibold leading-tight sm:text-base ${
-                                    cardBg ? "" : "text-foreground"
-                                  }`}
+                                  className={`${accountNameClass} ${cardBg ? "" : "text-foreground"}`}
                                 >
                                   {a.name}
                                 </span>
@@ -871,10 +896,7 @@ function Accounts() {
           )}
         </Panel>
         <Dialog open={addOpen || !!editId} onOpenChange={(open) => !open && clear()}>
-          <DialogContent
-            onOpenAutoFocus={(e) => e.preventDefault()}
-            className="max-h-[90vh] overflow-y-auto"
-          >
+          <DialogContent onOpenAutoFocus={(e) => e.preventDefault()}>
             <DialogHeader>
               <DialogTitle>{editId ? t("editAccount") : t("newAccount")}</DialogTitle>
             </DialogHeader>
@@ -938,7 +960,7 @@ function Accounts() {
                     {p.netBalance === 0 && p.transactionCount > 0 ? (
                       <span className="text-sm font-medium text-gain">{t("settledWord")}</span>
                     ) : (
-                      <Amount value={p.netBalance} className="font-medium" />
+                      <Amount value={p.netBalance} className="font-bold" />
                     )}
                   </div>
                 </Link>

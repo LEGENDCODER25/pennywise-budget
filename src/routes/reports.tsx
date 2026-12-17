@@ -2,7 +2,14 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { ChevronRight, Download, FileSpreadsheet } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Amount, PageTitle, Panel } from "@/components/finance/AppShell";
@@ -344,11 +351,8 @@ function Reports() {
       </div>
 
       <Dialog open={!!selectedPurpose} onOpenChange={(o) => !o && setSelectedPurpose(null)}>
-        <DialogContent
-          onOpenAutoFocus={(e) => e.preventDefault()}
-          className="block max-h-[85vh] supports-[height:100dvh]:max-h-[85dvh] w-[calc(100vw-1.5rem)] max-w-lg overflow-y-auto overscroll-contain"
-        >
-          <DialogHeader className="mb-3 text-left">
+        <DialogContent onOpenAutoFocus={(e) => e.preventDefault()} className="max-w-lg">
+          <DialogHeader>
             <DialogTitle>
               {tf("purposeTransactionsTitle", {
                 purpose:
@@ -356,46 +360,55 @@ function Reports() {
               })}
             </DialogTitle>
           </DialogHeader>
-          {purposeTransactions.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{t("noTxForPurpose")}</p>
-          ) : (
-            <ul className="divide-y divide-border pb-6">
-              {purposeTransactions.map((tx) => {
-                const nonLentCents = tx.splits.length
-                  ? tx.splits.filter((s) => !s.isLent).reduce((sum, s) => sum + cents(s.amount), 0)
-                  : cents(tx.amount);
-                const purposeAmt = (nonLentCents * -Math.sign(signed(tx))) / 100;
-                const accName =
-                  data.accounts.find((a) => a.id === tx.accountId)?.name ?? t("deletedAccount");
-                return (
-                  <li key={tx.id}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedPurpose(null);
-                        setEditingTx(tx);
-                        setEditOpen(true);
-                      }}
-                      className="flex w-full items-start justify-between gap-3 py-2.5 text-left text-sm transition-colors hover:bg-muted/40"
-                    >
-                      <div className="min-w-0">
-                        <p className="font-medium whitespace-normal break-words">
-                          {tx.description}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          <span className="num">{formatTxDateTime(tx.date, tx.time)}</span> ·{" "}
-                          {accName}
-                        </p>
-                      </div>
-                      <span className="num shrink-0 font-semibold text-loss">
-                        {money(purposeAmt)}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+          <DialogBody>
+            {purposeTransactions.length === 0 ? (
+              <p className="text-sm text-muted-foreground">{t("noTxForPurpose")}</p>
+            ) : (
+              <ul className="divide-y divide-border">
+                {purposeTransactions.map((tx) => {
+                  const nonLentCents = tx.splits.length
+                    ? tx.splits
+                        .filter((s) => !s.isLent)
+                        .reduce((sum, s) => sum + cents(s.amount), 0)
+                    : cents(tx.amount);
+                  const purposeAmt = (nonLentCents * -Math.sign(signed(tx))) / 100;
+                  const accName =
+                    data.accounts.find((a) => a.id === tx.accountId)?.name ?? t("deletedAccount");
+                  return (
+                    <li key={tx.id}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedPurpose(null);
+                          setEditingTx(tx);
+                          setEditOpen(true);
+                        }}
+                        className="flex w-full items-start justify-between gap-3 py-2.5 text-left text-sm transition-colors hover:bg-muted/40"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-medium whitespace-normal break-words">
+                            {tx.description}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            <span className="num">{formatTxDateTime(tx.date, tx.time)}</span> ·{" "}
+                            {accName}
+                          </p>
+                        </div>
+                        <span className="num shrink-0 font-semibold text-loss">
+                          {money(purposeAmt)}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </DialogBody>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setSelectedPurpose(null)}>
+              {t("close")}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 

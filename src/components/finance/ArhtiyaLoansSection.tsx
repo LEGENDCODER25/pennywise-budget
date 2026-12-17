@@ -3,6 +3,7 @@ import { Banknote, Handshake, Pencil, Percent, Printer, Trash2 } from "lucide-re
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DialogBody, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
@@ -439,142 +440,144 @@ export function ArhtiyaLoanFormFields({
   const totalRepayable = (cents(Math.max(0, parsedPrincipal)) + cents(parsedInterest)) / 100;
 
   return (
-    <div className="space-y-3">
-      <div className="space-y-1.5">
-        <Label htmlFor="arhtiya-name">{t("loanNameLabel")}</Label>
-        <Input
-          id="arhtiya-name"
-          placeholder={t("loanNamePlaceholder")}
-          value={form.name}
-          onChange={(e) => onChange({ ...form, name: e.target.value })}
-        />
-      </div>
-
-      <div className="space-y-1.5">
-        <Label htmlFor="arhtiya-merchant">{t("merchantAgentOptLabel")}</Label>
-        <Input
-          id="arhtiya-merchant"
-          placeholder={t("merchantAgentPlaceholder")}
-          value={form.merchantName}
-          onChange={(e) => onChange({ ...form, merchantName: e.target.value })}
-        />
-      </div>
-
-      <div className="space-y-1.5">
-        <FieldLabel htmlFor="arhtiya-principal" required>
-          {t("principalAmountLabel")}
-        </FieldLabel>
-        <MoneyInput
-          id="arhtiya-principal"
-          min="0.01"
-          value={form.principal}
-          onValueChange={handlePrincipalChange}
-        />
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-2">
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <DialogBody className="space-y-3">
         <div className="space-y-1.5">
-          <FieldLabel htmlFor="arhtiya-start" required>
-            {t("startDateLabel")}
+          <Label htmlFor="arhtiya-name">{t("loanNameLabel")}</Label>
+          <Input
+            id="arhtiya-name"
+            placeholder={t("loanNamePlaceholder")}
+            value={form.name}
+            onChange={(e) => onChange({ ...form, name: e.target.value })}
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="arhtiya-merchant">{t("merchantAgentOptLabel")}</Label>
+          <Input
+            id="arhtiya-merchant"
+            placeholder={t("merchantAgentPlaceholder")}
+            value={form.merchantName}
+            onChange={(e) => onChange({ ...form, merchantName: e.target.value })}
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <FieldLabel htmlFor="arhtiya-principal" required>
+            {t("principalAmountLabel")}
           </FieldLabel>
-          <Input
-            id="arhtiya-start"
-            type="date"
-            value={form.startDate}
-            onChange={(e) => handleStartChange(e.target.value)}
-          />
-        </div>
-        <div className="space-y-1.5">
-          <FieldLabel htmlFor="arhtiya-end" required>
-            {t("endSettlementDateLabel")}
-          </FieldLabel>
-          <Input
-            id="arhtiya-end"
-            type="date"
-            value={form.endDate}
-            onChange={(e) => handleEndChange(e.target.value)}
-          />
-        </div>
-      </div>
-      {!datesValid && form.startDate && form.endDate && (
-        <p className="text-xs text-loss">{t("arhtiyaDateOrderErr")}</p>
-      )}
-
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <Label htmlFor="arhtiya-rate">{t("annualRatePctLabel")}</Label>
-          <Input
-            id="arhtiya-rate"
-            type="number"
-            step="any"
-            min="0"
-            className="num"
-            placeholder={t("optionalOrAutoPlaceholder")}
-            value={form.annualInterestRate}
-            onChange={(e) => handleRateChange(e.target.value)}
-          />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="arhtiya-interest">{t("proRataInterestAmountLabel")}</Label>
           <MoneyInput
-            id="arhtiya-interest"
-            min="0"
-            value={form.interestAmount}
-            onValueChange={handleInterestAmountChange}
+            id="arhtiya-principal"
+            min="0.01"
+            value={form.principal}
+            onValueChange={handlePrincipalChange}
           />
         </div>
-      </div>
 
-      <div className="rounded-lg border border-primary/25 bg-primary/5 p-2.5 text-xs">
-        <div className="flex items-center justify-between gap-2">
-          <span className="flex items-center gap-1 font-medium text-muted-foreground">
-            <Percent className="size-3.5 text-primary" />
-            {formatLang(
-              `Exact ${days} ${days === 1 ? "day" : "days"} pro-rata interest`,
-              `ਠੀਕ ${days} ਦਿਨਾਂ ਦਾ ਵਿਆਜ`,
-              lang,
-            )}
-          </span>
-          <span className="num font-semibold text-primary">{money(parsedInterest)}</span>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <FieldLabel htmlFor="arhtiya-start" required>
+              {t("startDateLabel")}
+            </FieldLabel>
+            <Input
+              id="arhtiya-start"
+              type="date"
+              value={form.startDate}
+              onChange={(e) => handleStartChange(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <FieldLabel htmlFor="arhtiya-end" required>
+              {t("endSettlementDateLabel")}
+            </FieldLabel>
+            <Input
+              id="arhtiya-end"
+              type="date"
+              value={form.endDate}
+              onChange={(e) => handleEndChange(e.target.value)}
+            />
+          </div>
         </div>
-        <p className="mt-1 text-muted-foreground">
-          {formatLang("Total repayable:", "ਕੁੱਲ ਵਾਪਸੀ ਰਕਮ:", lang)}{" "}
-          <span className="num font-medium">{money(totalRepayable)}</span>
-        </p>
-      </div>
+        {!datesValid && form.startDate && form.endDate && (
+          <p className="text-xs text-loss">{t("arhtiyaDateOrderErr")}</p>
+        )}
 
-      <div className="space-y-1.5">
-        <FieldLabel htmlFor="arhtiya-account" required>
-          {t("depositPayAccountLabel")}
-        </FieldLabel>
-        <NativeSelect
-          id="arhtiya-account"
-          required
-          aria-required="true"
-          value={form.accountId}
-          onChange={(e) => onChange({ ...form, accountId: e.target.value })}
-        >
-          <option value="">{t("selectAccountOpt")}</option>
-          {selectableAccounts.map((acc) => (
-            <option key={acc.id} value={acc.id}>
-              {acc.name}
-            </option>
-          ))}
-        </NativeSelect>
-        <p className="text-xs text-muted-foreground">{t("arhtiyaDepositHelp")}</p>
-        {!accountValid && <p className="text-xs text-loss">{t("depositPayAccountReqErr")}</p>}
-      </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="arhtiya-rate">{t("annualRatePctLabel")}</Label>
+            <Input
+              id="arhtiya-rate"
+              type="number"
+              step="any"
+              min="0"
+              className="num"
+              placeholder={t("optionalOrAutoPlaceholder")}
+              value={form.annualInterestRate}
+              onChange={(e) => handleRateChange(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="arhtiya-interest">{t("proRataInterestAmountLabel")}</Label>
+            <MoneyInput
+              id="arhtiya-interest"
+              min="0"
+              value={form.interestAmount}
+              onValueChange={handleInterestAmountChange}
+            />
+          </div>
+        </div>
 
-      <div className="flex flex-wrap justify-end gap-2 pt-1 pb-10 sm:pb-6">
+        <div className="rounded-lg border border-primary/25 bg-primary/5 p-2.5 text-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1 font-medium text-muted-foreground">
+              <Percent className="size-3.5 text-primary" />
+              {formatLang(
+                `Exact ${days} ${days === 1 ? "day" : "days"} pro-rata interest`,
+                `ਠੀਕ ${days} ਦਿਨਾਂ ਦਾ ਵਿਆਜ`,
+                lang,
+              )}
+            </span>
+            <span className="num font-semibold text-primary">{money(parsedInterest)}</span>
+          </div>
+          <p className="mt-1 text-muted-foreground">
+            {formatLang("Total repayable:", "ਕੁੱਲ ਵਾਪਸੀ ਰਕਮ:", lang)}{" "}
+            <span className="num font-medium">{money(totalRepayable)}</span>
+          </p>
+        </div>
+
+        <div className="space-y-1.5">
+          <FieldLabel htmlFor="arhtiya-account" required>
+            {t("depositPayAccountLabel")}
+          </FieldLabel>
+          <NativeSelect
+            id="arhtiya-account"
+            required
+            aria-required="true"
+            value={form.accountId}
+            onChange={(e) => onChange({ ...form, accountId: e.target.value })}
+          >
+            <option value="">{t("selectAccountOpt")}</option>
+            {selectableAccounts.map((acc) => (
+              <option key={acc.id} value={acc.id}>
+                {acc.name}
+              </option>
+            ))}
+          </NativeSelect>
+          <p className="text-xs text-muted-foreground">{t("arhtiyaDepositHelp")}</p>
+          {!accountValid && <p className="text-xs text-loss">{t("depositPayAccountReqErr")}</p>}
+        </div>
+      </DialogBody>
+
+      <DialogFooter>
         {onCancel && (
           <Button type="button" variant="outline" onClick={onCancel}>
             {t("cancel")}
           </Button>
         )}
         <Button type="button" onClick={save} disabled={!canSave}>
-          {editId ? t("save") : t("addArhtiyaLoanBtn")}
+          {editId ? t("save") : t("addMerchantArhtiyaLoanBtn")}
         </Button>
-      </div>
+      </DialogFooter>
     </div>
   );
 }

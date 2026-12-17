@@ -1,7 +1,14 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -85,75 +92,77 @@ function Form({ expense, kind, onClose }: QuickReturn & { onClose: () => void })
       : validateReturn(data, expense, Number(amount), isSplit ? splitIndex : undefined);
 
   return (
-    <div className="space-y-4">
-      <p className="text-sm text-muted-foreground">
-        {expense.description} · <span className="num">{money(expense.amount)}</span> ·{" "}
-        {tf("leftToReturn", { amount: money(leftTotal) })}
-      </p>
-      {isSplit && (
+    <>
+      <DialogBody className="space-y-4">
+        <p className="text-sm text-muted-foreground">
+          {expense.description} · <span className="num">{money(expense.amount)}</span> ·{" "}
+          {tf("leftToReturn", { amount: money(leftTotal) })}
+        </p>
+        {isSplit && (
+          <div className="space-y-1.5">
+            <FieldLabel htmlFor="return-split" required>
+              {t("selectSplitReturn")}
+            </FieldLabel>
+            <NativeSelect
+              id="return-split"
+              value={String(splitIndex)}
+              onChange={(e) => {
+                const idx = Number(e.target.value);
+                setSplitIndex(idx);
+                setAmount(formatMoneyInput(splitRemainingList[idx] ?? 0));
+              }}
+            >
+              {returnableSplits.map(({ s, idx }) => (
+                <option key={`${s.categoryId}-${s.subcategoryId ?? ""}-${idx}`} value={idx}>
+                  {categoryLabel(data, s)} · {money(s.amount)} (
+                  {money(splitRemainingList[idx] ?? 0)} {t("leftSuffix")})
+                </option>
+              ))}
+            </NativeSelect>
+          </div>
+        )}
         <div className="space-y-1.5">
-          <FieldLabel htmlFor="return-split" required>
-            {t("selectSplitReturn")}
+          <FieldLabel htmlFor="return-amount" required>
+            {t("returnedAmountLabel")}
           </FieldLabel>
-          <NativeSelect
-            id="return-split"
-            value={String(splitIndex)}
-            onChange={(e) => {
-              const idx = Number(e.target.value);
-              setSplitIndex(idx);
-              setAmount(formatMoneyInput(splitRemainingList[idx] ?? 0));
-            }}
-          >
-            {returnableSplits.map(({ s, idx }) => (
-              <option key={`${s.categoryId}-${s.subcategoryId ?? ""}-${idx}`} value={idx}>
-                {categoryLabel(data, s)} · {money(s.amount)} ({money(splitRemainingList[idx] ?? 0)}{" "}
-                {t("leftSuffix")})
-              </option>
-            ))}
-          </NativeSelect>
+          <MoneyInput id="return-amount" min="0.01" value={amount} onValueChange={setAmount} />
         </div>
-      )}
-      <div className="space-y-1.5">
-        <FieldLabel htmlFor="return-amount" required>
-          {t("returnedAmountLabel")}
-        </FieldLabel>
-        <MoneyInput id="return-amount" min="0.01" value={amount} onValueChange={setAmount} />
-      </div>
-      <div className="grid grid-cols-[1fr_auto] gap-2">
+        <div className="grid grid-cols-[1fr_auto] gap-2">
+          <div className="space-y-1.5">
+            <FieldLabel htmlFor="return-date" required>
+              {t("date")}
+            </FieldLabel>
+            <Input
+              id="return-date"
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="return-time">{t("time")}</Label>
+            <Input
+              id="return-time"
+              type="time"
+              step={60}
+              value={time}
+              onChange={(e) => setTime(e.target.value)}
+              className="num w-[8.5rem]"
+            />
+          </div>
+        </div>
         <div className="space-y-1.5">
-          <FieldLabel htmlFor="return-date" required>
-            {t("date")}
-          </FieldLabel>
+          <Label htmlFor="return-comment">{t("comments")}</Label>
           <Input
-            id="return-date"
-            type="date"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
+            id="return-comment"
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+            placeholder={t("optionalNotePlaceholder")}
           />
         </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="return-time">{t("time")}</Label>
-          <Input
-            id="return-time"
-            type="time"
-            step={60}
-            value={time}
-            onChange={(e) => setTime(e.target.value)}
-            className="num w-[8.5rem]"
-          />
-        </div>
-      </div>
-      <div className="space-y-1.5">
-        <Label htmlFor="return-comment">{t("comments")}</Label>
-        <Input
-          id="return-comment"
-          value={comment}
-          onChange={(e) => setComment(e.target.value)}
-          placeholder={t("optionalNotePlaceholder")}
-        />
-      </div>
-      {error && <p className="text-sm text-loss">{translateErr(error)}</p>}
-      <div className="flex justify-end gap-2 pb-10 sm:pb-8">
+        {error && <p className="text-sm text-loss">{translateErr(error)}</p>}
+      </DialogBody>
+      <DialogFooter>
         <Button variant="outline" onClick={onClose}>
           {t("cancel")}
         </Button>
@@ -192,7 +201,7 @@ function Form({ expense, kind, onClose }: QuickReturn & { onClose: () => void })
         >
           {t("save")}
         </Button>
-      </div>
-    </div>
+      </DialogFooter>
+    </>
   );
 }

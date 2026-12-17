@@ -389,9 +389,13 @@ describe("Lent & Borrow exports, bottom + account pre-select, swipe-down, toast 
     expect(typeSelect.value).toBe("expense");
     expect(document.activeElement).not.toBe(typeSelect);
 
-    // Verify Save button row has bottom clearance classes
+    // Verify Save button row has sticky bottom clearance classes
     const saveBtn = screen.getByRole("button", { name: /^Save$/i });
-    expect(saveBtn.parentElement?.className).toContain("pb-10");
+    expect(saveBtn.parentElement?.className).toContain("sticky");
+    expect(saveBtn.parentElement?.className).toContain("bottom-0");
+    expect(saveBtn.parentElement?.className).toContain(
+      "pb-[max(1rem,env(safe-area-inset-bottom))]",
+    );
 
     // Trigger a toast and tap it to dismiss immediately
     toast.success("Transaction saved");

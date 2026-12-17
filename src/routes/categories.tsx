@@ -4,7 +4,14 @@ import { Plus, Printer, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { ReorderItems } from "@/components/finance/ReorderItems";
 import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
@@ -124,15 +131,12 @@ function Categories() {
           }
         }}
       >
-        <DialogContent
-          onOpenAutoFocus={(e) => e.preventDefault()}
-          className="max-h-[90vh] overflow-y-auto"
-        >
+        <DialogContent onOpenAutoFocus={(e) => e.preventDefault()}>
           <DialogHeader>
             <DialogTitle>{t("addCategoryBtn")}</DialogTitle>
           </DialogHeader>
           <form
-            className="space-y-3"
+            className="flex min-h-0 flex-1 flex-col overflow-hidden"
             onSubmit={(e) => {
               e.preventDefault();
               if (!name.trim()) return;
@@ -157,42 +161,44 @@ function Categories() {
               setAddOpen(false);
             }}
           >
-            <div className="space-y-2">
-              <FieldLabel htmlFor="new-category-name" required>
-                {t("category")}
-              </FieldLabel>
-              <Input
-                id="new-category-name"
-                aria-label="New category name"
-                value={name}
-                onChange={(e) => {
-                  const nextName = e.target.value;
-                  setName(nextName);
-                  if (!iconTouched) setIcon(suggestCategoryIcon(nextName));
-                }}
-                placeholder={t("newCategoryPlaceholder")}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label>{t("accountIcon")}</Label>
-              <IconPicker
-                value={icon}
-                onChange={(ic) => {
-                  setIcon(ic);
-                  setIconTouched(true);
-                }}
-                defaultTab="category"
-                compact
-              />
-            </div>
-            <div className="flex justify-end gap-2 pb-10 sm:pb-8">
+            <DialogBody className="space-y-3">
+              <div className="space-y-2">
+                <FieldLabel htmlFor="new-category-name" required>
+                  {t("category")}
+                </FieldLabel>
+                <Input
+                  id="new-category-name"
+                  aria-label="New category name"
+                  value={name}
+                  onChange={(e) => {
+                    const nextName = e.target.value;
+                    setName(nextName);
+                    if (!iconTouched) setIcon(suggestCategoryIcon(nextName));
+                  }}
+                  placeholder={t("newCategoryPlaceholder")}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>{t("accountIcon")}</Label>
+                <IconPicker
+                  value={icon}
+                  onChange={(ic) => {
+                    setIcon(ic);
+                    setIconTouched(true);
+                  }}
+                  defaultTab="category"
+                  compact
+                />
+              </div>
+            </DialogBody>
+            <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setAddOpen(false)}>
                 {t("cancel")}
               </Button>
               <Button type="submit" disabled={!name.trim()}>
                 <Plus className="size-4" /> {t("add")}
               </Button>
-            </div>
+            </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
@@ -425,81 +431,85 @@ function Categories() {
         }}
       />
       <Dialog open={!!selected} onOpenChange={(open) => !open && setSelected(null)}>
-        <DialogContent
-          onOpenAutoFocus={(e) => e.preventDefault()}
-          className="max-h-[90vh] overflow-y-auto"
-        >
+        <DialogContent onOpenAutoFocus={(e) => e.preventDefault()}>
           <DialogHeader>
             <DialogTitle>{t("categoryDetailsTitle")}</DialogTitle>
           </DialogHeader>
-          {data.categories
-            .filter((c) => c.id === selected)
-            .map((c) => (
-              <CategoryCard
-                key={c.id}
-                onReorderSub={(subcategories) => setCat(c.id, (x) => ({ ...x, subcategories }))}
-                cat={c}
-                onPrintPdf={() => void downloadCategoryPdf(data, c)}
-                onRename={(n) => setCat(c.id, (x) => ({ ...x, name: n }))}
-                onSetIcon={(ic) => setCat(c.id, (x) => ({ ...x, icon: ic }))}
-                onRenameSub={(sid, n) =>
-                  setCat(c.id, (x) => ({
-                    ...x,
-                    subcategories: x.subcategories.map((s) =>
-                      s.id === sid ? { ...s, name: n } : s,
-                    ),
-                  }))
-                }
-                onSetSubIcon={(sid, ic) =>
-                  setCat(c.id, (x) => ({
-                    ...x,
-                    subcategories: x.subcategories.map((s) =>
-                      s.id === sid ? { ...s, icon: ic } : s,
-                    ),
-                  }))
-                }
-                onAddSub={(n, ic) =>
-                  setCat(c.id, (x) => ({
-                    ...x,
-                    subcategories: [
-                      ...x.subcategories,
-                      { id: uid(), name: n, ...(ic ? { icon: ic } : {}) },
-                    ],
-                  }))
-                }
-                onRemoveSub={async (sid) => {
-                  if (used((s) => s.subcategoryId === sid)) {
-                    toast.error(t("subUsedErr"));
-                    return;
-                  }
-                  if (
-                    !(await ask({
-                      title: t("deleteSubTitle"),
-                      description: t("staysInTrash15Days"),
+          <DialogBody>
+            {data.categories
+              .filter((c) => c.id === selected)
+              .map((c) => (
+                <CategoryCard
+                  key={c.id}
+                  onReorderSub={(subcategories) => setCat(c.id, (x) => ({ ...x, subcategories }))}
+                  cat={c}
+                  onPrintPdf={() => void downloadCategoryPdf(data, c)}
+                  onRename={(n) => setCat(c.id, (x) => ({ ...x, name: n }))}
+                  onSetIcon={(ic) => setCat(c.id, (x) => ({ ...x, icon: ic }))}
+                  onRenameSub={(sid, n) =>
+                    setCat(c.id, (x) => ({
+                      ...x,
+                      subcategories: x.subcategories.map((s) =>
+                        s.id === sid ? { ...s, name: n } : s,
+                      ),
                     }))
-                  )
-                    return;
-                  update((d) => moveToTrash(d, "subcategory", sid));
-                  toast(t("subMovedToTrash"));
-                }}
-                onDelete={async () => {
-                  if (used((s) => s.categoryId === c.id)) {
-                    toast.error(t("catUsedErr"));
-                    return;
                   }
-                  if (
-                    !(await ask({
-                      title: tf("deleteCategoryTitle", { name: c.name }),
-                      description: t("staysInTrash15Days"),
+                  onSetSubIcon={(sid, ic) =>
+                    setCat(c.id, (x) => ({
+                      ...x,
+                      subcategories: x.subcategories.map((s) =>
+                        s.id === sid ? { ...s, icon: ic } : s,
+                      ),
                     }))
-                  )
-                    return;
-                  update((d) => moveToTrash(d, "category", c.id));
-                  toast(t("catMovedToTrash"));
-                  setSelected(null);
-                }}
-              />
-            ))}
+                  }
+                  onAddSub={(n, ic) =>
+                    setCat(c.id, (x) => ({
+                      ...x,
+                      subcategories: [
+                        ...x.subcategories,
+                        { id: uid(), name: n, ...(ic ? { icon: ic } : {}) },
+                      ],
+                    }))
+                  }
+                  onRemoveSub={async (sid) => {
+                    if (used((s) => s.subcategoryId === sid)) {
+                      toast.error(t("subUsedErr"));
+                      return;
+                    }
+                    if (
+                      !(await ask({
+                        title: t("deleteSubTitle"),
+                        description: t("staysInTrash15Days"),
+                      }))
+                    )
+                      return;
+                    update((d) => moveToTrash(d, "subcategory", sid));
+                    toast(t("subMovedToTrash"));
+                  }}
+                  onDelete={async () => {
+                    if (used((s) => s.categoryId === c.id)) {
+                      toast.error(t("catUsedErr"));
+                      return;
+                    }
+                    if (
+                      !(await ask({
+                        title: tf("deleteCategoryTitle", { name: c.name }),
+                        description: t("staysInTrash15Days"),
+                      }))
+                    )
+                      return;
+                    update((d) => moveToTrash(d, "category", c.id));
+                    toast(t("catMovedToTrash"));
+                    setSelected(null);
+                  }}
+                />
+              ))}
+          </DialogBody>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setSelected(null)}>
+              {t("close")}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </>

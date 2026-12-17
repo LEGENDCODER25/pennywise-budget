@@ -3,6 +3,28 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 const INTERACTIVE_SELECTOR =
   "button, a, input, select, textarea, label, [role='button'], [data-no-swipe-close]";
 
+function isScrollAreaScrolled(
+  target: EventTarget | null,
+  root: HTMLElement | null | undefined,
+): boolean {
+  if (root && root.scrollTop > 0) return true;
+  if (typeof HTMLElement !== "undefined" && target instanceof HTMLElement) {
+    let el: HTMLElement | null = target;
+    while (el) {
+      if (el.scrollTop > 0) return true;
+      if (el === root) break;
+      el = el.parentElement;
+    }
+  }
+  if (root) {
+    const scrollBodies = root.querySelectorAll<HTMLElement>("[data-modal-scroll-body]");
+    for (const body of scrollBodies) {
+      if (body.scrollTop > 0) return true;
+    }
+  }
+  return false;
+}
+
 export function useSwipeDownClose(
   onDismiss: () => void,
   scrollContainerRef?: RefObject<HTMLElement | null>,
@@ -17,6 +39,7 @@ export function useSwipeDownClose(
     startY: number;
     lastY: number;
     startTime: number;
+    startTarget: EventTarget | null;
   }>({
     source: null,
     mode: "handle",
@@ -25,6 +48,7 @@ export function useSwipeDownClose(
     startY: 0,
     lastY: 0,
     startTime: 0,
+    startTarget: null,
   });
   const onDismissRef = useRef(onDismiss);
   onDismissRef.current = onDismiss;
@@ -39,6 +63,7 @@ export function useSwipeDownClose(
     const shouldClose = wasEngaged && (deltaY >= 72 || (deltaY >= 40 && velocity > 0.45));
     s.source = null;
     s.engaged = false;
+    s.startTarget = null;
     setDragging(false);
     setDragY(0);
     if (shouldClose) {
@@ -55,11 +80,16 @@ export function useSwipeDownClose(
         if (dy < -6) {
           // Swiping up -> allow normal scrolling and cancel gesture
           s.source = null;
+          s.startTarget = null;
           return;
         }
         if (dy > 8 && dy > dx) {
-          if (s.mode === "content" && (scrollContainerRef?.current?.scrollTop ?? 0) > 0) {
+          if (
+            s.mode === "content" &&
+            isScrollAreaScrolled(s.startTarget, scrollContainerRef?.current)
+          ) {
             s.source = null;
+            s.startTarget = null;
             return;
           }
           s.engaged = true;
@@ -108,7 +138,13 @@ export function useSwipeDownClose(
   }, [finishDrag, scrollContainerRef]);
 
   const startDrag = useCallback(
-    (source: "pointer" | "touch", mode: "handle" | "content", clientX: number, clientY: number) => {
+    (
+      source: "pointer" | "touch",
+      mode: "handle" | "content",
+      clientX: number,
+      clientY: number,
+      startTarget: EventTarget | null,
+    ) => {
       const immediate = mode === "handle";
       stateRef.current = {
         source,
@@ -118,6 +154,7 @@ export function useSwipeDownClose(
         startY: clientY,
         lastY: clientY,
         startTime: Date.now(),
+        startTarget,
       };
       setDragging(immediate);
       setDragY(0);
@@ -132,10 +169,10 @@ export function useSwipeDownClose(
     if (target?.closest(INTERACTIVE_SELECTOR)) return;
     if (mode === "handle") {
       e.stopPropagation();
-    } else if ((scrollContainerRef?.current?.scrollTop ?? 0) > 0) {
+    } else if (isScrollAreaScrolled(e.target, scrollContainerRef?.current)) {
       return;
     }
-    startDrag("pointer", mode, e.clientX, e.clientY);
+    startDrag("pointer", mode, e.clientX, e.clientY, e.target);
   };
 
   const makeTouchStart = (mode: "handle" | "content") => (e: React.TouchEvent<HTMLElement>) => {
@@ -143,12 +180,12 @@ export function useSwipeDownClose(
     if (target?.closest(INTERACTIVE_SELECTOR)) return;
     if (mode === "handle") {
       e.stopPropagation();
-    } else if ((scrollContainerRef?.current?.scrollTop ?? 0) > 0) {
+    } else if (isScrollAreaScrolled(e.target, scrollContainerRef?.current)) {
       return;
     }
     const touch = e.touches[0];
     if (!touch) return;
-    startDrag("touch", mode, touch.clientX, touch.clientY);
+    startDrag("touch", mode, touch.clientX, touch.clientY, e.target);
   };
 
   return {

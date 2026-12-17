@@ -4,8 +4,10 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -94,56 +96,58 @@ export function PinVerifyDialog({
           {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
         <form
-          className="space-y-3"
+          className="flex min-h-0 flex-1 flex-col overflow-hidden"
           onSubmit={(e) => {
             e.preventDefault();
             void submit();
           }}
         >
-          {!hasPin && <p className="text-sm text-muted-foreground">{t("setPinBulkDesc")}</p>}
-          <div className="space-y-1.5">
-            <FieldLabel htmlFor="bulk-pin" required>
-              {t("fourDigitPin")}
-            </FieldLabel>
-            <Input
-              id="bulk-pin"
-              type="password"
-              inputMode="numeric"
-              maxLength={4}
-              pattern="\d{4}"
-              className="num"
-              autoFocus
-              value={pin}
-              onChange={(e) => {
-                setPin(e.target.value.replace(/\D/g, "").slice(0, 4));
-                if (err) setErr("");
-              }}
-              placeholder="••••"
-            />
-          </div>
-          {!hasPin && (
+          <DialogBody className="space-y-3">
+            {!hasPin && <p className="text-sm text-muted-foreground">{t("setPinBulkDesc")}</p>}
             <div className="space-y-1.5">
-              <FieldLabel htmlFor="bulk-confirm-pin" required>
-                {t("confirmFourDigitPin")}
+              <FieldLabel htmlFor="bulk-pin" required>
+                {t("fourDigitPin")}
               </FieldLabel>
               <Input
-                id="bulk-confirm-pin"
+                id="bulk-pin"
                 type="password"
                 inputMode="numeric"
                 maxLength={4}
                 pattern="\d{4}"
                 className="num"
-                value={confirmPin}
+                autoFocus
+                value={pin}
                 onChange={(e) => {
-                  setConfirmPin(e.target.value.replace(/\D/g, "").slice(0, 4));
+                  setPin(e.target.value.replace(/\D/g, "").slice(0, 4));
                   if (err) setErr("");
                 }}
                 placeholder="••••"
               />
             </div>
-          )}
-          {err && <p className="text-sm text-loss">{err}</p>}
-          <div className="flex justify-end gap-2 pt-1">
+            {!hasPin && (
+              <div className="space-y-1.5">
+                <FieldLabel htmlFor="bulk-confirm-pin" required>
+                  {t("confirmFourDigitPin")}
+                </FieldLabel>
+                <Input
+                  id="bulk-confirm-pin"
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={4}
+                  pattern="\d{4}"
+                  className="num"
+                  value={confirmPin}
+                  onChange={(e) => {
+                    setConfirmPin(e.target.value.replace(/\D/g, "").slice(0, 4));
+                    if (err) setErr("");
+                  }}
+                  placeholder="••••"
+                />
+              </div>
+            )}
+            {err && <p className="text-sm text-loss">{err}</p>}
+          </DialogBody>
+          <DialogFooter>
             <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>
               {t("cancel")}
             </Button>
@@ -156,7 +160,7 @@ export function PinVerifyDialog({
                 ? effectiveConfirmLabel
                 : tf("setPinAndPrefix", { action: effectiveConfirmLabel })}
             </Button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
