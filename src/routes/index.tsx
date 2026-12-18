@@ -262,7 +262,7 @@ function Dashboard() {
                         </div>
                         <Amount
                           value={accountBalance(data, a.id)}
-                          className="text-xs font-bold leading-none"
+                          className="text-xs font-bold leading-normal"
                         />
                       </Link>
                     </li>

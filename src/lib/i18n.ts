@@ -1372,6 +1372,14 @@ export function formatLang(en: string, pa: string, lang: Language): string {
   return en;
 }
 
+const BILINGUAL_PAIR_RE = /^(.+?)\s+·\s+([^\n]*[\u0A00-\u0A7F][^\n]*)$/;
+
+export function splitBilingual(text: string): { en: string; pa: string } | null {
+  const m = text.match(BILINGUAL_PAIR_RE);
+  if (!m) return null;
+  return { en: m[1]!, pa: m[2]! };
+}
+
 function interpolate(template: string, vars: Record<string, string | number>): string {
   return template.replace(/\{(\w+)\}/g, (_, k: string) =>
     vars[k] !== undefined ? String(vars[k]) : `{${k}}`,

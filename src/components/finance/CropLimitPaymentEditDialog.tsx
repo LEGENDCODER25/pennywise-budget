@@ -292,31 +292,32 @@ function CropLimitPaymentEditForm({
           </p>
         </div>
 
-        <div
-          className={`grid gap-3 ${payment.type === "transfer" ? "sm:grid-cols-2" : "sm:grid-cols-3"}`}
-        >
-          <div className="space-y-1.5">
-            <FieldLabel htmlFor="crop-edit-date" required>
-              {payment.type === "transfer" ? t("cropTransferDateLabel") : t("paymentDateLabel")}
-            </FieldLabel>
-            <Input
-              id="crop-edit-date"
-              type="date"
-              value={paymentDate}
-              onChange={(e) => setPaymentDate(e.target.value)}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="crop-edit-time">
-              {payment.type === "transfer" ? t("cropTransferTimeLabel") : t("paymentTimeLabel")}
-            </Label>
-            <Input
-              id="crop-edit-time"
-              type="time"
-              className="num"
-              value={paymentTime}
-              onChange={(e) => setPaymentTime(e.target.value)}
-            />
+        <div className="space-y-3">
+          <div className="flex flex-row items-end gap-3">
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <FieldLabel htmlFor="crop-edit-date" required>
+                {payment.type === "transfer" ? t("cropTransferDateLabel") : t("paymentDateLabel")}
+              </FieldLabel>
+              <Input
+                id="crop-edit-date"
+                type="date"
+                value={paymentDate}
+                onChange={(e) => setPaymentDate(e.target.value)}
+                className="w-full min-w-0"
+              />
+            </div>
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <Label htmlFor="crop-edit-time">
+                {payment.type === "transfer" ? t("cropTransferTimeLabel") : t("paymentTimeLabel")}
+              </Label>
+              <Input
+                id="crop-edit-time"
+                type="time"
+                className="num w-full min-w-0"
+                value={paymentTime}
+                onChange={(e) => setPaymentTime(e.target.value)}
+              />
+            </div>
           </div>
           {payment.type !== "transfer" && (
             <div className="space-y-1.5">

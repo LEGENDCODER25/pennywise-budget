@@ -149,8 +149,8 @@ function ArhtiyaRecordPaymentForm({ loan, onClose }: { loan: ArhtiyaLoan; onClos
           </p>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5">
+        <div className="flex flex-row items-end gap-3">
+          <div className="min-w-0 flex-1 space-y-1.5">
             <FieldLabel htmlFor="arhtiya-pay-date" required>
               {t("paymentDateLabel")}
             </FieldLabel>
@@ -159,14 +159,15 @@ function ArhtiyaRecordPaymentForm({ loan, onClose }: { loan: ArhtiyaLoan; onClos
               type="date"
               value={paymentDate}
               onChange={(e) => setPaymentDate(e.target.value)}
+              className="w-full min-w-0"
             />
           </div>
-          <div className="space-y-1.5">
+          <div className="min-w-0 flex-1 space-y-1.5">
             <Label htmlFor="arhtiya-pay-time">{t("paymentTimeLabel")}</Label>
             <Input
               id="arhtiya-pay-time"
               type="time"
-              className="num"
+              className="num w-full min-w-0"
               value={paymentTime}
               onChange={(e) => setPaymentTime(e.target.value)}
             />
@@ -400,8 +401,8 @@ function ArhtiyaPaymentEditForm({
           </p>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5">
+        <div className="flex flex-row items-end gap-3">
+          <div className="min-w-0 flex-1 space-y-1.5">
             <FieldLabel htmlFor="arhtiya-edit-date" required>
               {t("paymentDateLabel")}
             </FieldLabel>
@@ -410,14 +411,15 @@ function ArhtiyaPaymentEditForm({
               type="date"
               value={paymentDate}
               onChange={(e) => setPaymentDate(e.target.value)}
+              className="w-full min-w-0"
             />
           </div>
-          <div className="space-y-1.5">
+          <div className="min-w-0 flex-1 space-y-1.5">
             <Label htmlFor="arhtiya-edit-time">{t("paymentTimeLabel")}</Label>
             <Input
               id="arhtiya-edit-time"
               type="time"
-              className="num"
+              className="num w-full min-w-0"
               value={paymentTime}
               onChange={(e) => setPaymentTime(e.target.value)}
             />

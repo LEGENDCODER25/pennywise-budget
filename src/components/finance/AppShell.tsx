@@ -1,7 +1,8 @@
 import { Link, useMatches, useNavigate } from "@tanstack/react-router";
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { BarChart3, Home, Plus, Search, Settings, Trash2, Wallet, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { BilingualText } from "@/components/ui/bilingual-text";
 import { Input } from "@/components/ui/input";
 import {
   formatTxDateTime,
@@ -36,8 +37,12 @@ const NAV: { to: string; labelKey: DictKey }[] = [
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { data, ready, update } = useFinance();
-  const { t, tf } = useT();
+  const { t, tf, lang } = useT();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    document.documentElement.dataset["lang"] = lang;
+  }, [lang]);
   const matches = useMatches();
   const ask = useConfirm();
   const [adding, setAdding] = useState(false);
@@ -75,7 +80,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       results.transactions.length > 0);
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-screen" data-lang={lang}>
       <header className="sticky top-0 z-40 border-b border-border bg-paper/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-4">
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
@@ -316,8 +321,10 @@ function BottomNav({ onAdd }: { onAdd: () => void }) {
       className="flex flex-col items-center gap-0.5 py-2 text-[11px] text-muted-foreground"
       activeProps={{ className: "text-primary font-medium" }}
     >
-      <item.icon className="size-5" />
-      <span className="truncate max-w-full px-1">{t(item.labelKey)}</span>
+      <item.icon className="size-5 shrink-0" />
+      <span className="max-w-full whitespace-normal break-words px-0.5 text-center leading-snug line-clamp-2">
+        <BilingualText text={t(item.labelKey)} />
+      </span>
     </Link>
   );
   return (
@@ -355,10 +362,16 @@ export function PageTitle({
   return (
     <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
-        <h1 className="text-3xl font-semibold">{title}</h1>
-        {sub && <p className="mt-1 text-sm text-muted-foreground">{sub}</p>}
+        <h1 className="break-words text-3xl font-semibold leading-snug">
+          <BilingualText text={title} />
+        </h1>
+        {sub && (
+          <p className="mt-1 break-words text-sm leading-normal text-muted-foreground">
+            <BilingualText text={sub} stack={false} />
+          </p>
+        )}
       </div>
-      {action && <div className="flex shrink-0 flex-wrap gap-2">{action}</div>}
+      {action && <div className="flex min-w-0 shrink-0 flex-wrap gap-2">{action}</div>}
     </div>
   );
 }
@@ -375,8 +388,16 @@ export function Panel({
   style?: CSSProperties | undefined;
 }) {
   return (
-    <section className={`rounded-lg border border-border bg-card p-5 ${className}`} style={style}>
-      {title && <h2 className="mb-4 text-lg font-semibold">{title}</h2>}
+    <section
+      data-surface="panel"
+      className={`rounded-lg border border-border bg-card p-5 ${className}`}
+      style={style}
+    >
+      {title && (
+        <h2 className="mb-4 break-words text-lg font-semibold leading-snug">
+          <BilingualText text={title} />
+        </h2>
+      )}
       {children}
     </section>
   );

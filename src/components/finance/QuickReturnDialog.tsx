@@ -127,8 +127,8 @@ function Form({ expense, kind, onClose }: QuickReturn & { onClose: () => void })
           </FieldLabel>
           <MoneyInput id="return-amount" min="0.01" value={amount} onValueChange={setAmount} />
         </div>
-        <div className="grid grid-cols-[1fr_auto] gap-2">
-          <div className="space-y-1.5">
+        <div className="flex flex-row items-end gap-3">
+          <div className="min-w-0 flex-1 space-y-1.5">
             <FieldLabel htmlFor="return-date" required>
               {t("date")}
             </FieldLabel>
@@ -137,9 +137,10 @@ function Form({ expense, kind, onClose }: QuickReturn & { onClose: () => void })
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
+              className="w-full min-w-0"
             />
           </div>
-          <div className="space-y-1.5">
+          <div className="min-w-0 flex-1 space-y-1.5">
             <Label htmlFor="return-time">{t("time")}</Label>
             <Input
               id="return-time"
@@ -147,7 +148,7 @@ function Form({ expense, kind, onClose }: QuickReturn & { onClose: () => void })
               step={60}
               value={time}
               onChange={(e) => setTime(e.target.value)}
-              className="num w-[8.5rem]"
+              className="num w-full min-w-0"
             />
           </div>
         </div>

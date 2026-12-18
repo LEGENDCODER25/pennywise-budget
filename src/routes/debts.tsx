@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Check, Handshake, Landmark, Plus, Printer, Sprout } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
+import { BilingualText } from "@/components/ui/bilingual-text";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -153,7 +154,7 @@ function Debts() {
         : t("debtsSubArhtiya");
 
   const tabClass = (active: boolean) =>
-    `inline-flex items-center gap-1.5 rounded-md border-2 px-3.5 py-2 text-sm font-semibold transition ${
+    `inline-flex min-w-0 items-center gap-1.5 whitespace-normal break-words text-left leading-snug rounded-md border-2 px-3.5 py-2 text-sm font-semibold transition ${
       active
         ? "border-transparent bg-gradient-to-r from-slate-800 via-blue-900 to-sky-900 text-white shadow-sm"
         : "border-slate-600 bg-slate-200 font-semibold text-slate-900 hover:bg-slate-300 dark:border-slate-400 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
@@ -208,7 +209,10 @@ function Debts() {
             onClick={() => setSection("crop")}
             className={tabClass(section === "crop")}
           >
-            <Sprout className="size-4 shrink-0" /> {t("tabCropLimit")} ({activeCropCount})
+            <Sprout className="size-4 shrink-0" />{" "}
+            <span className="min-w-0">
+              <BilingualText text={t("tabCropLimit")} /> ({activeCropCount})
+            </span>
           </button>
           <button
             type="button"
@@ -217,7 +221,10 @@ function Debts() {
             onClick={() => setSection("standard")}
             className={tabClass(section === "standard")}
           >
-            <Landmark className="size-4 shrink-0" /> {t("tabStandardDebt")} ({standardCount})
+            <Landmark className="size-4 shrink-0" />{" "}
+            <span className="min-w-0">
+              <BilingualText text={t("tabStandardDebt")} /> ({standardCount})
+            </span>
           </button>
           <button
             type="button"
@@ -226,7 +233,10 @@ function Debts() {
             onClick={() => setSection("arhtiya")}
             className={tabClass(section === "arhtiya")}
           >
-            <Handshake className="size-4 shrink-0" /> {t("tabArhtiyaLoan")} ({arhtiyaCount})
+            <Handshake className="size-4 shrink-0" />{" "}
+            <span className="min-w-0">
+              <BilingualText text={t("tabArhtiyaLoan")} /> ({arhtiyaCount})
+            </span>
           </button>
         </div>
         {section === defaultTab ? (
@@ -258,10 +268,10 @@ function Debts() {
           data-testid="debts-section-header"
           className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 px-3.5 py-2.5"
         >
-          <div className="flex items-center gap-2 text-sm font-semibold">
-            {activeTabMeta.icon}
-            <span>
-              {activeTabMeta.label} ({activeTabMeta.count})
+          <div className="flex min-w-0 items-center gap-2 text-sm font-semibold leading-snug">
+            <span className="shrink-0">{activeTabMeta.icon}</span>
+            <span className="min-w-0 break-words">
+              <BilingualText text={activeTabMeta.label} /> ({activeTabMeta.count})
             </span>
           </div>
           <Button type="button" size="sm" onClick={activeTabMeta.onAdd}>

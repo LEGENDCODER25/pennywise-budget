@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, ImagePlus, Plus, Receipt, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { resizeReceiptToDataUrl } from "@/lib/account-icons";
+import { BilingualText } from "@/components/ui/bilingual-text";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -545,6 +546,25 @@ function TxForm({
   return (
     <div ref={formRef} className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <DialogBody className="space-y-4">
+        <div
+          className="flex flex-col items-center border-0 bg-transparent p-0 py-1 text-center shadow-none"
+          data-testid="tx-amount-section"
+        >
+          <FieldLabel
+            htmlFor="tx-amount"
+            required
+            className="justify-center text-xs font-medium uppercase tracking-wider text-muted-foreground"
+          >
+            {t("totalAmount")}
+          </FieldLabel>
+          <MoneyInput
+            id="tx-amount"
+            min="0"
+            value={amount}
+            onValueChange={handleTotalAmountChange}
+            className="mt-1 h-auto w-full border-0 bg-transparent px-0 py-1 text-center text-4xl font-bold tracking-tight shadow-none ring-0 focus-visible:ring-0 focus-visible:outline-hidden sm:text-5xl"
+          />
+        </div>
         <div className="space-y-1.5">
           <FieldLabel htmlFor="tx-type" required>
             {t("transactionType")}
@@ -564,20 +584,12 @@ function TxForm({
             ))}
           </NativeSelect>
         </div>
-        <div className="space-y-1.5" data-testid="tx-amount-section">
-          <FieldLabel htmlFor="tx-amount" required>
-            {t("totalAmount")}
-          </FieldLabel>
-          <MoneyInput
-            id="tx-amount"
-            min="0"
-            value={amount}
-            onValueChange={handleTotalAmountChange}
-          />
-        </div>
         <div className="grid gap-3 sm:grid-cols-2" data-testid="tx-core-section">
-          <div className="grid grid-cols-[1fr_auto] gap-2">
-            <div className="space-y-1.5">
+          <div
+            className="flex flex-row items-end gap-3 sm:col-span-2"
+            data-testid="tx-datetime-row"
+          >
+            <div className="min-w-0 flex-1 space-y-1.5">
               <FieldLabel htmlFor="tx-date" required>
                 {t("date")}
               </FieldLabel>
@@ -586,9 +598,10 @@ function TxForm({
                 type="date"
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
+                className="w-full min-w-0"
               />
             </div>
-            <div className="space-y-1.5">
+            <div className="min-w-0 flex-1 space-y-1.5">
               <Label htmlFor="tx-time">{t("time")}</Label>
               <Input
                 id="tx-time"
@@ -596,15 +609,15 @@ function TxForm({
                 step={60}
                 value={time}
                 onChange={(e) => setTime(e.target.value)}
-                className="num w-[8.5rem]"
+                className="num w-full min-w-0"
               />
             </div>
           </div>
           <div
             data-testid="account-split-section"
-            className={`space-y-1.5 ${canSplitAccount && accountSplit ? "sm:col-span-2 rounded-md border border-border p-3" : ""}`}
+            className={`min-w-0 space-y-1.5 sm:col-span-2 ${canSplitAccount && accountSplit ? "rounded-md border border-border p-3" : ""}`}
           >
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <FieldLabel
                 htmlFor={canSplitAccount && accountSplit ? undefined : "tx-account"}
                 required
@@ -615,7 +628,7 @@ function TxForm({
                 <div
                   role="group"
                   aria-label={t("accountSplitModeAria")}
-                  className="grid grid-cols-2 gap-1 rounded-md bg-muted p-0.5 text-xs"
+                  className="grid max-w-full grid-cols-2 gap-1 rounded-md bg-muted p-0.5 text-xs"
                 >
                   <Button
                     type="button"
@@ -673,12 +686,13 @@ function TxForm({
                         key={r.key}
                         className={`grid gap-2 rounded-md border border-border p-2 ${
                           kind === "income"
-                            ? "grid-cols-[1fr_4.75rem_7rem_auto]"
-                            : "grid-cols-[1fr_7.5rem_auto]"
+                            ? "grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)_auto] sm:grid-cols-[1fr_4.75rem_7rem_auto]"
+                            : "grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[1fr_7.5rem_auto]"
                         }`}
                       >
                         <NativeSelect
                           aria-label={`Split account ${i + 1}`}
+                          className="col-span-full min-w-0 sm:col-span-1"
                           value={r.accountId}
                           onChange={(e) => setAccountRow(r.key, { accountId: e.target.value })}
                         >
@@ -829,7 +843,7 @@ function TxForm({
                 <div
                   role="group"
                   aria-label={t("creditCardPaymentModeAria")}
-                  className="grid grid-cols-2 gap-1 rounded-md bg-muted p-0.5 text-xs"
+                  className="grid w-full grid-cols-1 gap-1 rounded-md bg-muted p-0.5 text-xs sm:w-auto sm:grid-cols-2"
                 >
                   <Button
                     type="button"
@@ -1041,7 +1055,7 @@ function TxForm({
           {!noCats && (
             <div className="space-y-1.5 sm:col-span-2">
               <Label>{t("directionOverride")}</Label>
-              <div className="grid grid-cols-3 gap-1 rounded-md bg-muted p-1">
+              <div className="grid grid-cols-1 gap-1 rounded-md bg-muted p-1 sm:grid-cols-3">
                 {(["", "credit", "debit"] as const).map((d) => (
                   <Button
                     key={d}
@@ -1061,7 +1075,7 @@ function TxForm({
               </div>
             </div>
           )}
-          <div className="flex items-center justify-between sm:col-span-2">
+          <div className="flex items-center justify-between gap-2 sm:col-span-2">
             <Label htmlFor="tx-include">{t("includeInTotal")}</Label>
             <Switch id="tx-include" checked={includeInTotal} onCheckedChange={setInclude} />
           </div>
@@ -1069,12 +1083,12 @@ function TxForm({
 
         {!noCats && (
           <div className="border-t border-border pt-3" data-testid="tx-category-section">
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <span className="text-sm font-medium">
-                {t("categoryAndSubcategory")}
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <span className="min-w-0 text-sm font-medium leading-normal">
+                <BilingualText text={t("categoryAndSubcategory")} />
                 <RequiredMark />
               </span>
-              <div className="grid grid-cols-2 gap-1 rounded-md bg-muted p-0.5 text-xs">
+              <div className="grid max-w-full grid-cols-2 gap-1 rounded-md bg-muted p-0.5 text-xs">
                 <Button
                   type="button"
                   size="sm"
@@ -1326,13 +1340,15 @@ function TxForm({
             type="button"
             aria-expanded={advancedOpen}
             onClick={() => setAdvancedOpen((o) => !o)}
-            className="flex w-full items-center justify-between rounded-md border border-border bg-muted/40 px-3 py-2 text-left text-sm font-medium transition-colors hover:bg-muted/70"
+            className="flex w-full items-center justify-between gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-left text-sm font-medium leading-normal transition-colors hover:bg-muted/70"
           >
-            <span>{t("advancedOptions")}</span>
+            <span className="min-w-0 break-words">
+              <BilingualText text={t("advancedOptions")} />
+            </span>
             {advancedOpen ? (
-              <ChevronDown className="size-4 text-muted-foreground" />
+              <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
             ) : (
-              <ChevronRight className="size-4 text-muted-foreground" />
+              <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
             )}
           </button>
           {advancedOpen && (

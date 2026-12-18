@@ -335,7 +335,7 @@ function Settings() {
           <div
             role="group"
             aria-label="Accounts and categories preset mode"
-            className="grid w-full max-w-md grid-cols-3 gap-1 rounded-md bg-muted p-1"
+            className="grid w-full max-w-lg grid-cols-1 gap-1 rounded-md bg-muted p-1 sm:grid-cols-3"
           >
             {(
               [

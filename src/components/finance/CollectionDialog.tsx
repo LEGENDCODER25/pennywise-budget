@@ -101,8 +101,8 @@ function CollectionForm({ loan, onClose }: { loan: CollectTarget; onClose: () =>
         <p className="font-medium">
           {target.borrower} · <span className="num">{money(pending)}</span> {t("pendingWord")}
         </p>
-        <div className="grid grid-cols-[1fr_auto] gap-2">
-          <div className="space-y-1.5">
+        <div className="flex flex-row items-end gap-3">
+          <div className="min-w-0 flex-1 space-y-1.5">
             <FieldLabel htmlFor="collection-date" required>
               {t("date")}
             </FieldLabel>
@@ -111,9 +111,10 @@ function CollectionForm({ loan, onClose }: { loan: CollectTarget; onClose: () =>
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
+              className="w-full min-w-0"
             />
           </div>
-          <div className="space-y-1.5">
+          <div className="min-w-0 flex-1 space-y-1.5">
             <Label htmlFor="collection-time">{t("time")}</Label>
             <Input
               id="collection-time"
@@ -121,7 +122,7 @@ function CollectionForm({ loan, onClose }: { loan: CollectTarget; onClose: () =>
               step={60}
               value={time}
               onChange={(e) => setTime(e.target.value)}
-              className="num w-[8.5rem]"
+              className="num w-full min-w-0"
             />
           </div>
         </div>
@@ -279,8 +280,8 @@ function CollectTotalForm({
             ))}
           </ul>
         </div>
-        <div className="grid grid-cols-[1fr_auto] gap-2">
-          <div className="space-y-1.5">
+        <div className="flex flex-row items-end gap-3" data-testid="collect-all-datetime-row">
+          <div className="min-w-0 flex-1 space-y-1.5">
             <FieldLabel htmlFor="collect-all-date" required>
               {t("date")}
             </FieldLabel>
@@ -289,9 +290,10 @@ function CollectTotalForm({
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
+              className="w-full min-w-0"
             />
           </div>
-          <div className="space-y-1.5">
+          <div className="min-w-0 flex-1 space-y-1.5">
             <Label htmlFor="collect-all-time">{t("time")}</Label>
             <Input
               id="collect-all-time"
@@ -299,7 +301,7 @@ function CollectTotalForm({
               step={60}
               value={time}
               onChange={(e) => setTime(e.target.value)}
-              className="num w-[8.5rem]"
+              className="num w-full min-w-0"
             />
           </div>
         </div>

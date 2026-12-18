@@ -1,10 +1,15 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import type { ComponentType, ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ConfirmProvider } from "@/components/finance/ConfirmDialog";
+import { BilingualText } from "@/components/ui/bilingual-text";
+import { Button } from "@/components/ui/button";
 import { Route as TransactionsRoute } from "@/routes/transactions";
 import { emptyData, setActiveCurrency, type FinanceData } from "@/lib/finance";
 import { FinanceProvider } from "@/lib/finance-store";
+import { splitBilingual } from "@/lib/i18n";
 
 vi.mock("@tanstack/react-router", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@tanstack/react-router")>();
@@ -22,7 +27,7 @@ const TransactionsPage = TransactionsRoute.options.component as ComponentType;
 TransactionsRoute.useSearch = (() => ({ account: "", category: "", tag: "" })) as never;
 TransactionsRoute.useNavigate = (() => () => undefined) as never;
 
-function seedLayoutData(language: "en" | "pa" = "en"): FinanceData {
+function seedLayoutData(language: "en" | "pa" | "both" = "en"): FinanceData {
   return {
     ...emptyData(),
     settings: { ...emptyData().settings, language, currency: "USD" },
@@ -74,14 +79,14 @@ function seedLayoutData(language: "en" | "pa" = "en"): FinanceData {
   };
 }
 
-describe("Transaction Form Reorder & Collapsible Advanced Options", () => {
+describe("Transaction Form Layout, Border Hierarchy & Bilingual Wrapping", () => {
   beforeEach(() => {
     localStorage.clear();
     setActiveCurrency("USD");
     vi.clearAllMocks();
   });
 
-  it("places Amount right under Type, Category & Subcategory before Advanced Options, and collapses Advanced Options on new transactions", async () => {
+  it("places borderless bold Amount at the very top, side-by-side Date & Time, Category & Subcategory before Advanced Options, and collapses Advanced Options on new transactions", async () => {
     localStorage.setItem("ledgerly:data:v1", JSON.stringify(seedLayoutData("en")));
 
     render(
@@ -95,18 +100,22 @@ describe("Transaction Form Reorder & Collapsible Advanced Options", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Add transaction/i }));
     const dialog = await screen.findByRole("dialog");
 
-    const typeSelect = within(dialog).getByLabelText(/Transaction type/i);
     const amountSection = within(dialog).getByTestId("tx-amount-section");
+    const amountInput = within(dialog).getByLabelText(/Total amount/i);
+    const typeSelect = within(dialog).getByLabelText(/Transaction type/i);
+    const dateTimeRow = within(dialog).getByTestId("tx-datetime-row");
+    const dateInput = within(dialog).getByLabelText(/^Date/i);
+    const timeInput = within(dialog).getByLabelText(/^Time$/i);
     const coreSection = within(dialog).getByTestId("tx-core-section");
     const catSection = within(dialog).getByTestId("tx-category-section");
     const advSection = within(dialog).getByTestId("advanced-options-section");
 
-    // Verify exact top-to-bottom DOM order: Type -> Amount -> Core -> Category & Subcategory -> Advanced Options
+    // Verify exact top-to-bottom DOM order: Amount (top) -> Type -> Core -> Category & Subcategory -> Advanced Options
     expect(
-      typeSelect.compareDocumentPosition(amountSection) & Node.DOCUMENT_POSITION_FOLLOWING,
+      amountSection.compareDocumentPosition(typeSelect) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
-      amountSection.compareDocumentPosition(coreSection) & Node.DOCUMENT_POSITION_FOLLOWING,
+      typeSelect.compareDocumentPosition(coreSection) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
       coreSection.compareDocumentPosition(catSection) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -115,6 +124,25 @@ describe("Transaction Form Reorder & Collapsible Advanced Options", () => {
       catSection.compareDocumentPosition(advSection) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(within(catSection).getByText(/Category & Subcategory/i)).toBeInTheDocument();
+
+    // Amount section & input are borderless, transparent, and bold
+    expect(amountSection.className).toContain("border-0");
+    expect(amountSection.className).toContain("bg-transparent");
+    expect(amountSection.className).toContain("shadow-none");
+    expect(amountInput.className).toContain("border-0");
+    expect(amountInput.className).toContain("bg-transparent");
+    expect(amountInput.className).toContain("font-bold");
+    expect(amountInput.className).toContain("text-4xl");
+
+    // Date & Time inputs sit side-by-side in an equal-width flex row with gap and min-w-0
+    expect(dateTimeRow.className).toContain("flex-row");
+    expect(dateTimeRow.className).toContain("gap-3");
+    expect(dateInput.parentElement?.className).toContain("flex-1");
+    expect(dateInput.parentElement?.className).toContain("min-w-0");
+    expect(timeInput.parentElement?.className).toContain("flex-1");
+    expect(timeInput.parentElement?.className).toContain("min-w-0");
+    expect(dateInput.className).toContain("min-w-0");
+    expect(timeInput.className).toContain("min-w-0");
 
     // Collapsed by default when adding a new transaction
     const advBtn = within(advSection).getByRole("button", { name: /Advanced Options/i });
@@ -195,5 +223,60 @@ describe("Transaction Form Reorder & Collapsible Advanced Options", () => {
     fireEvent.click(paAdvBtn);
     expect(paAdvBtn).toHaveAttribute("aria-expanded", "true");
     expect(within(paDialog).getByLabelText(/ਟਿੱਪਣੀ \/ ਨੋਟਸ/i)).toBeInTheDocument();
+  });
+
+  it("wraps and stacks English + Punjabi bilingual labels cleanly without overflowing or clipping", async () => {
+    expect(splitBilingual("Checking · 2 transactions")).toBeNull();
+    expect(splitBilingual("Add transaction · ਲੈਣ-ਦੇਣ ਸ਼ਾਮਲ ਕਰੋ")).toEqual({
+      en: "Add transaction",
+      pa: "ਲੈਣ-ਦੇਣ ਸ਼ਾਮਲ ਕਰੋ",
+    });
+
+    const { container } = render(
+      <div>
+        <Button type="button">Add transaction · ਲੈਣ-ਦੇਣ ਸ਼ਾਮਲ ਕਰੋ</Button>
+        <BilingualText text="Category & Subcategory · ਸ਼੍ਰੇਣੀ ਅਤੇ ਉਪ-ਸ਼੍ਰੇਣੀ" />
+      </div>,
+    );
+
+    const btn = within(container).getByRole("button", { name: /Add transaction/i });
+    expect(btn.className).toContain("whitespace-normal");
+    expect(btn.className).toContain("break-words");
+    expect(btn.className).not.toContain("whitespace-nowrap");
+
+    // Longer bilingual labels stack Punjabi cleanly underneath English
+    const stackedEn = within(container).getByText("Add transaction");
+    const stackedPa = within(container).getByText("ਲੈਣ-ਦੇਣ ਸ਼ਾਮਲ ਕਰੋ");
+    expect(stackedEn.parentElement?.className).toContain("flex-col");
+    expect(stackedEn.className).toContain("break-words");
+    expect(stackedPa.className).toContain("break-words");
+    expect(stackedPa.className).toContain("leading-normal");
+
+    // Both mode in TransactionForm renders wrap-friendly labels and sets data-lang
+    cleanup();
+    localStorage.setItem("ledgerly:data:v1", JSON.stringify(seedLayoutData("both")));
+    render(
+      <FinanceProvider>
+        <ConfirmProvider>
+          <TransactionsPage />
+        </ConfirmProvider>
+      </FinanceProvider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /Add transaction/i }));
+    const bothDialog = await screen.findByRole("dialog");
+    expect(within(bothDialog).getByText("Category & Subcategory")).toBeInTheDocument();
+    expect(within(bothDialog).getByText("ਸ਼੍ਰੇਣੀ ਅਤੇ ਉਪ-ਸ਼੍ਰੇਣੀ")).toBeInTheDocument();
+  });
+
+  it("defines darker outer borders and lighter nested border hierarchy in global CSS", () => {
+    const css = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8");
+    expect(css).toContain("--border: oklch(0.54 0.03 250);");
+    expect(css).toContain("--border-nested: oklch(0.72 0.022 248);");
+    expect(css).toContain("--border-nested-deep: oklch(0.81 0.016 248);");
+    expect(css).toContain(
+      ':is([data-surface="panel"], [role="dialog"], [role="alertdialog"], .border)',
+    );
+    expect(css).toContain("--color-border: var(--border-nested);");
+    expect(css).toContain("--color-border: var(--border-nested-deep);");
   });
 });

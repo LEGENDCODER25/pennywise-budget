@@ -1,5 +1,7 @@
 import type { ComponentProps, ReactNode } from "react";
 import { Label } from "@/components/ui/label";
+import { renderBilingualChildren } from "@/components/ui/bilingual-text";
+import { cn } from "@/lib/utils";
 
 export function RequiredMark() {
   return (
@@ -12,11 +14,12 @@ export function RequiredMark() {
 export function FieldLabel({
   children,
   required,
+  className,
   ...props
 }: ComponentProps<typeof Label> & { children: ReactNode; required?: boolean }) {
   return (
-    <Label {...props}>
-      {children}
+    <Label className={cn("inline-flex flex-wrap items-baseline gap-x-0.5", className)} {...props}>
+      {renderBilingualChildren(children)}
       {required && <RequiredMark />}
     </Label>
   );

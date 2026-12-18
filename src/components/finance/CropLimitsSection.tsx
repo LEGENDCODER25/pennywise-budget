@@ -989,8 +989,8 @@ function CropLimitActionForm({
 
         {kind === "transfer" ? (
           <>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
+            <div className="flex flex-row items-end gap-3">
+              <div className="min-w-0 flex-1 space-y-1.5">
                 <FieldLabel htmlFor="crop-action-date" required>
                   {t("cropTransferDateLabel")}
                 </FieldLabel>
@@ -999,14 +999,15 @@ function CropLimitActionForm({
                   type="date"
                   value={paymentDate}
                   onChange={(e) => setPaymentDate(e.target.value)}
+                  className="w-full min-w-0"
                 />
               </div>
-              <div className="space-y-1.5">
+              <div className="min-w-0 flex-1 space-y-1.5">
                 <Label htmlFor="crop-action-time">{t("cropTransferTimeLabel")}</Label>
                 <Input
                   id="crop-action-time"
                   type="time"
-                  className="num"
+                  className="num w-full min-w-0"
                   value={paymentTime}
                   onChange={(e) => setPaymentTime(e.target.value)}
                 />
@@ -1081,27 +1082,30 @@ function CropLimitActionForm({
           </>
         ) : (
           <>
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div className="space-y-1.5">
-                <FieldLabel htmlFor="crop-action-date" required>
-                  {t("paymentDateLabel")}
-                </FieldLabel>
-                <Input
-                  id="crop-action-date"
-                  type="date"
-                  value={paymentDate}
-                  onChange={(e) => handleDateChange(e.target.value)}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="crop-action-time">{t("paymentTimeLabel")}</Label>
-                <Input
-                  id="crop-action-time"
-                  type="time"
-                  className="num"
-                  value={paymentTime}
-                  onChange={(e) => setPaymentTime(e.target.value)}
-                />
+            <div className="space-y-3">
+              <div className="flex flex-row items-end gap-3">
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <FieldLabel htmlFor="crop-action-date" required>
+                    {t("paymentDateLabel")}
+                  </FieldLabel>
+                  <Input
+                    id="crop-action-date"
+                    type="date"
+                    value={paymentDate}
+                    onChange={(e) => handleDateChange(e.target.value)}
+                    className="w-full min-w-0"
+                  />
+                </div>
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <Label htmlFor="crop-action-time">{t("paymentTimeLabel")}</Label>
+                  <Input
+                    id="crop-action-time"
+                    type="time"
+                    className="num w-full min-w-0"
+                    value={paymentTime}
+                    onChange={(e) => setPaymentTime(e.target.value)}
+                  />
+                </div>
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="crop-action-tf">{t("timeframeBasisLabel")}</Label>
