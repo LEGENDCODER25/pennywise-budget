@@ -1,11 +1,15 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import {
+  Check,
   Download,
   FileSpreadsheet,
   FileUp,
   FolderOpen,
+  Home,
   Lock,
+  Palette,
+  RotateCcw,
   Trash2,
   Upload,
   X,
@@ -47,6 +51,17 @@ import {
 } from "@/lib/finance";
 import { useFinance } from "@/lib/finance-store";
 import { useT } from "@/lib/i18n";
+import {
+  applyThemeCssVars,
+  DEFAULT_THEME_PREFERENCE,
+  getThemeSurfaceTokens,
+  isLightThemeColor,
+  normalizeHexColor,
+  resolveThemeFromSettings,
+  THEME_PRESETS,
+  writeStoredTheme,
+  type ThemePreference,
+} from "@/lib/theme-colors";
 
 export const Route = createFileRoute("/settings")({
   head: () => ({
@@ -248,6 +263,114 @@ function Settings() {
   };
 
   const currentCurrency = currencyInfo(data.settings.currency);
+  const currentTheme = resolveThemeFromSettings(data.settings);
+
+  const commitTheme = (next: ThemePreference) => {
+    const saved = writeStoredTheme(next);
+    applyThemeCssVars(saved);
+    update((d) => ({
+      ...d,
+      settings: {
+        ...d.settings,
+        themeColor: saved.primaryColor,
+        themeSeparate: saved.separate,
+        dashboardCardColor: saved.dashboardCardColor,
+        selectedTabColor: saved.selectedTabColor,
+      },
+    }));
+  };
+
+  const resetTheme = () => {
+    writeStoredTheme(DEFAULT_THEME_PREFERENCE);
+    applyThemeCssVars(DEFAULT_THEME_PREFERENCE);
+    update((d) => {
+      const {
+        themeColor: _tc,
+        themeSeparate: _ts,
+        dashboardCardColor: _dc,
+        selectedTabColor: _sc,
+        ...rest
+      } = d.settings;
+      return { ...d, settings: rest };
+    });
+    toast.success(t("themeResetToast"));
+  };
+
+  const renderColorSelector = ({
+    id,
+    label,
+    value,
+    onChange,
+  }: {
+    id: string;
+    label: string;
+    value: string;
+    onChange: (hex: string) => void;
+  }) => {
+    const normalized = normalizeHexColor(value);
+    const lightContrast = isLightThemeColor(normalized);
+    return (
+      <div className="space-y-2.5 rounded-lg border border-border bg-muted/25 p-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Label htmlFor={id} className="text-sm font-semibold">
+            {label}
+          </Label>
+          <span className="text-xs text-muted-foreground">
+            {lightContrast ? t("themeAutoContrastDark") : t("themeAutoContrastLight")}
+          </span>
+        </div>
+        <div className="flex flex-wrap gap-2" role="group" aria-label={label}>
+          {THEME_PRESETS.map((preset) => {
+            const active = normalized === preset.color;
+            const tokens = getThemeSurfaceTokens(preset.color);
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                aria-label={t(preset.labelKey)}
+                aria-pressed={active}
+                onClick={() => onChange(preset.color)}
+                className={`inline-flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-all ${
+                  active
+                    ? "border-foreground bg-card ring-2 ring-foreground/20"
+                    : "border-border bg-card hover:bg-muted/60"
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className="flex size-4 shrink-0 items-center justify-center rounded-sm border border-black/20"
+                  style={{ backgroundColor: preset.color, color: tokens.fg }}
+                >
+                  {active && <Check className="size-3 stroke-[3]" />}
+                </span>
+                <span>{t(preset.labelKey)}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex flex-wrap items-center gap-3 pt-1">
+          <label
+            htmlFor={id}
+            className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-medium hover:bg-muted/60"
+          >
+            <Palette className="size-3.5 text-muted-foreground" aria-hidden="true" />
+            <span>{t("themeCustomPickerLabel")}</span>
+            <input
+              id={id}
+              type="color"
+              aria-label={`${label} — ${t("themeCustomPickerLabel")}`}
+              value={normalized}
+              onChange={(e) => onChange(normalizeHexColor(e.target.value))}
+              className="h-6 w-8 cursor-pointer rounded border border-border bg-transparent p-0"
+            />
+          </label>
+          <span className="num rounded-md border border-border bg-card px-2 py-1 text-xs font-medium uppercase">
+            {normalized}
+          </span>
+        </div>
+      </div>
+    );
+  };
 
   return (
     <>
@@ -326,6 +449,114 @@ function Settings() {
               </option>
             ))}
           </NativeSelect>
+        </div>
+      </Panel>
+
+      <Panel title={t("themeColorsTitle")} className="mb-6">
+        <p className="mb-4 text-sm text-muted-foreground">{t("themeColorsDesc")}</p>
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <Switch
+                id="settings-theme-separate"
+                aria-label={t("themeCustomizeSeparately")}
+                checked={currentTheme.separate}
+                onCheckedChange={(separate) =>
+                  commitTheme({
+                    primaryColor: currentTheme.primaryColor,
+                    separate,
+                    dashboardCardColor: separate
+                      ? currentTheme.dashboardCardColor
+                      : currentTheme.primaryColor,
+                    selectedTabColor: separate
+                      ? currentTheme.selectedTabColor
+                      : currentTheme.primaryColor,
+                  })
+                }
+              />
+              <Label htmlFor="settings-theme-separate" className="cursor-pointer text-sm">
+                {t("themeCustomizeSeparately")}
+              </Label>
+            </div>
+            <Button type="button" variant="outline" size="sm" onClick={resetTheme}>
+              <RotateCcw className="size-3.5" /> {t("themeResetDefaultBtn")}
+            </Button>
+          </div>
+
+          {!currentTheme.separate ? (
+            <div className="space-y-2">
+              <p className="text-xs text-muted-foreground">{t("themeLinkedHint")}</p>
+              {renderColorSelector({
+                id: "settings-primary-theme-color",
+                label: t("themePrimaryColorLabel"),
+                value: currentTheme.primaryColor,
+                onChange: (hex) =>
+                  commitTheme({
+                    primaryColor: hex,
+                    separate: false,
+                    dashboardCardColor: hex,
+                    selectedTabColor: hex,
+                  }),
+              })}
+            </div>
+          ) : (
+            <div className="grid gap-4 lg:grid-cols-2">
+              {renderColorSelector({
+                id: "settings-dashboard-card-color",
+                label: t("themeDashboardBoxLabel"),
+                value: currentTheme.dashboardCardColor,
+                onChange: (hex) =>
+                  commitTheme({
+                    ...currentTheme,
+                    separate: true,
+                    dashboardCardColor: hex,
+                  }),
+              })}
+              {renderColorSelector({
+                id: "settings-selected-tab-color",
+                label: t("themeSelectedTabLabel"),
+                value: currentTheme.selectedTabColor,
+                onChange: (hex) =>
+                  commitTheme({
+                    ...currentTheme,
+                    separate: true,
+                    selectedTabColor: hex,
+                  }),
+              })}
+            </div>
+          )}
+
+          <div
+            data-testid="theme-live-preview"
+            className="space-y-2.5 rounded-lg border border-border bg-muted/20 p-3.5"
+          >
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              {t("themePreviewTitle")}
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2 sm:items-center">
+              <div
+                data-testid="theme-preview-dashboard"
+                className="theme-dashboard-card rounded-lg border px-3.5 py-2.5 shadow-sm"
+              >
+                <p className="theme-dashboard-muted text-[10px] font-semibold uppercase tracking-widest">
+                  {t("availableCash")}
+                </p>
+                <p className="num mt-0.5 text-lg font-bold">{money(12450, currentCurrency.code)}</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  data-testid="theme-preview-tab"
+                  className="theme-selected-tab inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium shadow-sm"
+                >
+                  <Home className="size-4 shrink-0" aria-hidden="true" />
+                  <span>{t("navDashboard")}</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm text-muted-foreground">
+                  <span>{t("navAccounts")}</span>
+                </span>
+              </div>
+            </div>
+          </div>
         </div>
       </Panel>
 

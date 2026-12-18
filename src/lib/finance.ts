@@ -319,6 +319,14 @@ export interface AppSettings {
   /** SHA-256 hex of the 4-digit Trash Bin PIN. */
   pinHash?: string;
   autoBackup?: AutoBackupSettings;
+  /** Linked primary hex theme color for Main Dashboard Box & Selected Tab. */
+  themeColor?: string;
+  /** When true, Main Dashboard Box and Selected Tab use separate custom colors. */
+  themeSeparate?: boolean;
+  /** Custom hex color for Main Dashboard Box when themeSeparate is enabled. */
+  dashboardCardColor?: string;
+  /** Custom hex color for Selected Navigation Tab when themeSeparate is enabled. */
+  selectedTabColor?: string;
 }
 export type TrashType =
   | "transaction"

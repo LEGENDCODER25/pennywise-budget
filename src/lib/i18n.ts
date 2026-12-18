@@ -1275,6 +1275,39 @@ export const DICT = {
     pa: "ਇਸ ਮਿਆਦ ਵਿੱਚ ਇਸ ਉਦੇਸ਼ ਲਈ ਕੋਈ ਖਰਚਾ ਦਰਜ ਨਹੀਂ ਹੈ।",
   },
   fullNamesToggleLabel: { en: "Full Names", pa: "ਪੂਰੇ ਨਾਮ" },
+
+  // Theme & Colors
+  themeColorsTitle: { en: "Theme & Colors", pa: "ਥੀਮ ਅਤੇ ਰੰਗ" },
+  themeColorsDesc: {
+    en: "Customize the color for the Main Dashboard Box and Selected Navigation Tab. Text and icon contrast switches automatically between light and dark.",
+    pa: "ਮੁੱਖ ਡੈਸ਼ਬੋਰਡ ਬਾਕਸ ਅਤੇ ਚੁਣੇ ਨੈਵੀਗੇਸ਼ਨ ਟੈਬ ਦੇ ਰੰਗ ਬਦਲੋ। ਹਲਕੇ ਜਾਂ ਗੂੜ੍ਹੇ ਰੰਗਾਂ ਮੁਤਾਬਕ ਟੈਕਸਟ ਅਤੇ ਆਈਕਨ ਦਾ ਕੰਟ੍ਰਾਸਟ ਆਪਣੇ ਆਪ ਬਦਲਦਾ ਹੈ।",
+  },
+  themeCustomizeSeparately: {
+    en: "Customize Dashboard Box & Selected Tab separately",
+    pa: "ਡੈਸ਼ਬੋਰਡ ਬਾਕਸ ਅਤੇ ਚੁਣੇ ਟੈਬ ਦੇ ਰੰਗ ਵੱਖਰੇ ਚੁਣੋ",
+  },
+  themeLinkedHint: {
+    en: "Linked together: both the Main Dashboard Box and Selected Navigation Tab use this primary theme color.",
+    pa: "ਆਪਸ ਵਿੱਚ ਜੁੜੇ ਹੋਏ: ਮੁੱਖ ਡੈਸ਼ਬੋਰਡ ਬਾਕਸ ਅਤੇ ਚੁਣਿਆ ਨੈਵੀਗੇਸ਼ਨ ਟੈਬ ਦੋਵੇਂ ਇਹੀ ਮੁੱਖ ਥੀਮ ਰੰਗ ਵਰਤਦੇ ਹਨ।",
+  },
+  themePrimaryColorLabel: { en: "Primary Theme Color", pa: "ਮੁੱਖ ਥੀਮ ਰੰਗ" },
+  themeDashboardBoxLabel: { en: "Main Dashboard Box", pa: "ਮੁੱਖ ਡੈਸ਼ਬੋਰਡ ਬਾਕਸ" },
+  themeSelectedTabLabel: { en: "Selected Navigation Tab", pa: "ਚੁਣਿਆ ਨੈਵੀਗੇਸ਼ਨ ਟੈਬ" },
+  themeCustomPickerLabel: { en: "Custom Color", pa: "ਕਸਟਮ ਰੰਗ" },
+  themeResetDefaultBtn: { en: "Reset to Default", pa: "ਮੂਲ ਰੰਗ 'ਤੇ ਵਾਪਸ" },
+  themePreviewTitle: { en: "Live Contrast Preview", pa: "ਲਾਈਵ ਕੰਟ੍ਰਾਸਟ ਝਲਕ" },
+  themeAutoContrastDark: { en: "Auto contrast: Dark text", pa: "ਆਟੋ ਕੰਟ੍ਰਾਸਟ: ਗੂੜ੍ਹਾ ਟੈਕਸਟ" },
+  themeAutoContrastLight: { en: "Auto contrast: White text", pa: "ਆਟੋ ਕੰਟ੍ਰਾਸਟ: ਚਿੱਟਾ ਟੈਕਸਟ" },
+  themeResetToast: {
+    en: "Theme colors reset to Emerald Green",
+    pa: "ਥੀਮ ਰੰਗ ਪੰਨਾ ਹਰੇ (ਡਿਫੌਲਟ) 'ਤੇ ਸੈੱਟ ਹੋ ਗਏ",
+  },
+  themeEmeraldGreen: { en: "Emerald Green", pa: "ਪੰਨਾ ਹਰਾ" },
+  themeCharcoalBlack: { en: "Charcoal Black", pa: "ਚਾਰਕੋਲ ਕਾਲਾ" },
+  themeDeepNavy: { en: "Deep Navy", pa: "ਗੂੜ੍ਹਾ ਨੀਲਾ" },
+  themeRoyalPurple: { en: "Royal Purple", pa: "ਸ਼ਾਹੀ ਜਾਮਣੀ" },
+  themeSlateGray: { en: "Slate Gray", pa: "ਸਲੇਟੀ ਗ੍ਰੇ" },
+  themeCrimson: { en: "Crimson", pa: "ਕ੍ਰਿਮਸਨ ਲਾਲ" },
 } as const;
 
 export type DictKey = keyof typeof DICT;

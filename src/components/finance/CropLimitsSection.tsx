@@ -781,7 +781,7 @@ export function CropLimitsSection({
                     onClick={() => setForm({ ...form, cycleMonths: months })}
                     className={`rounded-md border-2 px-3 py-1.5 text-sm font-semibold transition ${
                       form.cycleMonths === months
-                        ? "border-transparent bg-gradient-to-r from-emerald-950 via-emerald-900 to-teal-900 text-white shadow-sm"
+                        ? "theme-selected-tab shadow-sm"
                         : "border-slate-600 bg-slate-200 text-slate-900 hover:bg-slate-300 dark:border-slate-400 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
                     }`}
                   >

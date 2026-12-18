@@ -15,6 +15,13 @@ import {
 } from "@/lib/finance";
 import { useFinance } from "@/lib/finance-store";
 import { useT, type DictKey } from "@/lib/i18n";
+import {
+  applyThemeCssVars,
+  readStoredTheme,
+  resolveThemeFromSettings,
+  THEME_STORAGE_KEY,
+  themeEventName,
+} from "@/lib/theme-colors";
 import { toast } from "sonner";
 import { CollectionDialog, type CollectTarget } from "./CollectionDialog";
 import { useConfirm } from "./ConfirmDialog";
@@ -43,6 +50,40 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     document.documentElement.dataset["lang"] = lang;
   }, [lang]);
+
+  const { themeColor, themeSeparate, dashboardCardColor, selectedTabColor } = data.settings;
+
+  useEffect(() => {
+    const resolved = ready
+      ? resolveThemeFromSettings({
+          ...(themeColor !== undefined ? { themeColor } : {}),
+          ...(themeSeparate !== undefined ? { themeSeparate } : {}),
+          ...(dashboardCardColor !== undefined ? { dashboardCardColor } : {}),
+          ...(selectedTabColor !== undefined ? { selectedTabColor } : {}),
+        })
+      : readStoredTheme();
+    applyThemeCssVars(resolved);
+  }, [ready, themeColor, themeSeparate, dashboardCardColor, selectedTabColor]);
+
+  useEffect(() => {
+    const onThemeChange = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (detail) applyThemeCssVars(detail);
+      else applyThemeCssVars(readStoredTheme());
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === THEME_STORAGE_KEY || e.key === null) {
+        applyThemeCssVars(readStoredTheme());
+      }
+    };
+    const ev = themeEventName();
+    window.addEventListener(ev, onThemeChange);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(ev, onThemeChange);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
   const matches = useMatches();
   const ask = useConfirm();
   const [adding, setAdding] = useState(false);
@@ -239,8 +280,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 activeOptions={{ exact: n.to === "/" }}
                 className="flex shrink-0 items-center gap-1 rounded-md px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
                 activeProps={{
-                  className:
-                    "border border-emerald-400/35 bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-900 text-white shadow-sm hover:text-white",
+                  className: "theme-selected-tab border font-medium shadow-sm",
                 }}
               >
                 {n.to === "/trash" && <Trash2 className="size-3.5" />}
@@ -320,8 +360,7 @@ function BottomNav({ onAdd }: { onAdd: () => void }) {
       activeOptions={{ exact: item.to === "/" }}
       className="flex flex-col items-center gap-0.5 rounded-lg py-1.5 text-[11px] text-muted-foreground transition-colors"
       activeProps={{
-        className:
-          "mx-1 my-1 bg-emerald-700/15 font-semibold text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300",
+        className: "theme-selected-tab mx-1 my-1 border font-semibold shadow-sm",
       }}
     >
       <item.icon className="size-5 shrink-0" />
@@ -342,7 +381,7 @@ function BottomNav({ onAdd }: { onAdd: () => void }) {
           type="button"
           aria-label={t("addTransaction")}
           onClick={onAdd}
-          className="mx-auto -mt-5 flex size-14 items-center justify-center rounded-full border border-emerald-300/40 bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-900 text-white shadow-lg"
+          className="theme-selected-tab mx-auto -mt-5 flex size-14 items-center justify-center rounded-full border shadow-lg"
         >
           <Plus className="size-7" />
         </button>

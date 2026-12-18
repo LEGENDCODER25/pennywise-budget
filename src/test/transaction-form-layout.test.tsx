@@ -287,18 +287,17 @@ describe("Transaction Form Layout, Border Hierarchy & Bilingual Wrapping", () =>
     expect(css).toContain('input[type="date"]::-webkit-date-and-time-value');
   });
 
-  it("uses emerald green theme on the Dashboard summary card and active navigation tab indicators", () => {
+  it("uses dynamic CSS theme variables with emerald green defaults on the Dashboard summary card and active navigation tab indicators", () => {
+    const css = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8");
     const dashboardSrc = readFileSync(resolve(process.cwd(), "src/routes/index.tsx"), "utf8");
     const appShellSrc = readFileSync(
       resolve(process.cwd(), "src/components/finance/AppShell.tsx"),
       "utf8",
     );
-    expect(dashboardSrc).toContain(
-      "border-emerald-400/35 bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-900",
-    );
-    expect(appShellSrc).toContain(
-      "border border-emerald-400/35 bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-900 text-white",
-    );
-    expect(appShellSrc).toContain("bg-emerald-700/15 font-semibold text-emerald-800");
+    expect(css).toContain("--primary-theme-color: #065f46;");
+    expect(css).toContain("--dashboard-card-bg: #065f46;");
+    expect(css).toContain("--selected-tab-bg: #065f46;");
+    expect(dashboardSrc).toContain("theme-dashboard-card");
+    expect(appShellSrc).toContain("theme-selected-tab");
   });
 });

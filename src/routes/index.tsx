@@ -131,65 +131,65 @@ function Dashboard() {
       <DueReminders />
       <section
         data-testid="dashboard-summary-card"
-        className="relative mb-5 overflow-hidden rounded-xl border border-emerald-400/35 bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-900 px-4 py-3 text-white shadow-md sm:px-5 sm:py-3.5"
+        className="theme-dashboard-card relative mb-5 overflow-hidden rounded-xl border px-4 py-3 shadow-md sm:px-5 sm:py-3.5"
       >
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/15 via-emerald-200/5 to-transparent"
+          className="pointer-events-none absolute inset-x-0 top-0 h-1/2"
+          style={{
+            background: "linear-gradient(to bottom, var(--dashboard-card-sheen), transparent)",
+          }}
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent via-white/45 to-transparent"
+          className="pointer-events-none absolute inset-x-4 top-0 h-px"
+          style={{
+            background:
+              "linear-gradient(to right, transparent, var(--dashboard-card-highlight), transparent)",
+          }}
         />
         <div className="relative flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-widest text-emerald-100/85">
+            <p className="theme-dashboard-muted text-[11px] font-semibold uppercase tracking-widest">
               {t("availableCash")}
             </p>
             <p
-              className="num mt-0.5 text-2xl font-bold tracking-tight text-white sm:text-3xl"
+              className="num mt-0.5 text-2xl font-bold tracking-tight sm:text-3xl"
               data-testid="available-cash"
             >
               {money(cash)}
             </p>
           </div>
-          <p className="text-[11px] text-emerald-100/75">{t("cashExcludesLoans")}</p>
+          <p className="theme-dashboard-muted text-[11px]">{t("cashExcludesLoans")}</p>
         </div>
-        <div className="relative mt-2.5 grid grid-cols-2 gap-x-6 gap-y-1.5 border-t border-white/15 pt-2.5">
+        <div className="theme-dashboard-divider relative mt-2.5 grid grid-cols-2 gap-x-6 gap-y-1.5 border-t pt-2.5">
           <div className="text-left">
-            <p className="text-[11px] uppercase tracking-wider text-emerald-100/85">
+            <p className="theme-dashboard-muted text-[11px] uppercase tracking-wider">
               {t("assets")}
             </p>
-            <p className="num text-sm font-semibold text-white sm:text-base">{money(nw.assets)}</p>
+            <p className="num text-sm font-semibold sm:text-base">{money(nw.assets)}</p>
           </div>
           <div className="text-right">
-            <p className="text-[11px] uppercase tracking-wider text-emerald-100/85">
+            <p className="theme-dashboard-muted text-[11px] uppercase tracking-wider">
               {t("debtBorrowed")}
             </p>
-            <p
-              className="num text-sm font-semibold text-white sm:text-base"
-              data-testid="total-debt"
-            >
+            <p className="num text-sm font-semibold sm:text-base" data-testid="total-debt">
               {money(nw.liabilities)}
             </p>
           </div>
           <div className="text-left">
-            <p className="text-[11px] uppercase tracking-wider text-emerald-100/85">{t("lent")}</p>
-            <p
-              className="num text-sm font-semibold text-white sm:text-base"
-              data-testid="total-lent"
-            >
+            <p className="theme-dashboard-muted text-[11px] uppercase tracking-wider">
+              {t("lent")}
+            </p>
+            <p className="num text-sm font-semibold sm:text-base" data-testid="total-lent">
               {money(pendingLent)}
             </p>
           </div>
           <div className="text-right">
-            <p className="text-[11px] uppercase tracking-wider text-emerald-100/85">
+            <p className="theme-dashboard-muted text-[11px] uppercase tracking-wider">
               {t("netWorth")}
             </p>
-            <p
-              className="num text-sm font-semibold text-white sm:text-base"
-              data-testid="net-worth"
-            >
+            <p className="num text-sm font-semibold sm:text-base" data-testid="net-worth">
               {money(nw.net)}
             </p>
           </div>

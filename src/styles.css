@@ -119,6 +119,29 @@
   --sidebar-accent-foreground: oklch(0.21 0.038 255);
   --sidebar-border: oklch(0.54 0.03 250);
   --sidebar-ring: oklch(0.42 0.14 255);
+  --primary-theme-color: #065f46;
+  --dashboard-card-bg: #065f46;
+  --dashboard-card-gradient: linear-gradient(
+    135deg,
+    rgba(0, 0, 0, 0.24) 0%,
+    rgba(0, 0, 0, 0) 55%,
+    rgba(255, 255, 255, 0.08) 100%
+  );
+  --dashboard-card-fg: #ffffff;
+  --dashboard-card-muted: rgba(255, 255, 255, 0.84);
+  --dashboard-card-border: rgba(255, 255, 255, 0.26);
+  --dashboard-card-divider: rgba(255, 255, 255, 0.18);
+  --dashboard-card-sheen: rgba(255, 255, 255, 0.14);
+  --dashboard-card-highlight: rgba(255, 255, 255, 0.42);
+  --selected-tab-bg: #065f46;
+  --selected-tab-gradient: linear-gradient(
+    135deg,
+    rgba(0, 0, 0, 0.24) 0%,
+    rgba(0, 0, 0, 0) 55%,
+    rgba(255, 255, 255, 0.08) 100%
+  );
+  --selected-tab-fg: #ffffff;
+  --selected-tab-border: rgba(255, 255, 255, 0.26);
 }
 
 .dark {
@@ -252,4 +275,32 @@
 @utility num {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+}
+
+.theme-dashboard-card {
+  background-color: var(--dashboard-card-bg);
+  background-image: var(--dashboard-card-gradient);
+  color: var(--dashboard-card-fg);
+  border-color: var(--dashboard-card-border);
+}
+
+.theme-dashboard-muted {
+  color: var(--dashboard-card-muted);
+}
+
+.theme-dashboard-divider {
+  border-color: var(--dashboard-card-divider);
+}
+
+.theme-selected-tab {
+  background-color: var(--selected-tab-bg);
+  background-image: var(--selected-tab-gradient);
+  color: var(--selected-tab-fg);
+  border-color: var(--selected-tab-border);
+}
+
+.theme-selected-tab:hover {
+  background-color: var(--selected-tab-bg);
+  color: var(--selected-tab-fg);
+  opacity: 0.94;
 }
