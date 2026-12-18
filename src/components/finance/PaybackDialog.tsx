@@ -92,8 +92,8 @@ function PaybackForm({ payable, onClose }: { payable: Account; onClose: () => vo
         ) : (
           <p className="text-xs text-muted-foreground">{t("paybackOpeningNotice")}</p>
         )}
-        <div className="flex flex-row items-end gap-3">
-          <div className="min-w-0 flex-1 space-y-1.5">
+        <div className="flex flex-row flex-wrap items-end gap-3.5">
+          <div className="min-w-0 max-w-full space-y-1.5">
             <FieldLabel htmlFor="payback-date" required>
               {t("date")}
             </FieldLabel>
@@ -102,10 +102,10 @@ function PaybackForm({ payable, onClose }: { payable: Account; onClose: () => vo
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="w-full min-w-0"
+              className="w-fit min-w-0 max-w-[9.5rem] px-2 text-sm"
             />
           </div>
-          <div className="min-w-0 flex-1 space-y-1.5">
+          <div className="min-w-0 max-w-full space-y-1.5">
             <Label htmlFor="payback-time">{t("time")}</Label>
             <Input
               id="payback-time"
@@ -113,7 +113,7 @@ function PaybackForm({ payable, onClose }: { payable: Account; onClose: () => vo
               step={60}
               value={time}
               onChange={(e) => setTime(e.target.value)}
-              className="num w-full min-w-0"
+              className="num w-fit min-w-0 max-w-[8rem] px-2 text-sm"
             />
           </div>
         </div>

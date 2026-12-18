@@ -134,15 +134,21 @@ describe("Transaction Form Layout, Border Hierarchy & Bilingual Wrapping", () =>
     expect(amountInput.className).toContain("font-bold");
     expect(amountInput.className).toContain("text-4xl");
 
-    // Date & Time inputs sit side-by-side in an equal-width flex row with gap and min-w-0
+    // Date & Time inputs sit side-by-side compactly (w-fit, px-2, text-sm, min-w-0) with clear gap
     expect(dateTimeRow.className).toContain("flex-row");
-    expect(dateTimeRow.className).toContain("gap-3");
-    expect(dateInput.parentElement?.className).toContain("flex-1");
+    expect(dateTimeRow.className).toContain("gap-3.5");
     expect(dateInput.parentElement?.className).toContain("min-w-0");
-    expect(timeInput.parentElement?.className).toContain("flex-1");
+    expect(dateInput.parentElement?.className).not.toContain("flex-1");
     expect(timeInput.parentElement?.className).toContain("min-w-0");
+    expect(timeInput.parentElement?.className).not.toContain("flex-1");
+    expect(dateInput.className).toContain("w-fit");
     expect(dateInput.className).toContain("min-w-0");
+    expect(dateInput.className).toContain("px-2");
+    expect(dateInput.className).toContain("text-sm");
+    expect(timeInput.className).toContain("w-fit");
     expect(timeInput.className).toContain("min-w-0");
+    expect(timeInput.className).toContain("px-2");
+    expect(timeInput.className).toContain("text-sm");
 
     // Collapsed by default when adding a new transaction
     const advBtn = within(advSection).getByRole("button", { name: /Advanced Options/i });
@@ -268,7 +274,7 @@ describe("Transaction Form Layout, Border Hierarchy & Bilingual Wrapping", () =>
     expect(within(bothDialog).getByText("ਸ਼੍ਰੇਣੀ ਅਤੇ ਉਪ-ਸ਼੍ਰੇਣੀ")).toBeInTheDocument();
   });
 
-  it("defines darker outer borders and lighter nested border hierarchy in global CSS", () => {
+  it("defines darker outer borders, lighter nested borders, and compact date/time rules in global CSS", () => {
     const css = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8");
     expect(css).toContain("--border: oklch(0.54 0.03 250);");
     expect(css).toContain("--border-nested: oklch(0.72 0.022 248);");
@@ -278,5 +284,21 @@ describe("Transaction Form Layout, Border Hierarchy & Bilingual Wrapping", () =>
     );
     expect(css).toContain("--color-border: var(--border-nested);");
     expect(css).toContain("--color-border: var(--border-nested-deep);");
+    expect(css).toContain('input[type="date"]::-webkit-date-and-time-value');
+  });
+
+  it("uses emerald green theme on the Dashboard summary card and active navigation tab indicators", () => {
+    const dashboardSrc = readFileSync(resolve(process.cwd(), "src/routes/index.tsx"), "utf8");
+    const appShellSrc = readFileSync(
+      resolve(process.cwd(), "src/components/finance/AppShell.tsx"),
+      "utf8",
+    );
+    expect(dashboardSrc).toContain(
+      "border-emerald-400/35 bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-900",
+    );
+    expect(appShellSrc).toContain(
+      "border border-emerald-400/35 bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-900 text-white",
+    );
+    expect(appShellSrc).toContain("bg-emerald-700/15 font-semibold text-emerald-800");
   });
 });

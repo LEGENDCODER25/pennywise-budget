@@ -156,7 +156,7 @@ function Debts() {
   const tabClass = (active: boolean) =>
     `inline-flex min-w-0 items-center gap-1.5 whitespace-normal break-words text-left leading-snug rounded-md border-2 px-3.5 py-2 text-sm font-semibold transition ${
       active
-        ? "border-transparent bg-gradient-to-r from-slate-800 via-blue-900 to-sky-900 text-white shadow-sm"
+        ? "border-transparent bg-gradient-to-r from-emerald-950 via-emerald-900 to-teal-900 text-white shadow-sm"
         : "border-slate-600 bg-slate-200 font-semibold text-slate-900 hover:bg-slate-300 dark:border-slate-400 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
     }`;
 

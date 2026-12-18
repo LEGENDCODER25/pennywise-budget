@@ -781,7 +781,7 @@ export function CropLimitsSection({
                     onClick={() => setForm({ ...form, cycleMonths: months })}
                     className={`rounded-md border-2 px-3 py-1.5 text-sm font-semibold transition ${
                       form.cycleMonths === months
-                        ? "border-transparent bg-gradient-to-r from-slate-800 via-blue-900 to-sky-900 text-white shadow-sm"
+                        ? "border-transparent bg-gradient-to-r from-emerald-950 via-emerald-900 to-teal-900 text-white shadow-sm"
                         : "border-slate-600 bg-slate-200 text-slate-900 hover:bg-slate-300 dark:border-slate-400 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
                     }`}
                   >
@@ -989,8 +989,8 @@ function CropLimitActionForm({
 
         {kind === "transfer" ? (
           <>
-            <div className="flex flex-row items-end gap-3">
-              <div className="min-w-0 flex-1 space-y-1.5">
+            <div className="flex flex-row flex-wrap items-end gap-3.5">
+              <div className="min-w-0 max-w-full space-y-1.5">
                 <FieldLabel htmlFor="crop-action-date" required>
                   {t("cropTransferDateLabel")}
                 </FieldLabel>
@@ -999,15 +999,15 @@ function CropLimitActionForm({
                   type="date"
                   value={paymentDate}
                   onChange={(e) => setPaymentDate(e.target.value)}
-                  className="w-full min-w-0"
+                  className="w-fit min-w-0 max-w-[9.5rem] px-2 text-sm"
                 />
               </div>
-              <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="min-w-0 max-w-full space-y-1.5">
                 <Label htmlFor="crop-action-time">{t("cropTransferTimeLabel")}</Label>
                 <Input
                   id="crop-action-time"
                   type="time"
-                  className="num w-full min-w-0"
+                  className="num w-fit min-w-0 max-w-[8rem] px-2 text-sm"
                   value={paymentTime}
                   onChange={(e) => setPaymentTime(e.target.value)}
                 />
@@ -1083,8 +1083,8 @@ function CropLimitActionForm({
         ) : (
           <>
             <div className="space-y-3">
-              <div className="flex flex-row items-end gap-3">
-                <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="flex flex-row flex-wrap items-end gap-3.5">
+                <div className="min-w-0 max-w-full space-y-1.5">
                   <FieldLabel htmlFor="crop-action-date" required>
                     {t("paymentDateLabel")}
                   </FieldLabel>
@@ -1093,15 +1093,15 @@ function CropLimitActionForm({
                     type="date"
                     value={paymentDate}
                     onChange={(e) => handleDateChange(e.target.value)}
-                    className="w-full min-w-0"
+                    className="w-fit min-w-0 max-w-[9.5rem] px-2 text-sm"
                   />
                 </div>
-                <div className="min-w-0 flex-1 space-y-1.5">
+                <div className="min-w-0 max-w-full space-y-1.5">
                   <Label htmlFor="crop-action-time">{t("paymentTimeLabel")}</Label>
                   <Input
                     id="crop-action-time"
                     type="time"
-                    className="num w-full min-w-0"
+                    className="num w-fit min-w-0 max-w-[8rem] px-2 text-sm"
                     value={paymentTime}
                     onChange={(e) => setPaymentTime(e.target.value)}
                   />

@@ -240,7 +240,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 className="flex shrink-0 items-center gap-1 rounded-md px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
                 activeProps={{
                   className:
-                    "border border-blue-400/35 bg-gradient-to-br from-slate-800 via-blue-900 to-sky-900 text-white shadow-sm hover:text-white",
+                    "border border-emerald-400/35 bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-900 text-white shadow-sm hover:text-white",
                 }}
               >
                 {n.to === "/trash" && <Trash2 className="size-3.5" />}
@@ -318,8 +318,11 @@ function BottomNav({ onAdd }: { onAdd: () => void }) {
       key={item.to}
       to={item.to as "/"}
       activeOptions={{ exact: item.to === "/" }}
-      className="flex flex-col items-center gap-0.5 py-2 text-[11px] text-muted-foreground"
-      activeProps={{ className: "text-primary font-medium" }}
+      className="flex flex-col items-center gap-0.5 rounded-lg py-1.5 text-[11px] text-muted-foreground transition-colors"
+      activeProps={{
+        className:
+          "mx-1 my-1 bg-emerald-700/15 font-semibold text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300",
+      }}
     >
       <item.icon className="size-5 shrink-0" />
       <span className="max-w-full whitespace-normal break-words px-0.5 text-center leading-snug line-clamp-2">
@@ -339,7 +342,7 @@ function BottomNav({ onAdd }: { onAdd: () => void }) {
           type="button"
           aria-label={t("addTransaction")}
           onClick={onAdd}
-          className="mx-auto -mt-5 flex size-14 items-center justify-center rounded-full border border-blue-300/40 bg-gradient-to-br from-slate-800 via-blue-900 to-sky-900 text-white shadow-lg"
+          className="mx-auto -mt-5 flex size-14 items-center justify-center rounded-full border border-emerald-300/40 bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-900 text-white shadow-lg"
         >
           <Plus className="size-7" />
         </button>

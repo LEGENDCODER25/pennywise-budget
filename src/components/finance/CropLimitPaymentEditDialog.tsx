@@ -293,8 +293,8 @@ function CropLimitPaymentEditForm({
         </div>
 
         <div className="space-y-3">
-          <div className="flex flex-row items-end gap-3">
-            <div className="min-w-0 flex-1 space-y-1.5">
+          <div className="flex flex-row flex-wrap items-end gap-3.5">
+            <div className="min-w-0 max-w-full space-y-1.5">
               <FieldLabel htmlFor="crop-edit-date" required>
                 {payment.type === "transfer" ? t("cropTransferDateLabel") : t("paymentDateLabel")}
               </FieldLabel>
@@ -303,17 +303,17 @@ function CropLimitPaymentEditForm({
                 type="date"
                 value={paymentDate}
                 onChange={(e) => setPaymentDate(e.target.value)}
-                className="w-full min-w-0"
+                className="w-fit min-w-0 max-w-[9.5rem] px-2 text-sm"
               />
             </div>
-            <div className="min-w-0 flex-1 space-y-1.5">
+            <div className="min-w-0 max-w-full space-y-1.5">
               <Label htmlFor="crop-edit-time">
                 {payment.type === "transfer" ? t("cropTransferTimeLabel") : t("paymentTimeLabel")}
               </Label>
               <Input
                 id="crop-edit-time"
                 type="time"
-                className="num w-full min-w-0"
+                className="num w-fit min-w-0 max-w-[8rem] px-2 text-sm"
                 value={paymentTime}
                 onChange={(e) => setPaymentTime(e.target.value)}
               />
