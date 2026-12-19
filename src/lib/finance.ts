@@ -553,6 +553,12 @@ export function netWorth(data: FinanceData) {
     if (entry.includeInTotal) grossAssets += cents(lentRemaining(data, entry.id));
   }
 
+  const isIncludedAssetAccount = (accId: string | undefined) => {
+    if (!accId) return false;
+    const acc = data.accounts.find((a) => a.id === accId);
+    return !!acc && acc.includeInTotal !== false && !isLongTermDebt(acc) && acc.type !== "credit";
+  };
+
   let borrowedFundsInAssets = 0;
 
   // Standard Loans (Debts)
@@ -564,7 +570,7 @@ export function netWorth(data: FinanceData) {
         (t) =>
           (d.disbursementTxId && t.id === d.disbursementTxId) || t.loanDisbursementDebtId === d.id,
       );
-      if (depTx && includedTransaction(data, depTx)) {
+      if (depTx && includedTransaction(data, depTx) && isIncludedAssetAccount(depTx.accountId)) {
         borrowedFundsInAssets += Math.min(remCents, Math.max(0, cents(depTx.amount)));
       }
     }
@@ -574,11 +580,13 @@ export function netWorth(data: FinanceData) {
   for (const al of data.arhtiyaLoans ?? []) {
     const dueCents = cents(arhtiyaTotalDueRemaining(al));
     liabilities += dueCents;
-    if (al.depositPrincipal) {
-      const depTx = al.disbursementTxId
-        ? data.transactions.find((t) => t.id === al.disbursementTxId)
-        : undefined;
-      if (depTx && includedTransaction(data, depTx)) {
+    if (al.depositPrincipal !== false && (al.depositPrincipal || al.disbursementTxId)) {
+      const depTx = data.transactions.find(
+        (t) =>
+          (al.disbursementTxId && t.id === al.disbursementTxId) ||
+          (t.arhtiyaLoanId === al.id && t.arhtiyaPaymentType === "Arhtiya Loan Disbursement"),
+      );
+      if (depTx && includedTransaction(data, depTx) && isIncludedAssetAccount(depTx.accountId)) {
         borrowedFundsInAssets += Math.min(
           cents(arhtiyaPrincipalRemaining(al)),
           Math.max(0, cents(depTx.amount)),
@@ -593,12 +601,13 @@ export function netWorth(data: FinanceData) {
     liabilities += usedCents;
     const currentCycle = cl.cycleNumber ?? 1;
     const transferredInCents = cl.payments
-      .filter((p) => p.type === "transfer" && (p.cycleNumber ?? currentCycle) === currentCycle)
+      .filter((p) => p.type === "transfer" && (p.cycleNumber ?? 1) === currentCycle)
       .reduce((sum, p) => {
         const tx = p.transactionId
           ? data.transactions.find((t) => t.id === p.transactionId)
           : undefined;
         if (tx && !includedTransaction(data, tx)) return sum;
+        if (!isIncludedAssetAccount(tx?.accountId ?? p.accountId)) return sum;
         return sum + cents(p.principalPaid);
       }, 0);
     if (transferredInCents > 0) {
@@ -606,9 +615,9 @@ export function netWorth(data: FinanceData) {
     }
   }
 
-  // Borrowed money (payable accounts) transferred into non-debt accounts
+  // Borrowed money (payable, loan, and credit card accounts) transferred into owned asset accounts
   for (const a of data.accounts) {
-    if (a.includeInTotal === false || a.type !== "payable") continue;
+    if (a.includeInTotal === false || (!isLongTermDebt(a) && a.type !== "credit")) continue;
     const owedCents = Math.max(0, -cents(accountBalance(data, a.id, true)));
     if (owedCents <= 0) continue;
     const transferredOutToAssets = data.transactions
@@ -618,12 +627,7 @@ export function netWorth(data: FinanceData) {
           t.accountId === a.id &&
           t.toAccountId &&
           includedTransaction(data, t) &&
-          (() => {
-            const to = data.accounts.find((x) => x.id === t.toAccountId);
-            return (
-              !!to && to.includeInTotal !== false && !isLongTermDebt(to) && to.type !== "credit"
-            );
-          })(),
+          isIncludedAssetAccount(t.toAccountId),
       )
       .reduce((sum, t) => sum + cents(t.amount), 0);
     if (transferredOutToAssets > 0) {
@@ -637,11 +641,8 @@ export function netWorth(data: FinanceData) {
     const amtCents = Math.max(0, cents(t.amount));
     if (amtCents <= 0) continue;
     liabilities += amtCents;
-    if (t.accountId) {
-      const acc = data.accounts.find((a) => a.id === t.accountId);
-      if (acc && acc.includeInTotal !== false && !isLongTermDebt(acc) && acc.type !== "credit") {
-        borrowedFundsInAssets += amtCents;
-      }
+    if (isIncludedAssetAccount(t.accountId)) {
+      borrowedFundsInAssets += amtCents;
     }
   }
 

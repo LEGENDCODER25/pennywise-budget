@@ -125,6 +125,92 @@ describe("Debts Excluded from Assets, Crop Limit Transfers/Cascade, Standard Loa
     expect(nw.net).toBe(500);
   });
 
+  it("excludes credit card & loan transfers from Total Assets and ignores deposits into excluded accounts", () => {
+    const base = emptyData();
+    const data: FinanceData = {
+      ...base,
+      accounts: [
+        {
+          id: "chk-1",
+          name: "Checking",
+          type: "checking",
+          openingBalance: 1000,
+          includeInTotal: true,
+        },
+        {
+          id: "chk-ex",
+          name: "Excluded",
+          type: "checking",
+          openingBalance: 500,
+          includeInTotal: false,
+        },
+        { id: "cc-1", name: "Card", type: "credit", openingBalance: 0, includeInTotal: true },
+        { id: "ln-1", name: "Loan Acct", type: "loan", openingBalance: 0, includeInTotal: true },
+      ],
+      transactions: [
+        // $400 cash advance from credit card -> Checking
+        {
+          id: "t-cc-adv",
+          kind: "transfer",
+          accountId: "cc-1",
+          toAccountId: "chk-1",
+          date: "2026-03-01",
+          description: "Card advance",
+          amount: 400,
+          splits: [],
+          tags: [],
+          includeInTotal: true,
+        },
+        // $600 transfer from loan account -> Checking
+        {
+          id: "t-ln-adv",
+          kind: "transfer",
+          accountId: "ln-1",
+          toAccountId: "chk-1",
+          date: "2026-03-02",
+          description: "Loan draw",
+          amount: 600,
+          splits: [],
+          tags: [],
+          includeInTotal: true,
+        },
+        // $300 standard loan deposited into an excluded account (must NOT reduce Checking's owned $1,000)
+        {
+          id: "t-ex-loan",
+          kind: "income",
+          accountId: "chk-ex",
+          date: "2026-03-03",
+          description: "Excluded loan deposit",
+          amount: 300,
+          splits: [],
+          tags: [],
+          includeInTotal: true,
+          loanDisbursementDebtId: "d-ex",
+        },
+      ],
+      debts: [
+        {
+          id: "d-ex",
+          name: "External Loan",
+          lender: "Bank",
+          principal: 300,
+          startingBalance: 300,
+          interestRate: 5,
+          minimumPayment: 50,
+          depositAccountId: "chk-ex",
+          disbursementTxId: "t-ex-loan",
+        },
+      ],
+    };
+
+    const nw = netWorth(data);
+    // Owned Checking is strictly $1,000; $400 card advance + $600 loan draw + $300 excluded deposit are not in Total Assets.
+    expect(nw.assets).toBe(1000);
+    // Debt / Borrowed calculation unchanged: $400 (cc-1) + $600 (ln-1) + $300 (d-ex) = $1,300
+    expect(nw.liabilities).toBe(1300);
+    expect(nw.net).toBe(700);
+  });
+
   it("keeps Net Worth unchanged and excludes transferred Crop Limit funds from Total Assets while adding to Available Cash and Debt", () => {
     const base = seedData();
     const limit: CropLimit = {
