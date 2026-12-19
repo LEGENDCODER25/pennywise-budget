@@ -898,7 +898,14 @@ export const DICT = {
   chooseCategoryOpt: { en: "Choose category", pa: "ਸ਼੍ਰੇਣੀ ਚੁਣੋ" },
   monthlyBudgetLabel: { en: "Monthly budget", pa: "ਮਹੀਨਾਵਾਰ ਬਜਟ" },
   saveBudgetBtn: { en: "Save budget", pa: "ਬਜਟ ਸੰਭਾਲੋ" },
+  editBudgetTitle: { en: "Edit budget", pa: "ਬਜਟ ਸੋਧੋ" },
+  budgetNoteLabel: { en: "Note / details (optional)", pa: "ਨੋਟ / ਵੇਰਵਾ (ਵਿਕਲਪਿਕ)" },
+  budgetNotePlaceholder: {
+    en: "e.g., Seasonal groceries target",
+    pa: "ਜਿਵੇਂ, ਮੌਸਮੀ ਰਾਸ਼ਨ ਟੀਚਾ",
+  },
   budgetSavedToast: { en: "Budget saved", pa: "ਬਜਟ ਸੰਭਾਲਿਆ ਗਿਆ" },
+  budgetUpdatedToast: { en: "Budget updated", pa: "ਬਜਟ ਅੱਪਡੇਟ ਹੋ ਗਿਆ" },
   budgetMovedTrashToast: { en: "Budget moved to Trashbin", pa: "ਬਜਟ ਰੱਦੀ ਵਿੱਚ ਭੇਜਿਆ ਗਿਆ" },
   deleteBudgetTitle: {
     en: "Delete the {name} budget?",

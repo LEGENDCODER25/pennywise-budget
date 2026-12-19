@@ -4,7 +4,6 @@ import {
   CalendarClock,
   Pencil,
   Percent,
-  Plus,
   Printer,
   RefreshCw,
   Sprout,
@@ -276,17 +275,12 @@ export function CropLimitsSection({
       <div className="min-w-0 space-y-4">
         {orderedLimits.length === 0 && (
           <Panel>
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="flex items-start gap-3">
-                <Sprout className="mt-0.5 size-5 shrink-0 text-primary" />
-                <div>
-                  <p className="font-medium">{t("noCropLimitsYet")}</p>
-                  <p className="mt-1 text-sm text-muted-foreground">{t("noCropLimitsDesc")}</p>
-                </div>
+            <div className="flex items-start gap-3">
+              <Sprout className="mt-0.5 size-5 shrink-0 text-primary" />
+              <div>
+                <p className="font-medium">{t("noCropLimitsYet")}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{t("noCropLimitsDesc")}</p>
               </div>
-              <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
-                <Plus className="size-4" /> {t("addCropLimitBtn")}
-              </Button>
             </div>
           </Panel>
         )}

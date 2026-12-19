@@ -48,6 +48,8 @@ export interface Budget {
   categoryId: string;
   /** Monthly spending limit. */
   amount: number;
+  /** Optional details or note for the budget. */
+  note?: string;
 }
 export type Frequency = "weekly" | "monthly";
 export interface Recurring {
@@ -1699,6 +1701,7 @@ export function budgetProgress(data: FinanceData, monthKey: string) {
       categoryId: b.categoryId,
       name: data.categories.find((c) => c.id === b.categoryId)?.name ?? "Deleted category",
       budget: b.amount,
+      ...(b.note ? { note: b.note } : {}),
       spent: used,
       left: (cents(b.amount) - cents(used)) / 100,
       pct: b.amount > 0 ? Math.round((used / b.amount) * 100) : 0,

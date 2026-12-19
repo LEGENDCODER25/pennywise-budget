@@ -371,12 +371,13 @@ describe("Debts Excluded from Assets, Crop Limit Transfers/Cascade, Standard Loa
     );
 
     const nav = await screen.findByRole("navigation", { name: /Bottom navigation/i });
-    expect(nav.className).toContain("pb-[max(1rem,env(safe-area-inset-bottom))]");
+    expect(nav.className).toContain("pb-[calc(1rem+env(safe-area-inset-bottom))]");
 
     const dashboardTab = within(nav)
       .getAllByRole("link")
       .find((a) => a.textContent?.includes("Dashboard"));
     expect(dashboardTab).toBeTruthy();
     expect(dashboardTab?.innerHTML).toContain("flex-col");
+    expect(dashboardTab?.textContent).toContain("ਮੁੱਖ ਪੰਨਾ");
   });
 });

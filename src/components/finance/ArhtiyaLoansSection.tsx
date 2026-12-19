@@ -198,39 +198,42 @@ export function ArhtiyaLoanCards({ onEditLoan }: { onEditLoan: (loan: ArhtiyaLoa
                   {[...loan.payments].reverse().map((p) => (
                     <li
                       key={p.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded px-2 py-1.5 odd:bg-muted/30"
+                      className="flex items-start justify-between gap-2 overflow-hidden rounded px-2 py-1.5 odd:bg-muted/30"
                     >
-                      <span className="min-w-0">
-                        <span className="num text-muted-foreground">
-                          {formatTxDateTime(p.date, p.time)}
-                        </span>{" "}
-                        <span className="text-muted-foreground">
-                          · {t("paidViaLabel")}{" "}
-                          {data.accounts.find((a) => a.id === p.accountId)?.name ??
-                            t("deletedAccount")}
-                        </span>
-                        {p.note && <span className="text-muted-foreground"> · {p.note}</span>}
-                      </span>
-                      <span className="flex shrink-0 items-center gap-2">
-                        <span className="num font-medium">
+                      <div className="min-w-0 flex-1 break-words leading-snug">
+                        <div>
+                          <span className="num text-muted-foreground">
+                            {formatTxDateTime(p.date, p.time)}
+                          </span>{" "}
+                          <span className="text-muted-foreground">
+                            · {t("paidViaLabel")}{" "}
+                            {data.accounts.find((a) => a.id === p.accountId)?.name ??
+                              t("deletedAccount")}
+                          </span>
+                          {p.note && <span className="text-muted-foreground"> · {p.note}</span>}
+                        </div>
+                        <p className="num mt-0.5 font-medium">
                           {money(p.totalPaid)} ({money(p.principalPaid)} + {money(p.interestPaid)}{" "}
                           {formatLang("int", "ਵਿਆਜ", lang)})
-                        </span>
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
                         <Button
                           type="button"
                           variant="ghost"
                           size="sm"
-                          className="h-6 px-2 text-xs"
+                          className="h-7 shrink-0 px-2 text-xs"
                           aria-label={`Edit Arhtiya payment ${p.date}`}
                           onClick={() => setEditPayment({ loanId: loan.id, paymentId: p.id })}
                         >
-                          <Pencil className="size-3" /> {t("edit")}
+                          <Pencil className="size-3 shrink-0" />
+                          <span className="hidden sm:inline">{t("edit")}</span>
                         </Button>
                         <Button
                           type="button"
                           variant="ghost"
                           size="sm"
-                          className="h-6 px-2 text-xs text-destructive"
+                          className="h-7 shrink-0 px-2 text-xs text-destructive"
                           aria-label={`Delete Arhtiya payment ${p.date}`}
                           onClick={async () => {
                             if (
@@ -248,9 +251,10 @@ export function ArhtiyaLoanCards({ onEditLoan }: { onEditLoan: (loan: ArhtiyaLoa
                             toast.success(t("arhtiyaPaymentDeletedToast"));
                           }}
                         >
-                          <Trash2 className="size-3" /> {t("delete")}
+                          <Trash2 className="size-3 shrink-0" />
+                          <span className="hidden sm:inline">{t("delete")}</span>
                         </Button>
-                      </span>
+                      </div>
                     </li>
                   ))}
                 </ul>

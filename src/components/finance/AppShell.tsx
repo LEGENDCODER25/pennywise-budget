@@ -14,7 +14,7 @@ import {
   type Transaction,
 } from "@/lib/finance";
 import { useFinance } from "@/lib/finance-store";
-import { useT, type DictKey } from "@/lib/i18n";
+import { DICT, useT, type DictKey } from "@/lib/i18n";
 import {
   applyThemeCssVars,
   readStoredTheme,
@@ -295,7 +295,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </nav>
         </div>
       </header>
-      <main className="mx-auto max-w-6xl px-4 pt-8 pb-28 md:pb-16">
+      <main className="mx-auto max-w-6xl px-4 pt-8 pb-32 md:pb-16">
         {ready ? children : <p className="text-sm text-muted-foreground">{t("openingBooks")}</p>}
       </main>
       <BottomNav
@@ -358,7 +358,7 @@ function BottomNav({ onAdd }: { onAdd: () => void }) {
       key={item.to}
       to={item.to as "/"}
       activeOptions={{ exact: item.to === "/" }}
-      className="flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-1.5 text-[11px] text-muted-foreground transition-colors"
+      className="flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg px-1.5 py-1.5 text-[11px] text-muted-foreground transition-colors"
       activeProps={{
         className: "theme-selected-tab mx-0.5 my-1 border font-semibold shadow-sm",
       }}
@@ -366,7 +366,7 @@ function BottomNav({ onAdd }: { onAdd: () => void }) {
       <item.icon className="size-5 shrink-0" />
       <span className="max-w-full whitespace-normal break-words text-center leading-tight">
         <BilingualText
-          text={t(item.labelKey)}
+          text={`${DICT[item.labelKey].en} · ${DICT[item.labelKey].pa}`}
           stack={true}
           className="items-center text-center"
           paClassName="text-[10px] leading-snug"
@@ -377,9 +377,9 @@ function BottomNav({ onAdd }: { onAdd: () => void }) {
   return (
     <nav
       aria-label={t("bottomNavLabel")}
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-paper/95 px-2 pt-1 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur md:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-paper/95 px-3 pt-1.5 pb-[calc(1rem+env(safe-area-inset-bottom))] backdrop-blur md:hidden"
     >
-      <div className="mx-auto grid max-w-md grid-cols-5 items-center gap-0.5">
+      <div className="mx-auto grid max-w-md grid-cols-5 items-center gap-1">
         {tab(TABS[0]!)}
         {tab(TABS[1]!)}
         <button

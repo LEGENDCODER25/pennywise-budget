@@ -427,12 +427,7 @@ function Debts() {
             <div className="space-y-4">
               {arhtiyaCount === 0 && (
                 <Panel>
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <p className="text-sm text-muted-foreground">{t("noArhtiyaLoansYet")}</p>
-                    <Button type="button" size="sm" onClick={activeTabMeta.onAdd}>
-                      <Plus className="size-4" /> {t("addMerchantArhtiyaLoanBtn")}
-                    </Button>
-                  </div>
+                  <p className="text-sm text-muted-foreground">{t("noArhtiyaLoansYet")}</p>
                 </Panel>
               )}
               <ArhtiyaLoanCards
@@ -477,12 +472,7 @@ function Debts() {
             <div className="space-y-4">
               {standardCount === 0 && (
                 <Panel>
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <p className="text-sm text-muted-foreground">{t("noDebtsTracked")}</p>
-                    <Button type="button" size="sm" onClick={activeTabMeta.onAdd}>
-                      <Plus className="size-4" /> {t("addStandardLoanBtn")}
-                    </Button>
-                  </div>
+                  <p className="text-sm text-muted-foreground">{t("noDebtsTracked")}</p>
                 </Panel>
               )}
               {data.debts.map((d) => {

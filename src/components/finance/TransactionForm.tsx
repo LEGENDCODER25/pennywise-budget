@@ -48,7 +48,7 @@ import {
 } from "@/lib/finance";
 import { borrowingTransactions, isRegularDepositAccount } from "@/lib/transaction-links";
 import { today, useFinance } from "@/lib/finance-store";
-import { useT } from "@/lib/i18n";
+import { DICT, useT } from "@/lib/i18n";
 import { MoneyInput, formatMoneyInput, parseMoneyValue } from "./MoneyInput";
 import { NativeSelect } from "./NativeSelect";
 import { PersonAccountSelect } from "./PersonAccountSelect";
@@ -1101,23 +1101,32 @@ function TxForm({
           {!noCats && (
             <div className="space-y-1.5 sm:col-span-2">
               <Label>{t("directionOverride")}</Label>
-              <div className="grid grid-cols-1 gap-1 rounded-md bg-muted p-1 sm:grid-cols-3">
-                {(["", "credit", "debit"] as const).map((d) => (
-                  <Button
-                    key={d}
-                    type="button"
-                    size="sm"
-                    variant={direction === d ? "secondary" : "ghost"}
-                    aria-pressed={direction === d}
-                    onClick={() => setDirection(d)}
-                  >
-                    {d === ""
-                      ? t("defaultOpt")
-                      : d === "credit"
-                        ? t("creditPlus")
-                        : t("debitMinus")}
-                  </Button>
-                ))}
+              <div
+                className="grid grid-cols-3 gap-1 rounded-md bg-muted p-1"
+                data-testid="direction-override-group"
+              >
+                {(["", "credit", "debit"] as const).map((d) => {
+                  const key =
+                    d === "" ? "defaultOpt" : d === "credit" ? "creditPlus" : "debitMinus";
+                  return (
+                    <Button
+                      key={d}
+                      type="button"
+                      size="sm"
+                      variant={direction === d ? "secondary" : "ghost"}
+                      aria-pressed={direction === d}
+                      className="h-auto min-w-0 px-1.5 py-1.5 text-center leading-tight"
+                      onClick={() => setDirection(d)}
+                    >
+                      <BilingualText
+                        text={`${DICT[key].en} · ${DICT[key].pa}`}
+                        stack={true}
+                        className="items-center text-center leading-tight"
+                        paClassName="text-[10px] font-normal leading-snug opacity-85"
+                      />
+                    </Button>
+                  );
+                })}
               </div>
             </div>
           )}

@@ -26,7 +26,7 @@ export function BudgetBars({ month, action }: { month: string; action?: (b: Row)
                 />
                 <span className="truncate">{b.name}</span>
               </span>
-              <span className="flex items-center gap-1">
+              <span className="flex shrink-0 items-center gap-1">
                 <span className="num">
                   {money(b.spent)} / {money(b.budget)}
                 </span>
@@ -50,7 +50,7 @@ export function BudgetBars({ month, action }: { month: string; action?: (b: Row)
               {over
                 ? tf("overBudget", { amount: money(-b.left) })
                 : tf("budgetLeft", { amount: money(b.left) })}{" "}
-              · {b.pct}%
+              · {b.pct}%{b.note ? ` · ${b.note}` : ""}
             </p>
           </li>
         );
