@@ -1311,36 +1311,36 @@ export const DICT = {
 
   // Crop Limit immediate transfer, cascading delete & Standard Loan deposit/payment
   cropImmediateTransferLabel: {
-    en: "Transfer to Account Now (optional)",
-    pa: "ਹੁਣੇ ਖਾਤੇ ਵਿੱਚ ਟ੍ਰਾਂਸਫਰ ਕਰੋ (ਵਿਕਲਪਿਕ)",
+    en: "Deposit To Account",
+    pa: "ਜਮ੍ਹਾ ਖਾਤਾ",
   },
   cropImmediateTransferNoneOpt: {
-    en: "None — keep available until later",
-    pa: "ਕੋਈ ਨਹੀਂ — ਬਾਅਦ ਵਿੱਚ ਟ੍ਰਾਂਸਫਰ ਕਰੋ",
+    en: "Select a regular deposit account",
+    pa: "ਇੱਕ ਨਿਯਮਿਤ ਜਮ੍ਹਾ ਖਾਤਾ ਚੁਣੋ",
   },
   cropImmediateTransferAmountLabel: {
-    en: "Immediate Transfer Amount",
-    pa: "ਤੁਰੰਤ ਟ੍ਰਾਂਸਫਰ ਰਕਮ",
+    en: "Initial Transfer Amount",
+    pa: "ਸ਼ੁਰੂਆਤੀ ਟ੍ਰਾਂਸਫਰ ਰਕਮ",
   },
   cropImmediateTransferHint: {
-    en: "Immediately transfers this borrowed amount into the selected account and adds it to Debts/Borrowed (excluded from Total Assets).",
-    pa: "ਇਹ ਉਧਾਰ ਰਕਮ ਤੁਰੰਤ ਚੁਣੇ ਖਾਤੇ ਅਤੇ ਕਰਜ਼ੇ ਵਿੱਚ ਜੋੜਦਾ ਹੈ (ਕੁੱਲ ਜਾਇਦਾਦ ਵਿੱਚ ਸ਼ਾਮਲ ਨਹੀਂ)।",
+    en: "Select a regular bank/cash account. Any amount greater than 0 transfers immediately to that account and adds to Debts/Borrowed (excluded from Total Assets).",
+    pa: "ਇੱਕ ਨਿਯਮਿਤ ਬੈਂਕ/ਨਕਦ ਖਾਤਾ ਚੁਣੋ। 0 ਤੋਂ ਵੱਧ ਰਕਮ ਤੁਰੰਤ ਉਸ ਖਾਤੇ ਅਤੇ ਕਰਜ਼ੇ ਵਿੱਚ ਜੁੜ ਜਾਵੇਗੀ (ਕੁੱਲ ਜਾਇਦਾਦ ਤੋਂ ਬਾਹਰ)।",
   },
   cropDeleteCascadeDesc: {
     en: "Deleting this Crop Limit will also remove all transactions linked to it.",
     pa: "ਇਸ ਫਸਲ ਲਿਮਿਟ ਨੂੰ ਮਿਟਾਉਣ ਨਾਲ ਇਸ ਨਾਲ ਜੁੜੇ ਸਾਰੇ ਲੈਣ-ਦੇਣ ਵੀ ਹਟਾ ਦਿੱਤੇ ਜਾਣਗੇ।",
   },
   loanDepositAccountLabel: {
-    en: "Deposit Loan Into Account (optional)",
-    pa: "ਕਰਜ਼ਾ ਕਿਸ ਖਾਤੇ ਵਿੱਚ ਜਮ੍ਹਾ ਹੋਇਆ (ਵਿਕਲਪਿਕ)",
+    en: "Deposit Loan Into Account",
+    pa: "ਕਰਜ਼ਾ ਕਿਸ ਖਾਤੇ ਵਿੱਚ ਜਮ੍ਹਾ ਹੋਇਆ",
   },
   loanDepositNoneOpt: {
-    en: "None — track debt balance only",
-    pa: "ਕੋਈ ਨਹੀਂ — ਸਿਰਫ਼ ਕਰਜ਼ਾ ਬਕਾਇਆ ਟਰੈਕ ਕਰੋ",
+    en: "Select a regular deposit account",
+    pa: "ਇੱਕ ਨਿਯਮਿਤ ਜਮ੍ਹਾ ਖਾਤਾ ਚੁਣੋ",
   },
   loanDepositAccountHint: {
-    en: "Increases Available Cash and Debt/Borrowed equally (zero net change to Net Worth).",
-    pa: "ਉਪਲਬਧ ਨਕਦੀ ਅਤੇ ਕਰਜ਼ੇ ਨੂੰ ਬਰਾਬਰ ਵਧਾਉਂਦਾ ਹੈ (ਨੈੱਟ ਵਰਥ ਵਿੱਚ ਕੋਈ ਬਦਲਾਅ ਨਹੀਂ)।",
+    en: "Increases that account balance, Total Available Cash, and Debt/Borrowed equally (zero net change to Net Worth).",
+    pa: "ਉਸ ਖਾਤੇ ਦਾ ਬਕਾਇਆ, ਕੁੱਲ ਉਪਲਬਧ ਨਕਦੀ ਅਤੇ ਕਰਜ਼ੇ ਨੂੰ ਬਰਾਬਰ ਵਧਾਉਂਦਾ ਹੈ (ਨੈੱਟ ਵਰਥ ਵਿੱਚ ਕੋਈ ਬਦਲਾਅ ਨਹੀਂ)।",
   },
   recordLoanPaymentTitle: {
     en: "Record Loan Payment",
@@ -1355,6 +1355,55 @@ export const DICT = {
     en: "Choose the account to pay from.",
     pa: "ਭੁਗਤਾਨ ਲਈ ਖਾਤਾ ਚੁਣੋ।",
   },
+  borrowPrefix: { en: "Borrowed from {name}", pa: "{name} ਤੋਂ ਉਧਾਰ ਲਿਆ" },
+  borrowNoneAccountOpt: {
+    en: "None (Paid Directly / No Cash Received)",
+    pa: "ਕੋਈ ਨਹੀਂ (ਸਿੱਧਾ ਭੁਗਤਾਨ / ਨਕਦ ਨਹੀਂ ਮਿਲਿਆ)",
+  },
+  borrowDirectPurchaseHint: {
+    en: "No cash is added to any account or Total Available Cash. Only Debt/Borrowed increases (Net Worth decreases).",
+    pa: "ਕਿਸੇ ਵੀ ਖਾਤੇ ਜਾਂ ਕੁੱਲ ਉਪਲਬਧ ਨਕਦੀ ਵਿੱਚ ਪੈਸਾ ਨਹੀਂ ਜੁੜਦਾ। ਸਿਰਫ਼ ਕਰਜ਼ਾ ਵਧਦਾ ਹੈ (ਨੈੱਟ ਵਰਥ ਘਟਦੀ ਹੈ)।",
+  },
+  borrowCashDepositHint: {
+    en: "Increases the selected account balance, Total Available Cash, and Debt/Borrowed equally (zero net change to Net Worth).",
+    pa: "ਚੁਣੇ ਖਾਤੇ ਦਾ ਬਕਾਇਆ, ਕੁੱਲ ਉਪਲਬਧ ਨਕਦੀ ਅਤੇ ਕਰਜ਼ੇ ਨੂੰ ਬਰਾਬਰ ਵਧਾਉਂਦਾ ਹੈ (ਨੈੱਟ ਵਰਥ ਵਿੱਚ ਕੋਈ ਬਦਲਾਅ ਨਹੀਂ)।",
+  },
+  lenderPersonLabel: {
+    en: "Borrowed From (Person)",
+    pa: "ਕਿਸ ਤੋਂ ਉਧਾਰ ਲਿਆ (ਵਿਅਕਤੀ)",
+  },
+  optionalCategoryLabel: {
+    en: "Category & Subcategory (Optional)",
+    pa: "ਸ਼੍ਰੇਣੀ ਅਤੇ ਉਪ-ਸ਼੍ਰੇਣੀ (ਵਿਕਲਪਿਕ)",
+  },
+  debtPaymentCategoryOptionalHint: {
+    en: "Optional when recording a Loan / Debt Payment.",
+    pa: "ਕਰਜ਼ਾ ਭੁਗਤਾਨ ਦਰਜ ਕਰਦੇ ਸਮੇਂ ਸ਼੍ਰੇਣੀ ਵਿਕਲਪਿਕ ਹੈ।",
+  },
+  editStandardLoanPaymentTitle: {
+    en: "Edit Loan Payment",
+    pa: "ਕਰਜ਼ਾ ਭੁਗਤਾਨ ਸੋਧੋ",
+  },
+  standardLoanPaymentUpdatedToast: {
+    en: "Loan payment updated",
+    pa: "ਕਰਜ਼ਾ ਭੁਗਤਾਨ ਅੱਪਡੇਟ ਹੋ ਗਿਆ",
+  },
+  standardLoanPaymentDeletedToast: {
+    en: "Loan payment deleted",
+    pa: "ਕਰਜ਼ਾ ਭੁਗਤਾਨ ਮਿਟਾਇਆ ਗਿਆ",
+  },
+  loanTxDeleteSyncDesc: {
+    en: "Deleting this entry removes it from both Transactions and its linked loan record, recalculating all balances automatically.",
+    pa: "ਇਸ ਐਂਟਰੀ ਨੂੰ ਮਿਟਾਉਣ ਨਾਲ ਇਹ ਲੈਣ-ਦੇਣ ਅਤੇ ਜੁੜੇ ਕਰਜ਼ੇ ਦੋਵਾਂ ਵਿੱਚੋਂ ਹਟ ਜਾਵੇਗੀ ਅਤੇ ਸਾਰੇ ਬਕਾਏ ਆਪਣੇ ਆਪ ਮੁੜ ਗਣੇ ਜਾਣਗੇ।",
+  },
+  debtDeleteDisbursementDesc: {
+    en: "Deleting this loan will move it to Trash and remove its linked disbursement transaction from Transactions.",
+    pa: "ਇਸ ਕਰਜ਼ੇ ਨੂੰ ਮਿਟਾਉਣ ਨਾਲ ਇਹ ਰੱਦੀ ਵਿੱਚ ਜਾਵੇਗਾ ਅਤੇ ਇਸ ਨਾਲ ਜੁੜਿਆ ਜਮ੍ਹਾ ਲੈਣ-ਦੇਣ ਵੀ ਹਟ ਜਾਵੇਗਾ।",
+  },
+  loanDepositAccountRequiredErr: {
+    en: "Select a regular deposit account.",
+    pa: "ਇੱਕ ਨਿਯਮਿਤ ਜਮ੍ਹਾ ਖਾਤਾ ਚੁਣੋ।",
+  },
 } as const;
 
 export type DictKey = keyof typeof DICT;
@@ -1363,6 +1412,7 @@ export const KIND_LABEL_PA: Record<TxKind, string> = {
   expense: "ਖਰਚਾ",
   income: "ਆਮਦਨ",
   lent: "ਉਧਾਰ ਦਿੱਤਾ",
+  borrow: "ਉਧਾਰ ਲਿਆ",
   collection: "ਉਧਾਰ ਵਸੂਲੀ",
   refund: "ਰਿਫੰਡ",
   reimbursement: "ਭਰਪਾਈ",
@@ -1413,6 +1463,7 @@ export const FINANCE_ERR_PA: Record<string, string> = {
   "Choose a category.": "ਇੱਕ ਸ਼੍ਰੇਣੀ ਚੁਣੋ।",
   "Every line needs a category.": "ਹਰ ਲਾਈਨ ਲਈ ਸ਼੍ਰੇਣੀ ਚੁਣਨਾ ਜ਼ਰੂਰੀ ਹੈ।",
   "Enter the borrower's name for each lent line.": "ਹਰ ਉਧਾਰ ਲਾਈਨ ਲਈ ਵਿਅਕਤੀ ਦਾ ਨਾਮ ਦਰਜ ਕਰੋ।",
+  "Enter the lender's name.": "ਉਧਾਰ ਦੇਣ ਵਾਲੇ ਵਿਅਕਤੀ ਦਾ ਨਾਮ ਦਰਜ ਕਰੋ।",
   "Every split line needs an amount greater than zero.":
     "ਹਰ ਵੰਡ ਲਾਈਨ ਵਿੱਚ ਜ਼ੀਰੋ ਤੋਂ ਵੱਧ ਰਕਮ ਹੋਣੀ ਚਾਹੀਦੀ ਹੈ।",
   "Choose a loan to collect.": "ਵਸੂਲੀ ਲਈ ਇੱਕ ਉਧਾਰ ਚੁਣੋ।",

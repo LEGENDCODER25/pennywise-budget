@@ -1,6 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
-import { Banknote, Check, Handshake, Landmark, Plus, Printer, Sprout } from "lucide-react";
+import { useEffect, useState } from "react";
+import {
+  Banknote,
+  Check,
+  Handshake,
+  Landmark,
+  Pencil,
+  Plus,
+  Printer,
+  Sprout,
+  Trash2,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { BilingualText } from "@/components/ui/bilingual-text";
@@ -44,11 +54,23 @@ import {
   visibleAccounts,
   type Debt,
 } from "@/lib/finance";
+import {
+  StandardLoanPaymentEditDialog,
+  type StandardPaymentEditTarget,
+} from "@/components/finance/StandardLoanPaymentEditDialog";
+import { isRegularDepositAccount } from "@/lib/transaction-links";
 import { today, useFinance } from "@/lib/finance-store";
 import { useT, type DictKey } from "@/lib/i18n";
 import { downloadDebtPdf } from "@/lib/pdf";
 
+const str = (v: unknown) => (typeof v === "string" ? v : "");
+
 export const Route = createFileRoute("/debts")({
+  validateSearch: (s: Record<string, unknown>) => ({
+    tab: str(s["tab"]),
+    editDebt: str(s["editDebt"]),
+    editArhtiya: str(s["editArhtiya"]),
+  }),
   head: () => ({
     meta: [
       { title: "Debts & Loans — Ledgerly" },
@@ -133,18 +155,68 @@ function Debts() {
   const [editArhtiyaId, setEditArhtiyaId] = useState<string | null>(null);
   const [arhtiyaModalOpen, setArhtiyaModalOpen] = useState(false);
   const [payingDebt, setPayingDebt] = useState<Debt | null>(null);
+  const [editPaymentTarget, setEditPaymentTarget] = useState<StandardPaymentEditTarget | null>(
+    null,
+  );
   const [payAccountId, setPayAccountId] = useState("");
   const [payAmount, setPayAmount] = useState("0");
   const [payDate, setPayDate] = useState(() => today());
   const [payTime, setPayTime] = useState(() => nowTime());
   const [payNote, setPayNote] = useState("");
 
+  const search = Route.useSearch?.() ?? { tab: "", editDebt: "", editArhtiya: "" };
+  const navigate = Route.useNavigate?.();
+
   const activeCropCount = (data.cropLimits ?? []).filter((c) => c.status === "active").length;
   const standardCount = data.debts.length;
   const arhtiyaCount = (data.arhtiyaLoans ?? []).length;
+  const selectableDepositAccounts = visibleAccounts(data).filter(isRegularDepositAccount);
   const selectableCashAccounts = visibleAccounts(data).filter(
     (a) => !isLongTermDebt(a) && a.type !== "receivable",
   );
+
+  useEffect(() => {
+    if (search.tab === "crop" || search.tab === "standard" || search.tab === "arhtiya") {
+      setSection(search.tab);
+    }
+    if (search.editDebt) {
+      const targetDebt = data.debts.find((d) => d.id === search.editDebt);
+      if (targetDebt) {
+        setSection("standard");
+        setEditId(targetDebt.id);
+        setForm({
+          name: targetDebt.name,
+          lender: targetDebt.lender,
+          principal: formatMoneyInput(targetDebt.principal),
+          startingBalance: formatMoneyInput(targetDebt.startingBalance),
+          interestRate: String(targetDebt.interestRate),
+          minimumPayment: formatMoneyInput(targetDebt.minimumPayment),
+          depositAccountId: targetDebt.depositAccountId ?? selectableDepositAccounts[0]?.id ?? "",
+        });
+        setStdModalOpen(true);
+        navigate?.({
+          to: ".",
+          search: { tab: "standard", editDebt: "", editArhtiya: "" },
+          replace: true,
+        });
+      }
+    }
+    if (search.editArhtiya) {
+      const targetLoan = (data.arhtiyaLoans ?? []).find((l) => l.id === search.editArhtiya);
+      if (targetLoan) {
+        setSection("arhtiya");
+        setEditArhtiyaId(targetLoan.id);
+        setArhtiyaForm(arhtiyaFormFromLoan(targetLoan));
+        setArhtiyaModalOpen(true);
+        navigate?.({
+          to: ".",
+          search: { tab: "arhtiya", editDebt: "", editArhtiya: "" },
+          replace: true,
+        });
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search.tab, search.editDebt, search.editArhtiya]);
 
   const openPayDebtModal = (debt: Debt) => {
     const rem = debtRemaining(data, debt.id);
@@ -182,6 +254,13 @@ function Debts() {
 
   const save = () => {
     if (!form.name.trim()) return;
+    if (
+      !form.depositAccountId ||
+      !selectableDepositAccounts.some((a) => a.id === form.depositAccountId)
+    ) {
+      toast.error(t("loanDepositAccountRequiredErr"));
+      return;
+    }
     const p = parseMoneyValue(form.principal);
     const sb = parseMoneyValue(form.startingBalance);
     const rate = form.interestRate.trim() !== "" ? parseFloat(form.interestRate) : 0;
@@ -195,7 +274,7 @@ function Debts() {
         startingBalance: sb > 0 ? sb : p,
         interestRate: Number.isFinite(rate) ? rate : 0,
         minimumPayment: minPay,
-        ...(form.depositAccountId ? { depositAccountId: form.depositAccountId } : {}),
+        depositAccountId: form.depositAccountId,
         date: today(),
       }),
     );
@@ -236,7 +315,10 @@ function Debts() {
             addLabel: t("addStandardLoanBtn"),
             onAdd: () => {
               setEditId(null);
-              setForm(blank);
+              setForm({
+                ...blank,
+                depositAccountId: selectableDepositAccounts[0]?.id ?? "",
+              });
               setStdModalOpen(true);
             },
           }
@@ -483,16 +565,53 @@ function Debts() {
                       {payments.length === 0 ? (
                         <p className="text-xs text-muted-foreground">{t("noneYet")}</p>
                       ) : (
-                        <ul className="space-y-0.5 text-sm">
+                        <ul className="space-y-1 text-sm">
                           {payments.slice(0, 5).map((tx) => (
-                            <li key={tx.id} className="flex justify-between gap-2">
-                              <span>
+                            <li
+                              key={tx.id}
+                              className="flex flex-wrap items-center justify-between gap-2"
+                            >
+                              <span className="min-w-0">
                                 <span className="num text-xs text-muted-foreground">
                                   {formatTxDateTime(tx.date, tx.time)}
                                 </span>{" "}
                                 {tx.description}
                               </span>
-                              <span className="num">{money(tx.amount)}</span>
+                              <span className="flex shrink-0 items-center gap-1.5">
+                                <span className="num font-medium">{money(tx.amount)}</span>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  className="h-6 px-1.5 text-xs"
+                                  aria-label={`Edit payment ${tx.date}`}
+                                  onClick={() =>
+                                    setEditPaymentTarget({ debtId: d.id, txId: tx.id })
+                                  }
+                                >
+                                  <Pencil className="size-3" />
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  className="h-6 px-1.5 text-xs text-destructive"
+                                  aria-label={`Delete payment ${tx.date}`}
+                                  onClick={async () => {
+                                    if (
+                                      !(await ask({
+                                        title: tf("deleteNamedTitle", { name: tx.description }),
+                                        description: t("loanTxDeleteSyncDesc"),
+                                      }))
+                                    )
+                                      return;
+                                    update((x) => moveToTrash(x, "transaction", tx.id));
+                                    toast.success(t("standardLoanPaymentDeletedToast"));
+                                  }}
+                                >
+                                  <Trash2 className="size-3" />
+                                </Button>
+                              </span>
                             </li>
                           ))}
                         </ul>
@@ -546,7 +665,9 @@ function Debts() {
                           if (
                             !(await ask({
                               title: tf("deleteNamedTitle", { name: d.name }),
-                              description: t("staysInTrash15Days"),
+                              description: d.disbursementTxId
+                                ? t("debtDeleteDisbursementDesc")
+                                : t("staysInTrash15Days"),
                             }))
                           )
                             return;
@@ -622,19 +743,31 @@ function Debts() {
                     </div>
                   ))}
                   <div className="space-y-1.5">
-                    <Label htmlFor="debt-deposit-account">{t("loanDepositAccountLabel")}</Label>
+                    <FieldLabel htmlFor="debt-deposit-account" required>
+                      {t("loanDepositAccountLabel")}
+                    </FieldLabel>
                     <NativeSelect
                       id="debt-deposit-account"
+                      required
+                      aria-required="true"
                       value={form.depositAccountId}
                       onChange={(e) => setForm({ ...form, depositAccountId: e.target.value })}
                     >
                       <option value="">{t("loanDepositNoneOpt")}</option>
-                      {selectableCashAccounts.map((acc) => (
+                      {selectableDepositAccounts.map((acc) => (
                         <option key={acc.id} value={acc.id}>
                           {acc.name}
                         </option>
                       ))}
                     </NativeSelect>
+                    {(!form.depositAccountId ||
+                      !selectableDepositAccounts.some((a) => a.id === form.depositAccountId)) && (
+                      <p className="text-xs text-loss">
+                        {selectableDepositAccounts.length === 0
+                          ? t("addBankAccountFirstErr")
+                          : t("loanDepositAccountRequiredErr")}
+                      </p>
+                    )}
                     <p className="text-xs text-muted-foreground">{t("loanDepositAccountHint")}</p>
                   </div>
                 </DialogBody>
@@ -650,12 +783,24 @@ function Debts() {
                   >
                     {t("cancel")}
                   </Button>
-                  <Button type="button" onClick={save} disabled={!form.name.trim()}>
+                  <Button
+                    type="button"
+                    onClick={save}
+                    disabled={
+                      !form.name.trim() ||
+                      !form.depositAccountId ||
+                      !selectableDepositAccounts.some((a) => a.id === form.depositAccountId)
+                    }
+                  >
                     {editId ? t("save") : t("addStandardLoanBtn")}
                   </Button>
                 </DialogFooter>
               </DialogContent>
             </Dialog>
+            <StandardLoanPaymentEditDialog
+              target={editPaymentTarget}
+              onClose={() => setEditPaymentTarget(null)}
+            />
 
             <Dialog
               open={!!payingDebt}

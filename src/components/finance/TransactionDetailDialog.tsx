@@ -65,7 +65,9 @@ export function TransactionDetailDialog({
 
   const acc = tx.accountId
     ? (data.accounts.find((a) => a.id === tx.accountId)?.name ?? t("deletedAccount"))
-    : t("noLinkedAccount");
+    : tx.kind === "borrow"
+      ? t("borrowNoneAccountOpt")
+      : t("noLinkedAccount");
   const toAcc = tx.toAccountId
     ? (data.accounts.find((a) => a.id === tx.toAccountId)?.name ?? t("deletedAccount"))
     : null;
@@ -183,7 +185,11 @@ export function TransactionDetailDialog({
             {tx.borrower && (
               <div>
                 <dt className="text-xs text-muted-foreground">
-                  {tx.kind === "collection" ? t("collectedFromLabel") : t("borrowerLabel")}
+                  {tx.kind === "collection"
+                    ? t("collectedFromLabel")
+                    : tx.kind === "borrow"
+                      ? t("lenderPersonLabel")
+                      : t("borrowerLabel")}
                 </dt>
                 <dd className="font-medium">{tx.borrower}</dd>
               </div>

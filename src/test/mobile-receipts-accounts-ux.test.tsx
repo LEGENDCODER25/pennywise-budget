@@ -59,6 +59,8 @@ AccountsRoute.useNavigate = (() => () => undefined) as never;
 AccountDetailRoute.useParams = (() => ({ accountId: "chk-1" })) as never;
 TransactionsRoute.useSearch = (() => ({ account: "", category: "", tag: "" })) as never;
 TransactionsRoute.useNavigate = (() => () => undefined) as never;
+DebtsRoute.useSearch = (() => ({ tab: "", editDebt: "", editArhtiya: "" })) as never;
+DebtsRoute.useNavigate = (() => () => undefined) as never;
 
 const SAMPLE_RECEIPT_DATA_URL = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB";
 

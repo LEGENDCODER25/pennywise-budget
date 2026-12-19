@@ -65,6 +65,7 @@ import {
 import { downloadCropLimitPdf } from "@/lib/pdf";
 import { today, useFinance } from "@/lib/finance-store";
 import { formatLang, useT } from "@/lib/i18n";
+import { isRegularDepositAccount } from "@/lib/transaction-links";
 
 interface CropForm {
   name: string;
@@ -132,9 +133,7 @@ export function CropLimitsSection({
   const totalAvailableLimit =
     limits.reduce((s, c) => s + cents(cropLimitAvailableLimit(c)), 0) / 100;
 
-  const transferAccountOptions = visibleAccounts(data).filter(
-    (a) => !isLongTermDebt(a) && a.type !== "receivable",
-  );
+  const transferAccountOptions = visibleAccounts(data).filter(isRegularDepositAccount);
   const parsedPrincipal = parseMoneyValue(form.principalLimit);
   const parsedYearsRaw = parseFloat(form.revolvingYears);
   const parsedYears =
@@ -149,13 +148,21 @@ export function CropLimitsSection({
   const sanctionedBelowUsed =
     !!editingLimit && cents(parsedPrincipal) < cents(editingUsedPrincipal);
   const datesValid = !!form.startDate && (!form.expiryDate || form.expiryDate >= form.startDate);
-  const immediateTransferSelected = !editId && !!form.transferAccountId;
+  const effectiveTransferAccountId = form.transferAccountId;
+  const requireDepositAccount = !editId;
+  const depositAccountValid =
+    !requireDepositAccount ||
+    (!!effectiveTransferAccountId &&
+      transferAccountOptions.some((a) => a.id === effectiveTransferAccountId));
+  const immediateTransferSelected = !editId && !!effectiveTransferAccountId;
+  const rawImmediateTransferStr =
+    form.transferAmount.trim() !== "" ? form.transferAmount : form.principalLimit;
   const parsedImmediateTransfer = immediateTransferSelected
-    ? parseMoneyValue(form.transferAmount.trim() !== "" ? form.transferAmount : form.principalLimit)
+    ? parseMoneyValue(rawImmediateTransferStr)
     : 0;
   const immediateTransferValid =
     !immediateTransferSelected ||
-    (parsedImmediateTransfer > 0 && cents(parsedImmediateTransfer) <= cents(parsedPrincipal));
+    (parsedImmediateTransfer >= 0 && cents(parsedImmediateTransfer) <= cents(parsedPrincipal));
 
   const save = () => {
     if (
@@ -163,6 +170,7 @@ export function CropLimitsSection({
       !datesValid ||
       !rateValid ||
       sanctionedBelowUsed ||
+      !depositAccountValid ||
       !immediateTransferValid
     )
       return;
@@ -211,12 +219,12 @@ export function CropLimitsSection({
           ? (d.cropLimits ?? []).map((c) => (c.id === editId ? nextItem : c))
           : [...(d.cropLimits ?? []), nextItem],
       };
-      if (immediateTransferSelected && form.transferAccountId && parsedImmediateTransfer > 0) {
+      if (immediateTransferSelected && effectiveTransferAccountId && parsedImmediateTransfer > 0) {
         return transferCropLimitToAccount(withLimit, {
           limitId: nextId,
           date: form.startDate,
           amount: parsedImmediateTransfer,
-          accountId: form.transferAccountId,
+          accountId: effectiveTransferAccountId,
           note: "Initial crop limit transfer",
         });
       }
@@ -869,9 +877,13 @@ export function CropLimitsSection({
             {!editId && (
               <div className="space-y-2.5 rounded-lg border-2 border-slate-300 bg-muted/30 p-3 dark:border-slate-600">
                 <div className="space-y-1.5">
-                  <Label htmlFor="crop-immediate-account">{t("cropImmediateTransferLabel")}</Label>
+                  <FieldLabel htmlFor="crop-immediate-account" required>
+                    {t("cropImmediateTransferLabel")}
+                  </FieldLabel>
                   <NativeSelect
                     id="crop-immediate-account"
+                    required
+                    aria-required="true"
                     value={form.transferAccountId}
                     onChange={(e) => {
                       const nextAcc = e.target.value;
@@ -879,7 +891,7 @@ export function CropLimitsSection({
                         ...form,
                         transferAccountId: nextAcc,
                         transferAmount:
-                          nextAcc && !form.transferAmount
+                          nextAcc && form.transferAmount.trim() === ""
                             ? form.principalLimit
                             : form.transferAmount,
                       });
@@ -892,15 +904,22 @@ export function CropLimitsSection({
                       </option>
                     ))}
                   </NativeSelect>
+                  {!depositAccountValid && (
+                    <p className="text-xs text-loss">
+                      {transferAccountOptions.length === 0
+                        ? t("addBankAccountFirstErr")
+                        : t("depositToAccountReqErr")}
+                    </p>
+                  )}
                 </div>
                 {form.transferAccountId && (
                   <div className="space-y-1.5">
-                    <FieldLabel htmlFor="crop-immediate-amount" required>
+                    <Label htmlFor="crop-immediate-amount">
                       {t("cropImmediateTransferAmountLabel")}
-                    </FieldLabel>
+                    </Label>
                     <MoneyInput
                       id="crop-immediate-amount"
-                      min="0.01"
+                      min="0"
                       step="0.01"
                       max={formatMoneyInput(parsedPrincipal)}
                       value={
@@ -913,8 +932,8 @@ export function CropLimitsSection({
                     {!immediateTransferValid && (
                       <p className="text-xs text-loss">
                         {formatLang(
-                          `Amount must be greater than zero and cannot exceed ${money(parsedPrincipal)}.`,
-                          `ਰਕਮ ਜ਼ੀਰੋ ਤੋਂ ਵੱਧ ਹੋਣੀ ਚਾਹੀਦੀ ਹੈ ਅਤੇ ${money(parsedPrincipal)} ਤੋਂ ਵੱਧ ਨਹੀਂ ਹੋ ਸਕਦੀ।`,
+                          `Amount must be between 0 and ${money(parsedPrincipal)}.`,
+                          `ਰਕਮ 0 ਅਤੇ ${money(parsedPrincipal)} ਦੇ ਵਿਚਕਾਰ ਹੋਣੀ ਚਾਹੀਦੀ ਹੈ।`,
                           lang,
                         )}
                       </p>
@@ -947,6 +966,7 @@ export function CropLimitsSection({
                 !datesValid ||
                 !rateValid ||
                 sanctionedBelowUsed ||
+                !depositAccountValid ||
                 !immediateTransferValid
               }
             >
@@ -1006,8 +1026,10 @@ function CropLimitActionForm({
   const { data, update } = useFinance();
   const { t, tf, lang } = useT();
   const initDate = today();
-  const paymentAccounts = visibleAccounts(data).filter(
-    (a) => !isLongTermDebt(a) && a.type !== "receivable",
+  const paymentAccounts = visibleAccounts(data).filter((a) =>
+    kind === "transfer"
+      ? isRegularDepositAccount(a)
+      : !isLongTermDebt(a) && a.type !== "receivable",
   );
   const sanctioned = cropLimitSanctionedLimit(limit);
   const usedPrincipal = cropLimitUsedPrincipal(limit);

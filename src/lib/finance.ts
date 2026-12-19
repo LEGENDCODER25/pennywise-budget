@@ -90,12 +90,13 @@ export interface Split {
   lentId?: string;
 }
 export type TxKind =
-  "expense" | "income" | "lent" | "collection" | "refund" | "reimbursement" | "transfer";
+  "expense" | "income" | "lent" | "borrow" | "collection" | "refund" | "reimbursement" | "transfer";
 /** Kinds chosen in the transaction form; collections are recorded from the Money Lent section. */
 export const TX_TYPES: TxKind[] = [
   "expense",
   "income",
   "lent",
+  "borrow",
   "refund",
   "reimbursement",
   "transfer",
@@ -104,14 +105,15 @@ export const KIND_LABEL: Record<TxKind, string> = {
   expense: "Expense",
   income: "Income",
   lent: "Lent",
+  borrow: "Borrow",
   collection: "Collection",
   refund: "Refund",
   reimbursement: "Reimbursement",
   transfer: "Transfer",
 };
-/** Kinds with no category splits. */
+/** Kinds with no required category splits. */
 export const isUncategorized = (k: TxKind) =>
-  k === "transfer" || k === "lent" || k === "collection";
+  k === "transfer" || k === "lent" || k === "borrow" || k === "collection";
 export interface AccountSplit {
   accountId: string;
   amount: number;
@@ -464,7 +466,7 @@ export function transactionTouchesAccount(t: Transaction, accountId: string): bo
 
 export const signed = (t: Transaction) => {
   if (t.kind === "transfer" || t.kind === "lent") return -t.amount;
-  if (t.kind === "collection") return t.amount;
+  if (t.kind === "collection" || t.kind === "borrow") return t.amount;
   if (t.direction) return t.direction === "credit" ? t.amount : -t.amount;
   return t.kind === "expense" ? -t.amount : t.amount;
 };
@@ -489,6 +491,7 @@ export function incomeTotal(data: FinanceData, txs = data.transactions) {
 
 /** How one transaction moves a given account's balance (signed). */
 export function accountEffect(t: Transaction, accountId: string) {
+  if (t.kind === "borrow" && !t.accountId) return 0;
   if (t.accountSplits && t.accountSplits.length > 0) {
     const portionCents = t.accountSplits
       .filter((s) => s.accountId === accountId)
@@ -623,6 +626,20 @@ export function netWorth(data: FinanceData) {
       .reduce((sum, t) => sum + cents(t.amount), 0);
     if (transferredOutToAssets > 0) {
       borrowedFundsInAssets += Math.min(owedCents, transferredOutToAssets);
+    }
+  }
+
+  // Direct "borrow" transactions (cash deposit or direct item purchase on credit)
+  for (const t of data.transactions) {
+    if (t.kind !== "borrow" || !includedTransaction(data, t)) continue;
+    const amtCents = Math.max(0, cents(t.amount));
+    if (amtCents <= 0) continue;
+    liabilities += amtCents;
+    if (t.accountId) {
+      const acc = data.accounts.find((a) => a.id === t.accountId);
+      if (acc && acc.includeInTotal !== false && !isLongTermDebt(acc) && acc.type !== "credit") {
+        borrowedFundsInAssets += amtCents;
+      }
     }
   }
 
@@ -784,13 +801,18 @@ export interface Breakdown {
 export function spendingBreakdown(data: FinanceData, txs = data.transactions): Breakdown[] {
   const map = new Map<string, Map<string, number>>();
   for (const t of txs) {
-    if (!["expense", "refund", "reimbursement"].includes(t.kind) || !includedTransaction(data, t))
+    const isDirectBorrow = t.kind === "borrow" && !t.accountId && t.splits.length > 0;
+    if (
+      (!["expense", "refund", "reimbursement"].includes(t.kind) && !isDirectBorrow) ||
+      !includedTransaction(data, t)
+    )
       continue;
     for (const s of t.splits) {
-      if (s.isLent) continue;
+      if (s.isLent || !s.categoryId) continue;
       const sub = map.get(s.categoryId) ?? new Map<string, number>();
       const key = s.subcategoryId ?? "";
-      sub.set(key, (sub.get(key) ?? 0) - cents(s.amount) * Math.sign(signed(t)));
+      const delta = isDirectBorrow ? cents(s.amount) : -cents(s.amount) * Math.sign(signed(t));
+      sub.set(key, (sub.get(key) ?? 0) + delta);
       map.set(s.categoryId, sub);
     }
   }
@@ -822,7 +844,11 @@ export function subcategoryTransactions(
 ) {
   const out: { tx: Transaction; splitAmount: number; spentAmount: number }[] = [];
   for (const t of txs) {
-    if (!["expense", "refund", "reimbursement"].includes(t.kind) || !includedTransaction(data, t))
+    const isDirectBorrow = t.kind === "borrow" && !t.accountId && t.splits.length > 0;
+    if (
+      (!["expense", "refund", "reimbursement"].includes(t.kind) && !isDirectBorrow) ||
+      !includedTransaction(data, t)
+    )
       continue;
     let splitCents = 0;
     for (const s of t.splits) {
@@ -835,7 +861,7 @@ export function subcategoryTransactions(
       out.push({
         tx: t,
         splitAmount: splitCents / 100,
-        spentAmount: (-splitCents * Math.sign(signed(t))) / 100,
+        spentAmount: (isDirectBorrow ? splitCents : -splitCents * Math.sign(signed(t))) / 100,
       });
     }
   }
@@ -2102,6 +2128,83 @@ export function moveToTrash(
   const list = data[key] as { id: string }[];
   const item = list.find((x) => x.id === id);
   if (!item) return data;
+  if (type === "transaction") {
+    const tx = data.transactions.find((t) => t.id === id);
+    if (!tx) return data;
+
+    // 1. Two-way synced delete for Crop Limit payment/transfer transactions
+    const cropLimit = (data.cropLimits ?? []).find(
+      (c) =>
+        (tx.cropLimitId && c.id === tx.cropLimitId) ||
+        c.payments.some(
+          (p) =>
+            p.transactionId === tx.id || (tx.cropLimitPaymentId && p.id === tx.cropLimitPaymentId),
+        ),
+    );
+    if (cropLimit) {
+      const cropPayment = cropLimit.payments.find(
+        (p) =>
+          (tx.cropLimitPaymentId && p.id === tx.cropLimitPaymentId) || p.transactionId === tx.id,
+      );
+      if (cropPayment) {
+        if (!canDeleteCropLimitPayment(cropLimit, cropPayment.id)) return data;
+        return deleteCropLimitPayment(data, cropLimit.id, cropPayment.id);
+      }
+    }
+
+    // 2. Two-way synced delete for Merchant / Arhtiya Loan repayment & disbursement transactions
+    const arhtiyaLoan = (data.arhtiyaLoans ?? []).find(
+      (l) =>
+        (tx.arhtiyaLoanId && l.id === tx.arhtiyaLoanId) ||
+        l.disbursementTxId === tx.id ||
+        l.payments.some(
+          (p) => p.transactionId === tx.id || (tx.arhtiyaPaymentId && p.id === tx.arhtiyaPaymentId),
+        ),
+    );
+    if (arhtiyaLoan) {
+      const arhtiyaPayment = arhtiyaLoan.payments.find(
+        (p) => (tx.arhtiyaPaymentId && p.id === tx.arhtiyaPaymentId) || p.transactionId === tx.id,
+      );
+      if (arhtiyaPayment) {
+        return deleteArhtiyaPayment(data, arhtiyaLoan.id, arhtiyaPayment.id);
+      }
+      if (arhtiyaLoan.disbursementTxId === tx.id) {
+        if (arhtiyaLoan.payments.length === 0) {
+          return deleteArhtiyaLoan(data, arhtiyaLoan.id);
+        }
+        return {
+          ...data,
+          transactions: data.transactions.filter((t) => t.id !== tx.id),
+          arhtiyaLoans: (data.arhtiyaLoans ?? []).map((l) => {
+            if (l.id !== arhtiyaLoan.id) return l;
+            const { disbursementTxId: _dtx, ...rest } = l;
+            return { ...rest, depositPrincipal: false };
+          }),
+          trash: [...data.trash, { id: uid(), type, deletedAt, item: tx }],
+        };
+      }
+    }
+
+    // 3. Two-way synced delete for Standard Loan disbursement transactions
+    const stdDebt = data.debts.find(
+      (d) =>
+        (tx.loanDisbursementDebtId && d.id === tx.loanDisbursementDebtId) ||
+        d.disbursementTxId === tx.id,
+    );
+    if (stdDebt) {
+      return {
+        ...data,
+        transactions: data.transactions.filter((t) => t.id !== tx.id),
+        debts: data.debts.filter((d) => d.id !== stdDebt.id),
+        trash: [
+          ...data.trash,
+          { id: uid(), type: "debt", deletedAt, item: stdDebt },
+          { id: uid(), type: "transaction", deletedAt, item: tx },
+        ],
+      };
+    }
+  }
+
   let nextTransactions = data.transactions;
   if (type === "cropLimit") {
     const cl = item as CropLimit;
@@ -2114,6 +2217,12 @@ export function moveToTrash(
         t.cropLimitId !== cl.id &&
         !linkedTxIds.has(t.id) &&
         !(t.cropLimitPaymentId && linkedPaymentIds.has(t.cropLimitPaymentId)),
+    );
+  }
+  if (type === "debt") {
+    const d = item as Debt;
+    nextTransactions = data.transactions.filter(
+      (t) => t.id !== d.disbursementTxId && t.loanDisbursementDebtId !== d.id,
     );
   }
   return {
@@ -3880,6 +3989,48 @@ export function recordStandardLoanPayment(
   return {
     ...data,
     transactions: [...data.transactions, tx],
+  };
+}
+
+export function updateStandardLoanPayment(
+  data: FinanceData,
+  params: {
+    txId: string;
+    accountId: string;
+    amount: number;
+    date: string;
+    time?: string | undefined;
+    note?: string | undefined;
+  },
+): FinanceData {
+  const existing = data.transactions.find((t) => t.id === params.txId && !!t.debtId);
+  if (!existing || !params.date) return data;
+  if (!params.accountId || !data.accounts.some((a) => a.id === params.accountId)) return data;
+  const amountCents = Math.round(params.amount * 100);
+  if (!(amountCents > 0)) return data;
+  const payAmount = amountCents / 100;
+  const cleanNote = params.note?.trim() || undefined;
+  const nextSplits =
+    existing.splits.length === 1
+      ? existing.splits.map((s) => ({ ...s, amount: payAmount }))
+      : existing.splits.length > 1
+        ? []
+        : [];
+  return {
+    ...data,
+    transactions: data.transactions.map((t) => {
+      if (t.id !== existing.id) return t;
+      const { comment: _c, time: _tm, ...rest } = t;
+      return {
+        ...rest,
+        accountId: params.accountId,
+        date: params.date,
+        ...(params.time?.trim() ? { time: params.time.trim() } : {}),
+        amount: payAmount,
+        splits: nextSplits,
+        ...(cleanNote ? { comment: cleanNote } : {}),
+      };
+    }),
   };
 }
 

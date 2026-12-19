@@ -46,7 +46,7 @@ import {
   type Transaction,
   type TxKind,
 } from "@/lib/finance";
-import { borrowingTransactions } from "@/lib/transaction-links";
+import { borrowingTransactions, isRegularDepositAccount } from "@/lib/transaction-links";
 import { today, useFinance } from "@/lib/finance-store";
 import { useT } from "@/lib/i18n";
 import { MoneyInput, formatMoneyInput, parseMoneyValue } from "./MoneyInput";
@@ -275,11 +275,12 @@ function TxForm({
   const [purpose, setPurpose] = useState(initial?.purpose ?? "");
   const [repeat, setRepeat] = useState<"" | Frequency>("");
   const hasInitialAdvancedValues = Boolean(
-    initial &&
-    (initial.purpose || initial.tags.length > 0 || initial.debtId || initial.comment?.trim()),
+    initial && (initial.purpose || initial.tags.length > 0 || initial.comment?.trim()),
   );
   const [advancedOpen, setAdvancedOpen] = useState(hasInitialAdvancedValues);
   const isTransfer = kind === "transfer";
+  const isBorrow = kind === "borrow";
+  const isDebtPayment = kind === "expense" && !!debtId;
   const noCats = isUncategorized(kind);
   const isReturn = kind === "refund" || kind === "reimbursement";
   const canSplitAccount = kind === "expense" || kind === "income";
@@ -404,23 +405,33 @@ function TxForm({
       : linkedExpense && !initial
         ? validateReturn(data, linkedExpense, total)
         : null;
+  const regularDepositAccounts = shownAccounts.filter(isRegularDepositAccount);
+  const borrowHasOptionalCat = isBorrow && !accountId && !!rows[0]?.categoryId;
+  const debtPaymentHasNoCat =
+    isDebtPayment && effectiveRows.every((r) => !r.categoryId && !r.isLent);
   const splitError = isTransfer
     ? validateTransfer(data, accountId, toAccountId, total)
     : kind === "lent" && !borrower.trim()
       ? "Enter the borrower's name."
-      : noCats
-        ? total > 0
-          ? null
-          : "Enter a total amount greater than zero."
-        : hasInvalidCreditLent
-          ? "Credit (+) transactions cannot include a Lent split."
-          : validateSplits(total, splits);
+      : isBorrow && !borrower.trim()
+        ? "Enter the lender's name."
+        : noCats
+          ? total > 0
+            ? null
+            : "Enter a total amount greater than zero."
+          : debtPaymentHasNoCat
+            ? total > 0
+              ? null
+              : "Enter a total amount greater than zero."
+            : hasInvalidCreditLent
+              ? "Credit (+) transactions cannot include a Lent split."
+              : validateSplits(total, splits);
   const cardPaymentErr =
     isCardPayment && cardPayMode === "statement" && !statementPeriodId
       ? "Choose a statement period."
       : null;
   const error =
-    !(canSplitAccount && accountSplit) && !accountId
+    !isBorrow && !(canSplitAccount && accountSplit) && !accountId
       ? "Add an account first."
       : !date
         ? "Choose a date."
@@ -428,7 +439,7 @@ function TxForm({
           ? "Enter a valid amount."
           : !description.trim()
             ? "Add a description."
-            : !noCats && split && rows.length < 2
+            : !noCats && !debtPaymentHasNoCat && split && rows.length < 2
               ? "A split needs at least two lines."
               : isRepayment && borrows.length > 0 && !repaymentOriginal
                 ? "Choose the original borrowing."
@@ -481,9 +492,23 @@ function TxForm({
 
   const save = () => {
     if (error) return;
-    const savedSplits = noCats ? [] : buildSplits(true);
+    const savedSplits: Split[] = isBorrow
+      ? borrowHasOptionalCat
+        ? [
+            {
+              categoryId: rows[0]!.categoryId,
+              ...(rows[0]!.subcategoryId ? { subcategoryId: rows[0]!.subcategoryId } : {}),
+              amount: Math.round(total * 100) / 100,
+            },
+          ]
+        : []
+      : noCats || debtPaymentHasNoCat
+        ? []
+        : buildSplits(true);
     const savedAccountSplits = canSplitAccount && accountSplit ? buildAccountSplits() : undefined;
-    const primaryAccountId = savedAccountSplits?.[0]?.accountId ?? accountId;
+    const primaryAccountId = isBorrow
+      ? accountId
+      : (savedAccountSplits?.[0]?.accountId ?? accountId);
     const tx: Transaction = {
       id: initial?.id ?? uid(),
       accountId: primaryAccountId,
@@ -621,9 +646,13 @@ function TxForm({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <FieldLabel
                 htmlFor={canSplitAccount && accountSplit ? undefined : "tx-account"}
-                required
+                required={!isBorrow}
               >
-                {isTransfer ? t("fromAccount") : t("account")}
+                {isTransfer
+                  ? t("fromAccount")
+                  : isBorrow
+                    ? t("depositToAccountLabel")
+                    : t("account")}
               </FieldLabel>
               {canSplitAccount && (
                 <div
@@ -651,26 +680,42 @@ function TxForm({
               )}
             </div>
             {!(canSplitAccount && accountSplit) ? (
-              <NativeSelect
-                id="tx-account"
-                value={accountId}
-                onChange={(e) => {
-                  setAccountId(e.target.value);
-                  if (!initial && (kind === "income" || kind === "expense"))
-                    setKind(
-                      data.accounts.find((a) => a.id === e.target.value)?.defaultMode ?? "expense",
-                    );
-                }}
-              >
-                {(accountId && !shownAccounts.some((a) => a.id === accountId)
-                  ? [...shownAccounts, ...data.accounts.filter((a) => a.id === accountId)]
-                  : shownAccounts
-                ).map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </NativeSelect>
+              <>
+                <NativeSelect
+                  id="tx-account"
+                  value={accountId}
+                  onChange={(e) => {
+                    setAccountId(e.target.value);
+                    if (!initial && (kind === "income" || kind === "expense"))
+                      setKind(
+                        data.accounts.find((a) => a.id === e.target.value)?.defaultMode ??
+                          "expense",
+                      );
+                  }}
+                >
+                  {isBorrow && <option value="">{t("borrowNoneAccountOpt")}</option>}
+                  {(isBorrow
+                    ? accountId && !regularDepositAccounts.some((a) => a.id === accountId)
+                      ? [
+                          ...regularDepositAccounts,
+                          ...data.accounts.filter((a) => a.id === accountId),
+                        ]
+                      : regularDepositAccounts
+                    : accountId && !shownAccounts.some((a) => a.id === accountId)
+                      ? [...shownAccounts, ...data.accounts.filter((a) => a.id === accountId)]
+                      : shownAccounts
+                  ).map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                </NativeSelect>
+                {isBorrow && (
+                  <p className="text-xs text-muted-foreground">
+                    {accountId ? t("borrowCashDepositHint") : t("borrowDirectPurchaseHint")}
+                  </p>
+                )}
+              </>
             ) : (
               <>
                 <div className="space-y-2">
@@ -964,10 +1009,10 @@ function TxForm({
               </NativeSelect>
             </div>
           )}
-          {kind === "lent" && (
+          {(kind === "lent" || isBorrow) && (
             <div className="space-y-1.5">
               <FieldLabel htmlFor="tx-borrower" required>
-                {t("personAccount")}
+                {isBorrow ? t("lenderPersonLabel") : t("personAccount")}
               </FieldLabel>
               <PersonAccountSelect
                 id="tx-borrower"
@@ -1082,12 +1127,91 @@ function TxForm({
           </div>
         </div>
 
+        {kind === "expense" && (
+          <div className="border-t border-border pt-3" data-testid="tx-debt-payment-section">
+            <div className="space-y-1.5">
+              <Label htmlFor="tx-debt">{t("loanDebtPayment")}</Label>
+              <NativeSelect id="tx-debt" value={debtId} onChange={(e) => setDebtId(e.target.value)}>
+                <option value="">{t("notDebtPayment")}</option>
+                {data.debts.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+              </NativeSelect>
+              {isDebtPayment && (
+                <p className="text-xs text-muted-foreground">
+                  {t("debtPaymentCategoryOptionalHint")}
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+
+        {isBorrow && !accountId && (
+          <div className="border-t border-border pt-3" data-testid="borrow-category-section">
+            <div className="mb-2">
+              <span className="min-w-0 text-sm font-medium leading-normal">
+                <BilingualText text={t("optionalCategoryLabel")} />
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <NativeSelect
+                aria-label="Borrow Category"
+                value={rows[0]?.categoryId ?? ""}
+                onChange={(e) =>
+                  setRows((rs) => {
+                    const first = rs[0] ?? toRow();
+                    return [
+                      { ...first, categoryId: e.target.value, subcategoryId: "" },
+                      ...rs.slice(1),
+                    ];
+                  })
+                }
+              >
+                <option value="">{t("categoryPlaceholderOpt")}</option>
+                {shownCategories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </NativeSelect>
+              <NativeSelect
+                aria-label="Borrow Subcategory"
+                value={rows[0]?.subcategoryId ?? ""}
+                disabled={
+                  !data.categories.find((c) => c.id === rows[0]?.categoryId)?.subcategories.length
+                }
+                onChange={(e) =>
+                  setRows((rs) => {
+                    const first = rs[0] ?? toRow();
+                    return [{ ...first, subcategoryId: e.target.value }, ...rs.slice(1)];
+                  })
+                }
+              >
+                <option value="">
+                  {rows[0]?.categoryId ? t("generalOpt") : t("subcategoryPlaceholderOpt")}
+                </option>
+                {data.categories
+                  .find((c) => c.id === rows[0]?.categoryId)
+                  ?.subcategories.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+              </NativeSelect>
+            </div>
+          </div>
+        )}
+
         {!noCats && (
           <div className="border-t border-border pt-3" data-testid="tx-category-section">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <span className="min-w-0 text-sm font-medium leading-normal">
-                <BilingualText text={t("categoryAndSubcategory")} />
-                <RequiredMark />
+                <BilingualText
+                  text={isDebtPayment ? t("optionalCategoryLabel") : t("categoryAndSubcategory")}
+                />
+                {!isDebtPayment && <RequiredMark />}
               </span>
               <div className="grid max-w-full grid-cols-2 gap-1 rounded-md bg-muted p-0.5 text-xs">
                 <Button
@@ -1369,7 +1493,7 @@ function TxForm({
                   ))}
                 </NativeSelect>
               </div>
-              {!initial && kind !== "lent" && (
+              {!initial && kind !== "lent" && !isBorrow && (
                 <div className="space-y-1.5">
                   <Label htmlFor="tx-repeat">{t("repeatLabel")}</Label>
                   <NativeSelect
@@ -1392,23 +1516,6 @@ function TxForm({
                   placeholder={t("tagsPlaceholder")}
                 />
               </div>
-              {kind === "expense" && (
-                <div className="space-y-1.5">
-                  <Label htmlFor="tx-debt">{t("loanDebtPayment")}</Label>
-                  <NativeSelect
-                    id="tx-debt"
-                    value={debtId}
-                    onChange={(e) => setDebtId(e.target.value)}
-                  >
-                    <option value="">{t("notDebtPayment")}</option>
-                    {data.debts.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.name}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                </div>
-              )}
               <div className="space-y-1.5 sm:col-span-2">
                 <Label htmlFor="tx-comment">{t("comments")}</Label>
                 <Input

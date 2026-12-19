@@ -56,6 +56,8 @@ TransactionsRoute.useNavigate = (() => () => undefined) as never;
 AccountsRoute.useSearch = (() => ({})) as never;
 AccountsRoute.useNavigate = (() => () => undefined) as never;
 AccountDetailRoute.useParams = (() => ({ accountId: "bank-1" })) as never;
+DebtsRoute.useSearch = (() => ({ tab: "", editDebt: "", editArhtiya: "" })) as never;
+DebtsRoute.useNavigate = (() => () => undefined) as never;
 
 describe("DebtsPage Crop Limit / Revolving Loan & PDF/Excel Export UI", () => {
   beforeEach(() => {
@@ -110,6 +112,12 @@ describe("DebtsPage Crop Limit / Revolving Loan & PDF/Excel Export UI", () => {
     expect((screen.getByLabelText(/Expiry \/ Renewal Date/i) as HTMLInputElement).value).toBe(
       "2036-01-01",
     );
+    const depositSelect = document.getElementById("crop-immediate-account") as HTMLSelectElement;
+    expect(depositSelect).toHaveAttribute("required");
+    fireEvent.change(depositSelect, { target: { value: "bank-1" } });
+    fireEvent.change(document.getElementById("crop-immediate-amount")!, {
+      target: { value: "0" },
+    });
     fireEvent.click(screen.getAllByRole("button", { name: /Add Crop Limit/i }).at(-1)!);
 
     expect(await screen.findByText("Rabi KCC")).toBeInTheDocument();

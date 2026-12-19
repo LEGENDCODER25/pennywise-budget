@@ -44,10 +44,15 @@ import {
   CropLimitPaymentEditDialog,
   type CropLimitPaymentEditTarget,
 } from "@/components/finance/CropLimitPaymentEditDialog";
+import {
+  StandardLoanPaymentEditDialog,
+  type StandardPaymentEditTarget,
+} from "@/components/finance/StandardLoanPaymentEditDialog";
 import { ReceiptViewerDialog } from "@/components/finance/ReceiptViewerDialog";
 import { TransactionDetailDialog } from "@/components/finance/TransactionDetailDialog";
 import { TransactionDialog } from "@/components/finance/TransactionForm";
 import { AccountIcon, CategoryIcon, contrastTextColor } from "@/lib/account-icons";
+import { findLinkedCropPayment, resolveLoanEditTarget } from "@/lib/transaction-links";
 import {
   icsReminder,
   accountBalance,
@@ -55,6 +60,7 @@ import {
   accountStatementCycles,
   accountTypeLabel,
   bulkDeleteTransactions,
+  canDeleteCropLimitPayment,
   categoryLabel,
   cents,
   daysBetween,
@@ -95,6 +101,7 @@ export const Route = createFileRoute("/accounts_/$accountId")({
 
 function AccountLedger() {
   const { accountId } = Route.useParams();
+  const navigate = Route.useNavigate?.();
   const { data, update } = useFinance();
   const { t, tf, lang, accountType, kindLabel, loanPaymentBadge } = useT();
   const formatUpcomingRelative = (days: number) => {
@@ -111,6 +118,7 @@ function AccountLedger() {
   const [expandedMap, setExpandedMap] = useState<Record<string, boolean>>({});
   const [cropEditTarget, setCropEditTarget] = useState<CropLimitPaymentEditTarget | null>(null);
   const [arhtiyaEditTarget, setArhtiyaEditTarget] = useState<ArhtiyaPaymentEditTarget | null>(null);
+  const [stdEditTarget, setStdEditTarget] = useState<StandardPaymentEditTarget | null>(null);
   const [detailTx, setDetailTx] = useState<Transaction | null>(null);
   const [quick, setQuick] = useState<QuickReturn | null>(null);
   const [collect, setCollect] = useState<CollectTarget | null>(null);
@@ -569,13 +577,15 @@ function AccountLedger() {
                           : tf("transferToAccPrefix", { name: name(tx.toAccountId) })
                         : tx.kind === "lent"
                           ? tf("lentToPrefix", { name: tx.borrower ?? "—" })
-                          : tx.kind === "collection"
-                            ? tf("collectedFromPrefix", { name: tx.borrower ?? "—" })
-                            : tx.cropPaymentType
-                              ? loanPaymentBadge(tx.cropPaymentType)
-                              : tx.arhtiyaPaymentType
-                                ? loanPaymentBadge(tx.arhtiyaPaymentType)
-                                : tx.splits.map((s) => categoryLabel(data, s)).join(", ")}
+                          : tx.kind === "borrow"
+                            ? tf("borrowPrefix", { name: tx.borrower ?? "—" })
+                            : tx.kind === "collection"
+                              ? tf("collectedFromPrefix", { name: tx.borrower ?? "—" })
+                              : tx.cropPaymentType
+                                ? loanPaymentBadge(tx.cropPaymentType)
+                                : tx.arhtiyaPaymentType
+                                  ? loanPaymentBadge(tx.arhtiyaPaymentType)
+                                  : tx.splits.map((s) => categoryLabel(data, s)).join(", ")}
                     </span>
                   </p>
                   <div className="mt-1 flex flex-wrap gap-1">
@@ -997,31 +1007,30 @@ function AccountLedger() {
         tx={detailTx}
         onClose={() => setDetailTx(null)}
         onEdit={(tx) => {
-          if (
-            tx.cropLimitId &&
-            tx.cropLimitPaymentId &&
-            (data.cropLimits ?? []).some(
-              (c) =>
-                c.id === tx.cropLimitId && c.payments.some((p) => p.id === tx.cropLimitPaymentId),
-            )
-          ) {
-            setCropEditTarget({
-              limitId: tx.cropLimitId,
-              paymentId: tx.cropLimitPaymentId,
+          const target = resolveLoanEditTarget(data, tx);
+          if (target?.kind === "cropPayment") {
+            setCropEditTarget({ limitId: target.limitId, paymentId: target.paymentId });
+            return;
+          }
+          if (target?.kind === "arhtiyaPayment") {
+            setArhtiyaEditTarget({ loanId: target.loanId, paymentId: target.paymentId });
+            return;
+          }
+          if (target?.kind === "standardPayment") {
+            setStdEditTarget({ debtId: target.debtId, txId: target.txId });
+            return;
+          }
+          if (target?.kind === "arhtiyaLoan") {
+            navigate?.({
+              to: "/debts",
+              search: { tab: "arhtiya", editDebt: "", editArhtiya: target.loanId },
             });
             return;
           }
-          if (
-            tx.arhtiyaLoanId &&
-            tx.arhtiyaPaymentId &&
-            (data.arhtiyaLoans ?? []).some(
-              (l) =>
-                l.id === tx.arhtiyaLoanId && l.payments.some((p) => p.id === tx.arhtiyaPaymentId),
-            )
-          ) {
-            setArhtiyaEditTarget({
-              loanId: tx.arhtiyaLoanId,
-              paymentId: tx.arhtiyaPaymentId,
+          if (target?.kind === "standardDebt") {
+            navigate?.({
+              to: "/debts",
+              search: { tab: "standard", editDebt: target.debtId, editArhtiya: "" },
             });
             return;
           }
@@ -1029,10 +1038,16 @@ function AccountLedger() {
           setTxOpen(true);
         }}
         onDelete={async (tx) => {
+          const linkedCrop = findLinkedCropPayment(data, tx);
+          if (linkedCrop && !canDeleteCropLimitPayment(linkedCrop.limit, linkedCrop.payment.id)) {
+            toast.error(t("cropPaymentDeleteBlockedErr"));
+            return;
+          }
+          const loanTarget = resolveLoanEditTarget(data, tx);
           if (
             !(await ask({
               title: tf("deleteNamedTitle", { name: tx.description }),
-              description: t("staysInTrash15Days"),
+              description: loanTarget ? t("loanTxDeleteSyncDesc") : t("staysInTrash15Days"),
             }))
           )
             return;
@@ -1048,6 +1063,10 @@ function AccountLedger() {
       <ArhtiyaPaymentEditDialog
         target={arhtiyaEditTarget}
         onClose={() => setArhtiyaEditTarget(null)}
+      />
+      <StandardLoanPaymentEditDialog
+        target={stdEditTarget}
+        onClose={() => setStdEditTarget(null)}
       />
       <ReceiptViewerDialog
         open={!!receiptPreviewTx}

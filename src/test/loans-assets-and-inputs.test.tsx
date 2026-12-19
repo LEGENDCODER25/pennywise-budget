@@ -38,6 +38,8 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
 });
 
 const DebtsPage = DebtsRoute.options.component as ComponentType;
+DebtsRoute.useSearch = (() => ({ tab: "", editDebt: "", editArhtiya: "" })) as never;
+DebtsRoute.useNavigate = (() => () => undefined) as never;
 const STORAGE_KEY = "ledgerly:data:v1";
 
 function seedData(): FinanceData {

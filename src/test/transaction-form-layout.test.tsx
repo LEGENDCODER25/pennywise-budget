@@ -107,10 +107,11 @@ describe("Transaction Form Layout, Border Hierarchy & Bilingual Wrapping", () =>
     const dateInput = within(dialog).getByLabelText(/^Date/i);
     const timeInput = within(dialog).getByLabelText(/^Time$/i);
     const coreSection = within(dialog).getByTestId("tx-core-section");
+    const debtSection = within(dialog).getByTestId("tx-debt-payment-section");
     const catSection = within(dialog).getByTestId("tx-category-section");
     const advSection = within(dialog).getByTestId("advanced-options-section");
 
-    // Verify exact top-to-bottom DOM order: Amount (top) -> Type -> Core -> Category & Subcategory -> Advanced Options
+    // Verify exact top-to-bottom DOM order: Amount (top) -> Type -> Core -> Loan / Debt Payment -> Category & Subcategory -> Advanced Options
     expect(
       amountSection.compareDocumentPosition(typeSelect) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
@@ -118,11 +119,15 @@ describe("Transaction Form Layout, Border Hierarchy & Bilingual Wrapping", () =>
       typeSelect.compareDocumentPosition(coreSection) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
-      coreSection.compareDocumentPosition(catSection) & Node.DOCUMENT_POSITION_FOLLOWING,
+      coreSection.compareDocumentPosition(debtSection) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      debtSection.compareDocumentPosition(catSection) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
       catSection.compareDocumentPosition(advSection) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+    expect(within(debtSection).getByLabelText(/Loan \/ debt payment/i)).toBeInTheDocument();
     expect(within(catSection).getByText(/Category & Subcategory/i)).toBeInTheDocument();
 
     // Amount section & input are borderless, transparent, and bold
@@ -156,16 +161,14 @@ describe("Transaction Form Layout, Border Hierarchy & Bilingual Wrapping", () =>
     expect(within(dialog).queryByLabelText(/Purpose/i)).not.toBeInTheDocument();
     expect(within(dialog).queryByLabelText(/Repeat/i)).not.toBeInTheDocument();
     expect(within(dialog).queryByLabelText(/Tags/i)).not.toBeInTheDocument();
-    expect(within(dialog).queryByLabelText(/Loan \/ debt payment/i)).not.toBeInTheDocument();
     expect(within(dialog).queryByLabelText(/Comments \/ Notes/i)).not.toBeInTheDocument();
 
-    // Expand Advanced Options -> houses the exact 5 fields
+    // Expand Advanced Options -> houses the 4 secondary fields
     fireEvent.click(advBtn);
     expect(advBtn).toHaveAttribute("aria-expanded", "true");
     expect(within(advSection).getByLabelText(/Purpose/i)).toBeInTheDocument();
     expect(within(advSection).getByLabelText(/Repeat/i)).toBeInTheDocument();
     expect(within(advSection).getByLabelText(/Tags/i)).toBeInTheDocument();
-    expect(within(advSection).getByLabelText(/Loan \/ debt payment/i)).toBeInTheDocument();
     expect(within(advSection).getByLabelText(/Comments \/ Notes/i)).toBeInTheDocument();
   });
 

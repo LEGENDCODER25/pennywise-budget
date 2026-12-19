@@ -20,14 +20,20 @@ import {
   CropLimitPaymentEditDialog,
   type CropLimitPaymentEditTarget,
 } from "@/components/finance/CropLimitPaymentEditDialog";
+import {
+  StandardLoanPaymentEditDialog,
+  type StandardPaymentEditTarget,
+} from "@/components/finance/StandardLoanPaymentEditDialog";
 import { ReceiptViewerDialog } from "@/components/finance/ReceiptViewerDialog";
 import { TransactionDetailDialog } from "@/components/finance/TransactionDetailDialog";
 import { TransactionDialog } from "@/components/finance/TransactionForm";
 import { CategoryIcon } from "@/lib/account-icons";
+import { findLinkedCropPayment, resolveLoanEditTarget } from "@/lib/transaction-links";
 import {
   accountEffect,
   allTags,
   bulkDeleteTransactions,
+  canDeleteCropLimitPayment,
   categoryLabel,
   filterTransactions,
   formatTxDateTime,
@@ -82,6 +88,7 @@ function Ledger() {
   const [editing, setEditing] = useState<Transaction | undefined>();
   const [cropEditTarget, setCropEditTarget] = useState<CropLimitPaymentEditTarget | null>(null);
   const [arhtiyaEditTarget, setArhtiyaEditTarget] = useState<ArhtiyaPaymentEditTarget | null>(null);
+  const [stdEditTarget, setStdEditTarget] = useState<StandardPaymentEditTarget | null>(null);
   const [detailTx, setDetailTx] = useState<Transaction | null>(null);
   const [quick, setQuick] = useState<QuickReturn | null>(null);
   const [collect, setCollect] = useState<CollectTarget | null>(null);
@@ -129,10 +136,16 @@ function Ledger() {
     navigate({ to: ".", search: (prev) => ({ ...prev, ...patch }) });
 
   const removeTx = async (tx: Transaction) => {
+    const linkedCrop = findLinkedCropPayment(data, tx);
+    if (linkedCrop && !canDeleteCropLimitPayment(linkedCrop.limit, linkedCrop.payment.id)) {
+      toast.error(t("cropPaymentDeleteBlockedErr"));
+      return;
+    }
+    const loanTarget = resolveLoanEditTarget(data, tx);
     if (
       !(await ask({
         title: tf("deleteNamedTitle", { name: tx.description }),
-        description: t("staysInTrash15Days"),
+        description: loanTarget ? t("loanTxDeleteSyncDesc") : t("staysInTrash15Days"),
       }))
     )
       return;
@@ -280,7 +293,9 @@ function Ledger() {
                     .join(" · ")
                 : tx.accountId
                   ? (data.accounts.find((a) => a.id === tx.accountId)?.name ?? t("deletedAccount"))
-                  : t("noLinkedAccount");
+                  : tx.kind === "borrow"
+                    ? t("borrowNoneAccountOpt")
+                    : t("noLinkedAccount");
               const displayAmount =
                 f.account && isSplitAccount ? accountEffect(tx, f.account) : signed(tx);
               const toAccName = tx.toAccountId
@@ -308,19 +323,21 @@ function Ledger() {
                   ? tf("transferToPrefix", { name: toAccName ?? t("deletedAccount") })
                   : tx.kind === "lent"
                     ? tf("lentPrefix", { name: tx.borrower ?? "—" })
-                    : tx.kind === "collection"
-                      ? tf("collectionPrefix", { name: tx.borrower ?? "—" })
-                      : tx.cropPaymentType
-                        ? cropLoanName || tx.description
-                        : tx.arhtiyaPaymentType
-                          ? arhtiyaLoanName || tx.description
-                          : tx.splits.length > 1
-                            ? tf("splitPrefix", {
-                                items: tx.splits.map((s) => categoryLabel(data, s)).join(", "),
-                              })
-                            : tx.splits[0]
-                              ? categoryLabel(data, tx.splits[0])
-                              : kindLabel(tx.kind, KIND_LABEL[tx.kind]);
+                    : tx.kind === "borrow"
+                      ? tf("borrowPrefix", { name: tx.borrower ?? "—" })
+                      : tx.kind === "collection"
+                        ? tf("collectionPrefix", { name: tx.borrower ?? "—" })
+                        : tx.cropPaymentType
+                          ? cropLoanName || tx.description
+                          : tx.arhtiyaPaymentType
+                            ? arhtiyaLoanName || tx.description
+                            : tx.splits.length > 1
+                              ? tf("splitPrefix", {
+                                  items: tx.splits.map((s) => categoryLabel(data, s)).join(", "),
+                                })
+                              : tx.splits[0]
+                                ? categoryLabel(data, tx.splits[0])
+                                : kindLabel(tx.kind, KIND_LABEL[tx.kind]);
 
               const titleContent = (
                 <div className="min-w-0">
@@ -396,7 +413,7 @@ function Ledger() {
                       {titleContent}
                       <Amount
                         value={displayAmount}
-                        className={`shrink-0 text-right font-medium ${tx.kind === "income" ? "text-gain" : ""}`}
+                        className={`shrink-0 text-right font-medium ${tx.kind === "income" || (tx.kind === "borrow" && tx.accountId) ? "text-gain" : ""}`}
                       />
                     </div>
                   ) : (
@@ -410,7 +427,7 @@ function Ledger() {
                         {titleContent}
                         <Amount
                           value={displayAmount}
-                          className={`shrink-0 text-right font-medium ${tx.kind === "income" ? "text-gain" : ""}`}
+                          className={`shrink-0 text-right font-medium ${tx.kind === "income" || (tx.kind === "borrow" && tx.accountId) ? "text-gain" : ""}`}
                         />
                       </button>
                       {tx.receiptImage && (
@@ -455,31 +472,30 @@ function Ledger() {
         tx={detailTx}
         onClose={() => setDetailTx(null)}
         onEdit={(tx) => {
-          if (
-            tx.cropLimitId &&
-            tx.cropLimitPaymentId &&
-            (data.cropLimits ?? []).some(
-              (c) =>
-                c.id === tx.cropLimitId && c.payments.some((p) => p.id === tx.cropLimitPaymentId),
-            )
-          ) {
-            setCropEditTarget({
-              limitId: tx.cropLimitId,
-              paymentId: tx.cropLimitPaymentId,
+          const target = resolveLoanEditTarget(data, tx);
+          if (target?.kind === "cropPayment") {
+            setCropEditTarget({ limitId: target.limitId, paymentId: target.paymentId });
+            return;
+          }
+          if (target?.kind === "arhtiyaPayment") {
+            setArhtiyaEditTarget({ loanId: target.loanId, paymentId: target.paymentId });
+            return;
+          }
+          if (target?.kind === "standardPayment") {
+            setStdEditTarget({ debtId: target.debtId, txId: target.txId });
+            return;
+          }
+          if (target?.kind === "arhtiyaLoan") {
+            navigate({
+              to: "/debts",
+              search: { tab: "arhtiya", editDebt: "", editArhtiya: target.loanId },
             });
             return;
           }
-          if (
-            tx.arhtiyaLoanId &&
-            tx.arhtiyaPaymentId &&
-            (data.arhtiyaLoans ?? []).some(
-              (l) =>
-                l.id === tx.arhtiyaLoanId && l.payments.some((p) => p.id === tx.arhtiyaPaymentId),
-            )
-          ) {
-            setArhtiyaEditTarget({
-              loanId: tx.arhtiyaLoanId,
-              paymentId: tx.arhtiyaPaymentId,
+          if (target?.kind === "standardDebt") {
+            navigate({
+              to: "/debts",
+              search: { tab: "standard", editDebt: target.debtId, editArhtiya: "" },
             });
             return;
           }
@@ -504,6 +520,10 @@ function Ledger() {
       <ArhtiyaPaymentEditDialog
         target={arhtiyaEditTarget}
         onClose={() => setArhtiyaEditTarget(null)}
+      />
+      <StandardLoanPaymentEditDialog
+        target={stdEditTarget}
+        onClose={() => setStdEditTarget(null)}
       />
       <ReceiptViewerDialog
         open={!!receiptPreviewTx}
