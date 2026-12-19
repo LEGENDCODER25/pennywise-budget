@@ -15,7 +15,7 @@ import {
   type ArhtiyaPaymentEditTarget,
 } from "@/components/finance/ArhtiyaPaymentEditDialog";
 import { InlineRename } from "@/components/finance/InlineRename";
-import { MoneyInput, formatMoneyInput } from "@/components/finance/MoneyInput";
+import { MoneyInput, formatMoneyInput, parseMoneyValue } from "@/components/finance/MoneyInput";
 import { NativeSelect } from "@/components/finance/NativeSelect";
 import { FieldLabel } from "@/components/finance/RequiredLabel";
 import {
@@ -328,10 +328,10 @@ export function ArhtiyaLoanFormFields({
   const selectableAccounts = visibleAccounts(data).filter(
     (a) => !isLongTermDebt(a) && a.type !== "receivable",
   );
-  const parsedPrincipal = Math.round((Number(form.principal) || 0) * 100) / 100;
+  const parsedPrincipal = parseMoneyValue(form.principal);
   const parsedRateRaw = form.annualInterestRate.trim();
-  const parsedRate = parsedRateRaw === "" ? undefined : Number(parsedRateRaw);
-  const parsedInterest = Math.max(0, Math.round((Number(form.interestAmount) || 0) * 100) / 100);
+  const parsedRate = parsedRateRaw === "" ? undefined : parseFloat(parsedRateRaw);
+  const parsedInterest = Math.max(0, parseMoneyValue(form.interestAmount));
   const days = arhtiyaLoanDays(form.startDate, form.endDate);
 
   const recalcFromRate = (
@@ -442,6 +442,28 @@ export function ArhtiyaLoanFormFields({
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <DialogBody className="space-y-3">
+        <div
+          className="flex flex-col items-center border-0 bg-transparent p-0 py-1 text-center shadow-none"
+          data-testid="arhtiya-amount-section"
+        >
+          <FieldLabel
+            htmlFor="arhtiya-principal"
+            required
+            className="justify-center text-xs font-medium uppercase tracking-wider text-muted-foreground"
+          >
+            {t("principalAmountLabel")}
+          </FieldLabel>
+          <MoneyInput
+            id="arhtiya-principal"
+            autoFocus
+            min="0.01"
+            step="0.01"
+            value={form.principal}
+            onValueChange={handlePrincipalChange}
+            className="mt-1 h-auto w-full border-0 bg-transparent px-0 py-1 text-center text-4xl font-bold tracking-tight shadow-none ring-0 focus-visible:ring-0 focus-visible:outline-hidden sm:text-5xl"
+          />
+        </div>
+
         <div className="space-y-1.5">
           <Label htmlFor="arhtiya-name">{t("loanNameLabel")}</Label>
           <Input
@@ -459,18 +481,6 @@ export function ArhtiyaLoanFormFields({
             placeholder={t("merchantAgentPlaceholder")}
             value={form.merchantName}
             onChange={(e) => onChange({ ...form, merchantName: e.target.value })}
-          />
-        </div>
-
-        <div className="space-y-1.5">
-          <FieldLabel htmlFor="arhtiya-principal" required>
-            {t("principalAmountLabel")}
-          </FieldLabel>
-          <MoneyInput
-            id="arhtiya-principal"
-            min="0.01"
-            value={form.principal}
-            onValueChange={handlePrincipalChange}
           />
         </div>
 
@@ -508,7 +518,8 @@ export function ArhtiyaLoanFormFields({
             <Input
               id="arhtiya-rate"
               type="number"
-              step="any"
+              inputMode="decimal"
+              step="0.01"
               min="0"
               className="num"
               placeholder={t("optionalOrAutoPlaceholder")}

@@ -49,7 +49,7 @@ import {
 import { borrowingTransactions } from "@/lib/transaction-links";
 import { today, useFinance } from "@/lib/finance-store";
 import { useT } from "@/lib/i18n";
-import { MoneyInput, formatMoneyInput } from "./MoneyInput";
+import { MoneyInput, formatMoneyInput, parseMoneyValue } from "./MoneyInput";
 import { NativeSelect } from "./NativeSelect";
 import { PersonAccountSelect } from "./PersonAccountSelect";
 import { ReceiptViewerDialog } from "./ReceiptViewerDialog";
@@ -178,17 +178,15 @@ function TxForm({
   const { data, update } = useFinance();
   const { t, tf, kindLabel, translateErr } = useT();
   const formRef = useRef<HTMLDivElement>(null);
+  const amountRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (!initial) return;
     const raf = requestAnimationFrame(() => {
-      const container = formRef.current;
-      if (!container) return;
-      container.scrollIntoView?.({ behavior: "smooth", block: "center" });
-      const firstInput = container.querySelector<HTMLElement>(
-        "input:not([disabled]):not([type='hidden'])",
-      );
-      firstInput?.focus?.({ preventScroll: true });
+      if (initial) {
+        formRef.current?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+      }
+      const target = amountRef.current ?? formRef.current?.querySelector<HTMLElement>("#tx-amount");
+      target?.focus?.({ preventScroll: true });
     });
     return () => cancelAnimationFrame(raf);
   }, [initial]);
@@ -332,13 +330,13 @@ function TxForm({
       : [toRow()],
   );
 
-  const total = Number(amount) || 0;
+  const total = parseMoneyValue(amount);
   const buildAccountSplits = (): AccountSplit[] =>
     accountRows.map((r) => {
-      const pctNum = r.percentage.trim() !== "" ? Number(r.percentage) : undefined;
+      const pctNum = r.percentage.trim() !== "" ? parseFloat(r.percentage) : undefined;
       return {
         accountId: r.accountId,
-        amount: Math.round((Number(r.amount) || 0) * 100) / 100,
+        amount: parseMoneyValue(r.amount),
         ...(kind === "income" && pctNum !== undefined && Number.isFinite(pctNum) && pctNum >= 0
           ? { percentage: Math.round(pctNum * 100) / 100 }
           : {}),
@@ -558,8 +556,11 @@ function TxForm({
             {t("totalAmount")}
           </FieldLabel>
           <MoneyInput
+            ref={amountRef}
             id="tx-amount"
+            autoFocus
             min="0"
+            step="0.01"
             value={amount}
             onValueChange={handleTotalAmountChange}
             className="mt-1 h-auto w-full border-0 bg-transparent px-0 py-1 text-center text-4xl font-bold tracking-tight shadow-none ring-0 focus-visible:ring-0 focus-visible:outline-hidden sm:text-5xl"

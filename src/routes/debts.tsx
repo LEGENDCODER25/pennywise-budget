@@ -1,6 +1,6 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { Check, Handshake, Landmark, Plus, Printer, Sprout } from "lucide-react";
+import { Banknote, Check, Handshake, Landmark, Plus, Printer, Sprout } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { BilingualText } from "@/components/ui/bilingual-text";
@@ -14,6 +14,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { PageTitle, Panel } from "@/components/finance/AppShell";
 import { useConfirm } from "@/components/finance/ConfirmDialog";
@@ -26,19 +27,24 @@ import {
   type ArhtiyaFormState,
 } from "@/components/finance/ArhtiyaLoansSection";
 import { InlineRename } from "@/components/finance/InlineRename";
-import { MoneyInput, formatMoneyInput } from "@/components/finance/MoneyInput";
+import { MoneyInput, formatMoneyInput, parseMoneyValue } from "@/components/finance/MoneyInput";
+import { NativeSelect } from "@/components/finance/NativeSelect";
 import { FieldLabel } from "@/components/finance/RequiredLabel";
 import {
   debtPaid,
   debtRemaining,
   formatTxDateTime,
+  isLongTermDebt,
   money,
   moveToTrash,
+  nowTime,
+  recordStandardLoanPayment,
+  saveStandardDebt,
   sortTransactionsDesc,
-  uid,
+  visibleAccounts,
   type Debt,
 } from "@/lib/finance";
-import { useFinance } from "@/lib/finance-store";
+import { today, useFinance } from "@/lib/finance-store";
 import { useT, type DictKey } from "@/lib/i18n";
 import { downloadDebtPdf } from "@/lib/pdf";
 
@@ -65,13 +71,20 @@ export const Route = createFileRoute("/debts")({
 const FIELDS = [
   ["name", "debtNameLabel", "text", true],
   ["lender", "debtLenderLabel", "text", false],
-  ["principal", "debtOriginalPrincipal", "money", false],
   ["startingBalance", "debtBalanceOwedNow", "money", false],
   ["interestRate", "debtAprInput", "number", false],
   ["minimumPayment", "debtMinimumPayment", "money", false],
 ] as const satisfies readonly (readonly [string, DictKey, string, boolean])[];
 
-type Form = Record<(typeof FIELDS)[number][0], string>;
+interface Form {
+  name: string;
+  lender: string;
+  principal: string;
+  startingBalance: string;
+  interestRate: string;
+  minimumPayment: string;
+  depositAccountId: string;
+}
 const blank: Form = {
   name: "",
   lender: "",
@@ -79,6 +92,7 @@ const blank: Form = {
   startingBalance: "0",
   interestRate: "",
   minimumPayment: "0",
+  depositAccountId: "",
 };
 
 type DebtTab = "crop" | "standard" | "arhtiya";
@@ -118,28 +132,73 @@ function Debts() {
   const [arhtiyaForm, setArhtiyaForm] = useState<ArhtiyaFormState>(() => makeBlankArhtiyaForm());
   const [editArhtiyaId, setEditArhtiyaId] = useState<string | null>(null);
   const [arhtiyaModalOpen, setArhtiyaModalOpen] = useState(false);
+  const [payingDebt, setPayingDebt] = useState<Debt | null>(null);
+  const [payAccountId, setPayAccountId] = useState("");
+  const [payAmount, setPayAmount] = useState("0");
+  const [payDate, setPayDate] = useState(() => today());
+  const [payTime, setPayTime] = useState(() => nowTime());
+  const [payNote, setPayNote] = useState("");
 
   const activeCropCount = (data.cropLimits ?? []).filter((c) => c.status === "active").length;
   const standardCount = data.debts.length;
   const arhtiyaCount = (data.arhtiyaLoans ?? []).length;
+  const selectableCashAccounts = visibleAccounts(data).filter(
+    (a) => !isLongTermDebt(a) && a.type !== "receivable",
+  );
+
+  const openPayDebtModal = (debt: Debt) => {
+    const rem = debtRemaining(data, debt.id);
+    const defaultAmt =
+      debt.minimumPayment > 0 ? Math.min(debt.minimumPayment, rem || debt.minimumPayment) : rem;
+    setPayingDebt(debt);
+    setPayAccountId(selectableCashAccounts[0]?.id ?? "");
+    setPayAmount(formatMoneyInput(defaultAmt));
+    setPayDate(today());
+    setPayTime(nowTime());
+    setPayNote("");
+  };
+
+  const submitDebtPayment = () => {
+    if (!payingDebt) return;
+    const amt = parseMoneyValue(payAmount);
+    if (!payAccountId) {
+      toast.error(t("payFromAccountRequiredErr"));
+      return;
+    }
+    if (!(amt > 0) || !payDate) return;
+    update((x) =>
+      recordStandardLoanPayment(x, {
+        debtId: payingDebt.id,
+        accountId: payAccountId,
+        amount: amt,
+        date: payDate,
+        time: payTime,
+        note: payNote,
+      }),
+    );
+    toast.success(t("loanPaymentRecordedToast"));
+    setPayingDebt(null);
+  };
 
   const save = () => {
     if (!form.name.trim()) return;
-    const p = Number(form.principal) || 0;
-    const sb = Number(form.startingBalance);
-    const d: Debt = {
-      id: editId ?? uid(),
-      name: form.name.trim(),
-      lender: form.lender.trim(),
-      principal: Math.round(p * 100) / 100,
-      startingBalance: Math.round((sb > 0 ? sb : p) * 100) / 100,
-      interestRate: Number(form.interestRate) || 0,
-      minimumPayment: Math.round((Number(form.minimumPayment) || 0) * 100) / 100,
-    };
-    update((x) => ({
-      ...x,
-      debts: editId ? x.debts.map((y) => (y.id === editId ? d : y)) : [...x.debts, d],
-    }));
+    const p = parseMoneyValue(form.principal);
+    const sb = parseMoneyValue(form.startingBalance);
+    const rate = form.interestRate.trim() !== "" ? parseFloat(form.interestRate) : 0;
+    const minPay = parseMoneyValue(form.minimumPayment);
+    update((x) =>
+      saveStandardDebt(x, {
+        ...(editId ? { id: editId } : {}),
+        name: form.name.trim(),
+        lender: form.lender.trim(),
+        principal: p,
+        startingBalance: sb > 0 ? sb : p,
+        interestRate: Number.isFinite(rate) ? rate : 0,
+        minimumPayment: minPay,
+        ...(form.depositAccountId ? { depositAccountId: form.depositAccountId } : {}),
+        date: today(),
+      }),
+    );
     toast.success(editId ? t("debtUpdatedToast") : t("debtAddedToast"));
     setForm(blank);
     setEditId(null);
@@ -440,10 +499,13 @@ function Debts() {
                       )}
                     </div>
                     <div className="mt-3 flex flex-wrap gap-2">
-                      <Button variant="outline" size="sm" asChild>
-                        <Link to="/transactions" search={{ account: "", category: "", tag: "" }}>
-                          {t("recordPaymentBtn")}
-                        </Link>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => openPayDebtModal(d)}
+                      >
+                        <Banknote className="size-4" /> {t("recordPaymentBtn")}
                       </Button>
                       <Button
                         type="button"
@@ -465,6 +527,7 @@ function Debts() {
                             startingBalance: formatMoneyInput(d.startingBalance),
                             interestRate: String(d.interestRate),
                             minimumPayment: formatMoneyInput(d.minimumPayment),
+                            depositAccountId: d.depositAccountId ?? "",
                           });
                           setStdModalOpen(true);
                         }}
@@ -513,6 +576,26 @@ function Debts() {
                   <DialogTitle>{editId ? t("editDebtTitle") : t("newDebtTitle")}</DialogTitle>
                 </DialogHeader>
                 <DialogBody className="space-y-3">
+                  <div
+                    className="flex flex-col items-center border-0 bg-transparent p-0 py-1 text-center shadow-none"
+                    data-testid="debt-amount-section"
+                  >
+                    <FieldLabel
+                      htmlFor="debt-principal"
+                      className="justify-center text-xs font-medium uppercase tracking-wider text-muted-foreground"
+                    >
+                      {t("debtOriginalPrincipal")}
+                    </FieldLabel>
+                    <MoneyInput
+                      id="debt-principal"
+                      autoFocus
+                      min="0"
+                      step="0.01"
+                      value={form.principal}
+                      onValueChange={(val) => setForm({ ...form, principal: val })}
+                      className="mt-1 h-auto w-full border-0 bg-transparent px-0 py-1 text-center text-4xl font-bold tracking-tight shadow-none ring-0 focus-visible:ring-0 focus-visible:outline-hidden sm:text-5xl"
+                    />
+                  </div>
                   {FIELDS.map(([k, labelKey, kind, req]) => (
                     <div key={k} className="space-y-1.5">
                       <FieldLabel htmlFor={`debt-${k}`} required={req}>
@@ -521,6 +604,7 @@ function Debts() {
                       {kind === "money" ? (
                         <MoneyInput
                           id={`debt-${k}`}
+                          step="0.01"
                           value={form[k]}
                           onValueChange={(val) => setForm({ ...form, [k]: val })}
                         />
@@ -528,7 +612,8 @@ function Debts() {
                         <Input
                           id={`debt-${k}`}
                           type={kind}
-                          step={kind === "number" ? "any" : undefined}
+                          inputMode={kind === "number" ? "decimal" : undefined}
+                          step={kind === "number" ? "0.01" : undefined}
                           className={kind === "number" ? "num" : ""}
                           value={form[k]}
                           onChange={(e) => setForm({ ...form, [k]: e.target.value })}
@@ -536,6 +621,22 @@ function Debts() {
                       )}
                     </div>
                   ))}
+                  <div className="space-y-1.5">
+                    <Label htmlFor="debt-deposit-account">{t("loanDepositAccountLabel")}</Label>
+                    <NativeSelect
+                      id="debt-deposit-account"
+                      value={form.depositAccountId}
+                      onChange={(e) => setForm({ ...form, depositAccountId: e.target.value })}
+                    >
+                      <option value="">{t("loanDepositNoneOpt")}</option>
+                      {selectableCashAccounts.map((acc) => (
+                        <option key={acc.id} value={acc.id}>
+                          {acc.name}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                    <p className="text-xs text-muted-foreground">{t("loanDepositAccountHint")}</p>
+                  </div>
                 </DialogBody>
                 <DialogFooter>
                   <Button
@@ -553,6 +654,112 @@ function Debts() {
                     {editId ? t("save") : t("addStandardLoanBtn")}
                   </Button>
                 </DialogFooter>
+              </DialogContent>
+            </Dialog>
+
+            <Dialog
+              open={!!payingDebt}
+              onOpenChange={(open) => {
+                if (!open) setPayingDebt(null);
+              }}
+            >
+              <DialogContent onOpenAutoFocus={(e) => e.preventDefault()} className="max-w-md">
+                <DialogHeader>
+                  <DialogTitle>{t("recordLoanPaymentTitle")}</DialogTitle>
+                </DialogHeader>
+                {payingDebt && (
+                  <>
+                    <DialogBody className="space-y-3">
+                      <p className="text-center text-sm font-medium text-muted-foreground">
+                        {payingDebt.name} ·{" "}
+                        <span className="num text-loss">
+                          {money(debtRemaining(data, payingDebt.id))}
+                        </span>
+                      </p>
+                      <div className="flex flex-col items-center border-0 bg-transparent p-0 py-1 text-center shadow-none">
+                        <FieldLabel
+                          htmlFor="loan-pay-amount"
+                          required
+                          className="justify-center text-xs font-medium uppercase tracking-wider text-muted-foreground"
+                        >
+                          {t("payAmountLabel")}
+                        </FieldLabel>
+                        <MoneyInput
+                          id="loan-pay-amount"
+                          autoFocus
+                          min="0.01"
+                          step="0.01"
+                          value={payAmount}
+                          onValueChange={setPayAmount}
+                          className="mt-1 h-auto w-full border-0 bg-transparent px-0 py-1 text-center text-4xl font-bold tracking-tight shadow-none ring-0 focus-visible:ring-0 focus-visible:outline-hidden sm:text-5xl"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <FieldLabel htmlFor="loan-pay-account" required>
+                          {t("payFromAccountLabel")}
+                        </FieldLabel>
+                        <NativeSelect
+                          id="loan-pay-account"
+                          value={payAccountId}
+                          onChange={(e) => setPayAccountId(e.target.value)}
+                        >
+                          <option value="">{t("selectAccountOpt")}</option>
+                          {selectableCashAccounts.map((acc) => (
+                            <option key={acc.id} value={acc.id}>
+                              {acc.name}
+                            </option>
+                          ))}
+                        </NativeSelect>
+                      </div>
+                      <div className="flex flex-row flex-wrap items-end gap-3.5">
+                        <div className="min-w-0 max-w-full space-y-1.5">
+                          <FieldLabel htmlFor="loan-pay-date" required>
+                            {t("date")}
+                          </FieldLabel>
+                          <Input
+                            id="loan-pay-date"
+                            type="date"
+                            value={payDate}
+                            onChange={(e) => setPayDate(e.target.value)}
+                            className="w-fit min-w-0 max-w-[9.5rem] px-2 text-sm"
+                          />
+                        </div>
+                        <div className="min-w-0 max-w-full space-y-1.5">
+                          <Label htmlFor="loan-pay-time">{t("time")}</Label>
+                          <Input
+                            id="loan-pay-time"
+                            type="time"
+                            step={60}
+                            value={payTime}
+                            onChange={(e) => setPayTime(e.target.value)}
+                            className="num w-fit min-w-0 max-w-[8rem] px-2 text-sm"
+                          />
+                        </div>
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="loan-pay-note">{t("comments")}</Label>
+                        <Input
+                          id="loan-pay-note"
+                          value={payNote}
+                          onChange={(e) => setPayNote(e.target.value)}
+                          placeholder={t("optionalNotePlaceholder")}
+                        />
+                      </div>
+                    </DialogBody>
+                    <DialogFooter>
+                      <Button type="button" variant="outline" onClick={() => setPayingDebt(null)}>
+                        {t("cancel")}
+                      </Button>
+                      <Button
+                        type="button"
+                        onClick={submitDebtPayment}
+                        disabled={!payAccountId || !(parseMoneyValue(payAmount) > 0) || !payDate}
+                      >
+                        {t("recordPaymentBtn")}
+                      </Button>
+                    </DialogFooter>
+                  </>
+                )}
               </DialogContent>
             </Dialog>
           </>

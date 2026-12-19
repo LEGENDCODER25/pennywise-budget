@@ -157,7 +157,8 @@ describe("Mobile UX, Receipts, Accounts Grouping/Colors/Logos, Header Modals, PI
     render(<MoneyInput aria-label="Test Amount" value="500" onValueChange={onVal} />);
     const input = screen.getByLabelText("Test Amount") as HTMLInputElement;
     expect(input.value).toBe("500");
-    expect(input.inputMode).toBe("numeric");
+    expect(input.inputMode).toBe("decimal");
+    expect(input.getAttribute("step")).toBe("0.01");
 
     fireEvent.change(input, { target: { value: "750" } });
     expect(onVal).toHaveBeenLastCalledWith("750");

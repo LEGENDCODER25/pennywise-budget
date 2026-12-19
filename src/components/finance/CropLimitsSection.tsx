@@ -30,7 +30,7 @@ import {
   type CropLimitPaymentEditTarget,
 } from "@/components/finance/CropLimitPaymentEditDialog";
 import { InlineRename } from "@/components/finance/InlineRename";
-import { MoneyInput, formatMoneyInput } from "@/components/finance/MoneyInput";
+import { MoneyInput, formatMoneyInput, parseMoneyValue } from "@/components/finance/MoneyInput";
 import { NativeSelect } from "@/components/finance/NativeSelect";
 import { FieldLabel } from "@/components/finance/RequiredLabel";
 import {
@@ -47,11 +47,11 @@ import {
   cropLimitTimeframe,
   cropLimitUsedPrincipal,
   DEFAULT_CROP_REVOLVING_YEARS,
+  deleteCropLimit,
   deleteCropLimitPayment,
   formatTxDateTime,
   isLongTermDebt,
   money,
-  moveToTrash,
   nowTime,
   payCropLimitInterest,
   renewCropLimit,
@@ -75,6 +75,8 @@ interface CropForm {
   startDate: string;
   expiryDate: string;
   annualInterestRate: string;
+  transferAccountId: string;
+  transferAmount: string;
 }
 
 const makeBlankForm = (): CropForm => {
@@ -88,6 +90,8 @@ const makeBlankForm = (): CropForm => {
     startDate: start,
     expiryDate: addYearsYmd(start, DEFAULT_CROP_REVOLVING_YEARS),
     annualInterestRate: "",
+    transferAccountId: "",
+    transferAmount: "",
   };
 };
 
@@ -128,23 +132,40 @@ export function CropLimitsSection({
   const totalAvailableLimit =
     limits.reduce((s, c) => s + cents(cropLimitAvailableLimit(c)), 0) / 100;
 
-  const parsedPrincipal = Math.round((Number(form.principalLimit) || 0) * 100) / 100;
-  const parsedYearsRaw = Number(form.revolvingYears);
+  const transferAccountOptions = visibleAccounts(data).filter(
+    (a) => !isLongTermDebt(a) && a.type !== "receivable",
+  );
+  const parsedPrincipal = parseMoneyValue(form.principalLimit);
+  const parsedYearsRaw = parseFloat(form.revolvingYears);
   const parsedYears =
     Number.isFinite(parsedYearsRaw) && parsedYearsRaw > 0
       ? Math.round(parsedYearsRaw)
       : DEFAULT_CROP_REVOLVING_YEARS;
   const parsedRateRaw = form.annualInterestRate.trim();
-  const parsedRate = parsedRateRaw === "" ? undefined : Number(parsedRateRaw);
+  const parsedRate = parsedRateRaw === "" ? undefined : parseFloat(parsedRateRaw);
   const rateValid = parsedRate === undefined || (Number.isFinite(parsedRate) && parsedRate >= 0);
   const editingLimit = editId ? limits.find((c) => c.id === editId) : undefined;
   const editingUsedPrincipal = editingLimit ? cropLimitUsedPrincipal(editingLimit) : 0;
   const sanctionedBelowUsed =
     !!editingLimit && cents(parsedPrincipal) < cents(editingUsedPrincipal);
   const datesValid = !!form.startDate && (!form.expiryDate || form.expiryDate >= form.startDate);
+  const immediateTransferSelected = !editId && !!form.transferAccountId;
+  const parsedImmediateTransfer = immediateTransferSelected
+    ? parseMoneyValue(form.transferAmount.trim() !== "" ? form.transferAmount : form.principalLimit)
+    : 0;
+  const immediateTransferValid =
+    !immediateTransferSelected ||
+    (parsedImmediateTransfer > 0 && cents(parsedImmediateTransfer) <= cents(parsedPrincipal));
 
   const save = () => {
-    if (!(parsedPrincipal > 0) || !datesValid || !rateValid || sanctionedBelowUsed) return;
+    if (
+      !(parsedPrincipal > 0) ||
+      !datesValid ||
+      !rateValid ||
+      sanctionedBelowUsed ||
+      !immediateTransferValid
+    )
+      return;
     const cleanName = form.name.trim() || "Crop Limit";
     const cleanLender = form.lender.trim();
     const existing = editingLimit;
@@ -153,8 +174,9 @@ export function CropLimitsSection({
       form.expiryDate && /^\d{4}-\d{2}-\d{2}$/.test(form.expiryDate)
         ? form.expiryDate
         : addYearsYmd(form.startDate, parsedYears);
+    const nextId = existing?.id ?? uid();
     const nextItem: CropLimit = {
-      id: existing?.id ?? uid(),
+      id: nextId,
       name: cleanName,
       ...(cleanLender ? { lender: cleanLender } : {}),
       sanctionedLimit: parsedPrincipal,
@@ -182,12 +204,24 @@ export function CropLimitsSection({
       ...(existing?.renewedFromId ? { renewedFromId: existing.renewedFromId } : {}),
       payments: existing?.payments ?? [],
     };
-    update((d) => ({
-      ...d,
-      cropLimits: editId
-        ? (d.cropLimits ?? []).map((c) => (c.id === editId ? nextItem : c))
-        : [...(d.cropLimits ?? []), nextItem],
-    }));
+    update((d) => {
+      const withLimit = {
+        ...d,
+        cropLimits: editId
+          ? (d.cropLimits ?? []).map((c) => (c.id === editId ? nextItem : c))
+          : [...(d.cropLimits ?? []), nextItem],
+      };
+      if (immediateTransferSelected && form.transferAccountId && parsedImmediateTransfer > 0) {
+        return transferCropLimitToAccount(withLimit, {
+          limitId: nextId,
+          date: form.startDate,
+          amount: parsedImmediateTransfer,
+          accountId: form.transferAccountId,
+          note: "Initial crop limit transfer",
+        });
+      }
+      return withLimit;
+    });
     toast.success(editId ? t("cropLimitUpdatedToast") : t("cropLimitAddedToast"));
     setEditId(null);
     setForm(makeBlankForm());
@@ -429,6 +463,7 @@ export function CropLimitsSection({
                     type="button"
                     size="sm"
                     variant="outline"
+                    className="border-2 border-slate-700 font-semibold dark:border-slate-300"
                     disabled={availableLimit <= 0}
                     onClick={() => setModal({ kind: "transfer", limit: cl })}
                   >
@@ -438,6 +473,7 @@ export function CropLimitsSection({
                     type="button"
                     size="sm"
                     variant="outline"
+                    className="border-2 border-slate-700 font-semibold dark:border-slate-300"
                     disabled={usedPrincipal <= 0}
                     onClick={() => setModal({ kind: "interest", limit: cl })}
                   >
@@ -447,6 +483,7 @@ export function CropLimitsSection({
                     type="button"
                     size="sm"
                     variant={usedPrincipal <= 0 ? "outline" : "default"}
+                    className="border-2 border-slate-800 font-semibold dark:border-slate-200"
                     disabled={usedPrincipal <= 0}
                     onClick={() => setModal({ kind: "settle", limit: cl })}
                   >
@@ -456,6 +493,7 @@ export function CropLimitsSection({
                     <Button
                       type="button"
                       size="sm"
+                      className="border-2 border-slate-800 font-semibold dark:border-slate-200"
                       onClick={() => {
                         update((d) => renewCropLimit(d, cl.id, todayStr));
                         toast.success(
@@ -474,14 +512,16 @@ export function CropLimitsSection({
                     type="button"
                     variant="outline"
                     size="sm"
+                    className="border-2 border-slate-700 font-semibold dark:border-slate-300"
                     onClick={() => void downloadCropLimitPdf(data, cl)}
                   >
                     <Printer className="size-4" /> {t("printDownloadPdf")}
                   </Button>
                   <Button
                     type="button"
-                    variant="ghost"
+                    variant="outline"
                     size="sm"
+                    className="border-2 border-slate-700 font-semibold dark:border-slate-300"
                     onClick={() => {
                       setEditId(cl.id);
                       setForm({
@@ -494,6 +534,8 @@ export function CropLimitsSection({
                         expiryDate,
                         annualInterestRate:
                           cl.annualInterestRate !== undefined ? String(cl.annualInterestRate) : "",
+                        transferAccountId: "",
+                        transferAmount: "",
                       });
                     }}
                   >
@@ -501,18 +543,18 @@ export function CropLimitsSection({
                   </Button>
                   <Button
                     type="button"
-                    variant="ghost"
+                    variant="outline"
                     size="sm"
-                    className="text-destructive"
+                    className="border-2 border-destructive font-semibold text-destructive hover:bg-destructive/10"
                     onClick={async () => {
                       if (
                         !(await ask({
                           title: tf("deleteNamedTitle", { name: cl.name }),
-                          description: t("staysInTrash15Days"),
+                          description: t("cropDeleteCascadeDesc"),
                         }))
                       )
                         return;
-                      update((d) => moveToTrash(d, "cropLimit", cl.id));
+                      update((d) => deleteCropLimit(d, cl.id));
                       if (editId === cl.id) {
                         setEditId(null);
                         setForm(makeBlankForm());
@@ -676,6 +718,41 @@ export function CropLimitsSection({
             <DialogTitle>{editId ? t("editCropLimitTitle") : t("newCropLimitTitle")}</DialogTitle>
           </DialogHeader>
           <DialogBody className="space-y-3">
+            <div
+              className="flex flex-col items-center border-0 bg-transparent p-0 py-1 text-center shadow-none"
+              data-testid="crop-amount-section"
+            >
+              <FieldLabel
+                htmlFor="crop-principal"
+                required
+                className="justify-center text-xs font-medium uppercase tracking-wider text-muted-foreground"
+              >
+                {t("totalSanctionedLimit")}
+              </FieldLabel>
+              <MoneyInput
+                id="crop-principal"
+                autoFocus
+                min="0.01"
+                step="0.01"
+                value={form.principalLimit}
+                onValueChange={(val) =>
+                  setForm({
+                    ...form,
+                    principalLimit: val,
+                    ...(form.transferAccountId &&
+                    (!form.transferAmount || form.transferAmount === form.principalLimit)
+                      ? { transferAmount: val }
+                      : {}),
+                  })
+                }
+                className="mt-1 h-auto w-full border-0 bg-transparent px-0 py-1 text-center text-4xl font-bold tracking-tight shadow-none ring-0 focus-visible:ring-0 focus-visible:outline-hidden sm:text-5xl"
+              />
+              {sanctionedBelowUsed && (
+                <p className="mt-1 text-xs text-loss">
+                  {tf("sanctionedBelowUsedErr", { amount: money(editingUsedPrincipal) })}
+                </p>
+              )}
+            </div>
             <div className="space-y-1.5">
               <Label htmlFor="crop-name">{t("limitNameLabel")}</Label>
               <Input
@@ -693,22 +770,6 @@ export function CropLimitsSection({
                 value={form.lender}
                 onChange={(e) => setForm({ ...form, lender: e.target.value })}
               />
-            </div>
-            <div className="space-y-1.5">
-              <FieldLabel htmlFor="crop-principal" required>
-                {t("totalSanctionedLimit")}
-              </FieldLabel>
-              <MoneyInput
-                id="crop-principal"
-                min="0.01"
-                value={form.principalLimit}
-                onValueChange={(val) => setForm({ ...form, principalLimit: val })}
-              />
-              {sanctionedBelowUsed && (
-                <p className="text-xs text-loss">
-                  {tf("sanctionedBelowUsedErr", { amount: money(editingUsedPrincipal) })}
-                </p>
-              )}
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
@@ -795,7 +856,8 @@ export function CropLimitsSection({
               <Input
                 id="crop-rate"
                 type="number"
-                step="any"
+                inputMode="decimal"
+                step="0.01"
                 min="0"
                 className="num"
                 placeholder={t("leaveBlankAutoCalcPlaceholder")}
@@ -804,6 +866,66 @@ export function CropLimitsSection({
               />
               <p className="text-xs text-muted-foreground">{t("annualRateHelperText")}</p>
             </div>
+            {!editId && (
+              <div className="space-y-2.5 rounded-lg border-2 border-slate-300 bg-muted/30 p-3 dark:border-slate-600">
+                <div className="space-y-1.5">
+                  <Label htmlFor="crop-immediate-account">{t("cropImmediateTransferLabel")}</Label>
+                  <NativeSelect
+                    id="crop-immediate-account"
+                    value={form.transferAccountId}
+                    onChange={(e) => {
+                      const nextAcc = e.target.value;
+                      setForm({
+                        ...form,
+                        transferAccountId: nextAcc,
+                        transferAmount:
+                          nextAcc && !form.transferAmount
+                            ? form.principalLimit
+                            : form.transferAmount,
+                      });
+                    }}
+                  >
+                    <option value="">{t("cropImmediateTransferNoneOpt")}</option>
+                    {transferAccountOptions.map((acc) => (
+                      <option key={acc.id} value={acc.id}>
+                        {acc.name}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </div>
+                {form.transferAccountId && (
+                  <div className="space-y-1.5">
+                    <FieldLabel htmlFor="crop-immediate-amount" required>
+                      {t("cropImmediateTransferAmountLabel")}
+                    </FieldLabel>
+                    <MoneyInput
+                      id="crop-immediate-amount"
+                      min="0.01"
+                      step="0.01"
+                      max={formatMoneyInput(parsedPrincipal)}
+                      value={
+                        form.transferAmount.trim() !== ""
+                          ? form.transferAmount
+                          : form.principalLimit
+                      }
+                      onValueChange={(val) => setForm({ ...form, transferAmount: val })}
+                    />
+                    {!immediateTransferValid && (
+                      <p className="text-xs text-loss">
+                        {formatLang(
+                          `Amount must be greater than zero and cannot exceed ${money(parsedPrincipal)}.`,
+                          `ਰਕਮ ਜ਼ੀਰੋ ਤੋਂ ਵੱਧ ਹੋਣੀ ਚਾਹੀਦੀ ਹੈ ਅਤੇ ${money(parsedPrincipal)} ਤੋਂ ਵੱਧ ਨਹੀਂ ਹੋ ਸਕਦੀ।`,
+                          lang,
+                        )}
+                      </p>
+                    )}
+                    <p className="text-xs text-muted-foreground">
+                      {t("cropImmediateTransferHint")}
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
           </DialogBody>
           <DialogFooter>
             <Button
@@ -820,7 +942,13 @@ export function CropLimitsSection({
             <Button
               type="button"
               onClick={save}
-              disabled={!(parsedPrincipal > 0) || !datesValid || !rateValid || sanctionedBelowUsed}
+              disabled={
+                !(parsedPrincipal > 0) ||
+                !datesValid ||
+                !rateValid ||
+                sanctionedBelowUsed ||
+                !immediateTransferValid
+              }
             >
               {editId ? t("save") : t("addCropLimitBtn")}
             </Button>
@@ -904,8 +1032,8 @@ function CropLimitActionForm({
   const submittedRef = useRef(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const parsedPrincipal = Math.round((Number(principalAmount) || 0) * 100) / 100;
-  const parsedInterest = Math.round((Number(interestAmount) || 0) * 100) / 100;
+  const parsedPrincipal = parseMoneyValue(principalAmount);
+  const parsedInterest = parseMoneyValue(interestAmount);
   const parsedPrincipalCents = cents(parsedPrincipal);
   const usedPrincipalCents = cents(usedPrincipal);
   const availableLimitCents = cents(availableLimit);

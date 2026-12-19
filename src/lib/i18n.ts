@@ -1308,6 +1308,53 @@ export const DICT = {
   themeRoyalPurple: { en: "Royal Purple", pa: "ਸ਼ਾਹੀ ਜਾਮਣੀ" },
   themeSlateGray: { en: "Slate Gray", pa: "ਸਲੇਟੀ ਗ੍ਰੇ" },
   themeCrimson: { en: "Crimson", pa: "ਕ੍ਰਿਮਸਨ ਲਾਲ" },
+
+  // Crop Limit immediate transfer, cascading delete & Standard Loan deposit/payment
+  cropImmediateTransferLabel: {
+    en: "Transfer to Account Now (optional)",
+    pa: "ਹੁਣੇ ਖਾਤੇ ਵਿੱਚ ਟ੍ਰਾਂਸਫਰ ਕਰੋ (ਵਿਕਲਪਿਕ)",
+  },
+  cropImmediateTransferNoneOpt: {
+    en: "None — keep available until later",
+    pa: "ਕੋਈ ਨਹੀਂ — ਬਾਅਦ ਵਿੱਚ ਟ੍ਰਾਂਸਫਰ ਕਰੋ",
+  },
+  cropImmediateTransferAmountLabel: {
+    en: "Immediate Transfer Amount",
+    pa: "ਤੁਰੰਤ ਟ੍ਰਾਂਸਫਰ ਰਕਮ",
+  },
+  cropImmediateTransferHint: {
+    en: "Immediately transfers this borrowed amount into the selected account and adds it to Debts/Borrowed (excluded from Total Assets).",
+    pa: "ਇਹ ਉਧਾਰ ਰਕਮ ਤੁਰੰਤ ਚੁਣੇ ਖਾਤੇ ਅਤੇ ਕਰਜ਼ੇ ਵਿੱਚ ਜੋੜਦਾ ਹੈ (ਕੁੱਲ ਜਾਇਦਾਦ ਵਿੱਚ ਸ਼ਾਮਲ ਨਹੀਂ)।",
+  },
+  cropDeleteCascadeDesc: {
+    en: "Deleting this Crop Limit will also remove all transactions linked to it.",
+    pa: "ਇਸ ਫਸਲ ਲਿਮਿਟ ਨੂੰ ਮਿਟਾਉਣ ਨਾਲ ਇਸ ਨਾਲ ਜੁੜੇ ਸਾਰੇ ਲੈਣ-ਦੇਣ ਵੀ ਹਟਾ ਦਿੱਤੇ ਜਾਣਗੇ।",
+  },
+  loanDepositAccountLabel: {
+    en: "Deposit Loan Into Account (optional)",
+    pa: "ਕਰਜ਼ਾ ਕਿਸ ਖਾਤੇ ਵਿੱਚ ਜਮ੍ਹਾ ਹੋਇਆ (ਵਿਕਲਪਿਕ)",
+  },
+  loanDepositNoneOpt: {
+    en: "None — track debt balance only",
+    pa: "ਕੋਈ ਨਹੀਂ — ਸਿਰਫ਼ ਕਰਜ਼ਾ ਬਕਾਇਆ ਟਰੈਕ ਕਰੋ",
+  },
+  loanDepositAccountHint: {
+    en: "Increases Available Cash and Debt/Borrowed equally (zero net change to Net Worth).",
+    pa: "ਉਪਲਬਧ ਨਕਦੀ ਅਤੇ ਕਰਜ਼ੇ ਨੂੰ ਬਰਾਬਰ ਵਧਾਉਂਦਾ ਹੈ (ਨੈੱਟ ਵਰਥ ਵਿੱਚ ਕੋਈ ਬਦਲਾਅ ਨਹੀਂ)।",
+  },
+  recordLoanPaymentTitle: {
+    en: "Record Loan Payment",
+    pa: "ਕਰਜ਼ਾ ਭੁਗਤਾਨ ਦਰਜ ਕਰੋ",
+  },
+  loanPaymentRecordedToast: {
+    en: "Loan payment recorded",
+    pa: "ਕਰਜ਼ਾ ਭੁਗਤਾਨ ਦਰਜ ਹੋ ਗਿਆ",
+  },
+  payAmountLabel: { en: "Payment Amount", pa: "ਭੁਗਤਾਨ ਰਕਮ" },
+  payFromAccountRequiredErr: {
+    en: "Choose the account to pay from.",
+    pa: "ਭੁਗਤਾਨ ਲਈ ਖਾਤਾ ਚੁਣੋ।",
+  },
 } as const;
 
 export type DictKey = keyof typeof DICT;

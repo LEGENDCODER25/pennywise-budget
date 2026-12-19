@@ -358,23 +358,28 @@ function BottomNav({ onAdd }: { onAdd: () => void }) {
       key={item.to}
       to={item.to as "/"}
       activeOptions={{ exact: item.to === "/" }}
-      className="flex flex-col items-center gap-0.5 rounded-lg py-1.5 text-[11px] text-muted-foreground transition-colors"
+      className="flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-1.5 text-[11px] text-muted-foreground transition-colors"
       activeProps={{
-        className: "theme-selected-tab mx-1 my-1 border font-semibold shadow-sm",
+        className: "theme-selected-tab mx-0.5 my-1 border font-semibold shadow-sm",
       }}
     >
       <item.icon className="size-5 shrink-0" />
-      <span className="max-w-full whitespace-normal break-words px-0.5 text-center leading-snug line-clamp-2">
-        <BilingualText text={t(item.labelKey)} />
+      <span className="max-w-full whitespace-normal break-words text-center leading-tight">
+        <BilingualText
+          text={t(item.labelKey)}
+          stack={true}
+          className="items-center text-center"
+          paClassName="text-[10px] leading-snug"
+        />
       </span>
     </Link>
   );
   return (
     <nav
       aria-label={t("bottomNavLabel")}
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-paper/95 px-2 pt-1 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur md:hidden"
     >
-      <div className="mx-auto grid max-w-md grid-cols-5 items-center">
+      <div className="mx-auto grid max-w-md grid-cols-5 items-center gap-0.5">
         {tab(TABS[0]!)}
         {tab(TABS[1]!)}
         <button

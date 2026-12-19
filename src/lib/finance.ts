@@ -172,6 +172,8 @@ export interface Transaction {
   statementPeriodId?: string;
   /** Optional compressed receipt image data URL. */
   receiptImage?: string;
+  /** Linked Standard Loan (Debt) id when generated from taking a loan deposited into an account. */
+  loanDisbursementDebtId?: string;
 }
 export interface Debt {
   id: string;
@@ -182,6 +184,10 @@ export interface Debt {
   minimumPayment: number;
   /** Balance owed when tracking started; linked payments reduce it. */
   startingBalance: number;
+  /** Optional account where the loan principal was deposited. */
+  depositAccountId?: string;
+  /** Linked income disbursement transaction id when deposited into an account. */
+  disbursementTxId?: string;
 }
 export type CropCycleMonths = 6 | 12;
 export interface CropLimitPayment {
@@ -526,22 +532,105 @@ export function debtRemaining(data: FinanceData, debtId: string, totalsOnly = fa
 }
 
 export function netWorth(data: FinanceData) {
-  let assets = 0;
+  let grossAssets = 0;
   let liabilities = 0;
   for (const a of data.accounts) {
     if (a.includeInTotal === false) continue;
     const b = cents(accountBalance(data, a.id, true));
-    if (b >= 0) assets += b;
-    else liabilities += -b;
+    if (isLongTermDebt(a) || a.type === "credit") {
+      if (b < 0) liabilities += -b;
+    } else {
+      if (b >= 0) grossAssets += b;
+      else liabilities += -b;
+    }
   }
-  for (const entry of lentEntries(data))
-    if (entry.includeInTotal) assets += cents(lentRemaining(data, entry.id));
-  for (const d of data.debts) liabilities += cents(debtRemaining(data, d.id, true));
-  for (const al of data.arhtiyaLoans ?? []) liabilities += cents(arhtiyaTotalDueRemaining(al));
+  for (const entry of lentEntries(data)) {
+    if (entry.includeInTotal) grossAssets += cents(lentRemaining(data, entry.id));
+  }
+
+  let borrowedFundsInAssets = 0;
+
+  // Standard Loans (Debts)
+  for (const d of data.debts) {
+    const remCents = cents(debtRemaining(data, d.id, true));
+    liabilities += remCents;
+    if (d.depositAccountId || d.disbursementTxId) {
+      const depTx = data.transactions.find(
+        (t) =>
+          (d.disbursementTxId && t.id === d.disbursementTxId) || t.loanDisbursementDebtId === d.id,
+      );
+      if (depTx && includedTransaction(data, depTx)) {
+        borrowedFundsInAssets += Math.min(remCents, Math.max(0, cents(depTx.amount)));
+      }
+    }
+  }
+
+  // Merchant / Arhtiya Loans
+  for (const al of data.arhtiyaLoans ?? []) {
+    const dueCents = cents(arhtiyaTotalDueRemaining(al));
+    liabilities += dueCents;
+    if (al.depositPrincipal) {
+      const depTx = al.disbursementTxId
+        ? data.transactions.find((t) => t.id === al.disbursementTxId)
+        : undefined;
+      if (depTx && includedTransaction(data, depTx)) {
+        borrowedFundsInAssets += Math.min(
+          cents(arhtiyaPrincipalRemaining(al)),
+          Math.max(0, cents(depTx.amount)),
+        );
+      }
+    }
+  }
+
+  // Crop Limits / Revolving Loans (transferred funds count as debt & available cash, never assets)
+  for (const cl of data.cropLimits ?? []) {
+    const usedCents = cents(cropLimitUsedPrincipal(cl));
+    liabilities += usedCents;
+    const currentCycle = cl.cycleNumber ?? 1;
+    const transferredInCents = cl.payments
+      .filter((p) => p.type === "transfer" && (p.cycleNumber ?? currentCycle) === currentCycle)
+      .reduce((sum, p) => {
+        const tx = p.transactionId
+          ? data.transactions.find((t) => t.id === p.transactionId)
+          : undefined;
+        if (tx && !includedTransaction(data, tx)) return sum;
+        return sum + cents(p.principalPaid);
+      }, 0);
+    if (transferredInCents > 0) {
+      borrowedFundsInAssets += Math.min(usedCents, transferredInCents);
+    }
+  }
+
+  // Borrowed money (payable accounts) transferred into non-debt accounts
+  for (const a of data.accounts) {
+    if (a.includeInTotal === false || a.type !== "payable") continue;
+    const owedCents = Math.max(0, -cents(accountBalance(data, a.id, true)));
+    if (owedCents <= 0) continue;
+    const transferredOutToAssets = data.transactions
+      .filter(
+        (t) =>
+          t.kind === "transfer" &&
+          t.accountId === a.id &&
+          t.toAccountId &&
+          includedTransaction(data, t) &&
+          (() => {
+            const to = data.accounts.find((x) => x.id === t.toAccountId);
+            return (
+              !!to && to.includeInTotal !== false && !isLongTermDebt(to) && to.type !== "credit"
+            );
+          })(),
+      )
+      .reduce((sum, t) => sum + cents(t.amount), 0);
+    if (transferredOutToAssets > 0) {
+      borrowedFundsInAssets += Math.min(owedCents, transferredOutToAssets);
+    }
+  }
+
+  const assets = Math.max(0, grossAssets - borrowedFundsInAssets);
   return {
     assets: assets / 100,
     liabilities: liabilities / 100,
-    net: (assets - liabilities) / 100,
+    net: (grossAssets - liabilities) / 100,
   };
 }
 
@@ -2013,8 +2102,23 @@ export function moveToTrash(
   const list = data[key] as { id: string }[];
   const item = list.find((x) => x.id === id);
   if (!item) return data;
+  let nextTransactions = data.transactions;
+  if (type === "cropLimit") {
+    const cl = item as CropLimit;
+    const linkedTxIds = new Set(
+      (cl.payments ?? []).map((p) => p.transactionId).filter((x): x is string => Boolean(x)),
+    );
+    const linkedPaymentIds = new Set((cl.payments ?? []).map((p) => p.id));
+    nextTransactions = data.transactions.filter(
+      (t) =>
+        t.cropLimitId !== cl.id &&
+        !linkedTxIds.has(t.id) &&
+        !(t.cropLimitPaymentId && linkedPaymentIds.has(t.cropLimitPaymentId)),
+    );
+  }
   return {
     ...data,
+    transactions: nextTransactions,
     [key]: list.filter((x) => x.id !== id),
     trash: [...data.trash, { id: uid(), type, deletedAt, item: item as TrashItem["item"] }],
   } as FinanceData;
@@ -3651,6 +3755,131 @@ export function deleteCropLimitPayment(
         payments: nextPayments,
       };
     }),
+  };
+}
+
+export function deleteCropLimit(data: FinanceData, limitId: string, now = new Date()): FinanceData {
+  return moveToTrash(data, "cropLimit", limitId, now);
+}
+
+export function saveStandardDebt(
+  data: FinanceData,
+  params: {
+    id?: string | undefined;
+    name: string;
+    lender: string;
+    principal: number;
+    startingBalance: number;
+    interestRate: number;
+    minimumPayment: number;
+    depositAccountId?: string | undefined;
+    date?: string | undefined;
+  },
+): FinanceData {
+  const cleanName = params.name.trim();
+  if (!cleanName) return data;
+  const existing = params.id ? data.debts.find((x) => x.id === params.id) : undefined;
+  const debtId = existing?.id ?? uid();
+  const principal = Math.max(0, Math.round(params.principal * 100) / 100);
+  const startingBalance = Math.max(
+    0,
+    Math.round((params.startingBalance > 0 ? params.startingBalance : principal) * 100) / 100,
+  );
+  const depositAccId =
+    params.depositAccountId && data.accounts.some((a) => a.id === params.depositAccountId)
+      ? params.depositAccountId
+      : "";
+
+  let nextTransactions = data.transactions;
+  let disbursementTxId = existing?.disbursementTxId;
+
+  if (depositAccId && principal > 0) {
+    const txId = disbursementTxId || uid();
+    disbursementTxId = txId;
+    const existingTx = data.transactions.find((t) => t.id === txId);
+    const txDate = params.date || existingTx?.date || new Date().toISOString().slice(0, 10);
+    const txPayload: Transaction = {
+      id: txId,
+      accountId: depositAccId,
+      date: txDate,
+      time: existingTx?.time ?? nowTime(),
+      description: `${cleanName} — Loan Disbursement`,
+      kind: "income",
+      amount: principal,
+      splits: [],
+      tags: [],
+      includeInTotal: true,
+      loanDisbursementDebtId: debtId,
+      createdAt: existingTx?.createdAt ?? new Date().toISOString(),
+    };
+    nextTransactions = existingTx
+      ? nextTransactions.map((t) => (t.id === txId ? txPayload : t))
+      : [...nextTransactions, txPayload];
+  } else if (disbursementTxId) {
+    nextTransactions = nextTransactions.filter((t) => t.id !== disbursementTxId);
+    disbursementTxId = undefined;
+  }
+
+  const debt: Debt = {
+    id: debtId,
+    name: cleanName,
+    lender: params.lender.trim(),
+    principal,
+    startingBalance,
+    interestRate: Number.isFinite(params.interestRate) ? params.interestRate : 0,
+    minimumPayment: Math.max(0, Math.round((params.minimumPayment || 0) * 100) / 100),
+    ...(depositAccId ? { depositAccountId: depositAccId } : {}),
+    ...(disbursementTxId ? { disbursementTxId } : {}),
+  };
+
+  return {
+    ...data,
+    transactions: nextTransactions,
+    debts: existing ? data.debts.map((y) => (y.id === debtId ? debt : y)) : [...data.debts, debt],
+  };
+}
+
+export function recordStandardLoanPayment(
+  data: FinanceData,
+  params: {
+    debtId: string;
+    accountId: string;
+    amount: number;
+    date: string;
+    time?: string | undefined;
+    note?: string | undefined;
+  },
+): FinanceData {
+  const debt = data.debts.find((d) => d.id === params.debtId);
+  if (!debt || !params.date) return data;
+  if (!params.accountId || !data.accounts.some((a) => a.id === params.accountId)) return data;
+  const amountCents = Math.round(params.amount * 100);
+  if (!(amountCents > 0)) return data;
+  const payAmount = amountCents / 100;
+  const cleanNote = params.note?.trim() || undefined;
+  const { time, createdAt } = nextDistinctTimestamp(
+    data.transactions,
+    new Date(),
+    params.time?.trim() || undefined,
+  );
+  const tx: Transaction = {
+    id: uid(),
+    accountId: params.accountId,
+    date: params.date,
+    time,
+    description: `${debt.name} Payment`,
+    kind: "expense",
+    amount: payAmount,
+    splits: [],
+    tags: [],
+    debtId: debt.id,
+    includeInTotal: true,
+    ...(cleanNote ? { comment: cleanNote } : {}),
+    createdAt,
+  };
+  return {
+    ...data,
+    transactions: [...data.transactions, tx],
   };
 }
 

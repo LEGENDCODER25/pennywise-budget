@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,7 +12,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "./NativeSelect";
-import { MoneyInput } from "./MoneyInput";
+import { MoneyInput, parseMoneyValue } from "./MoneyInput";
 import { PersonAccountSelect } from "./PersonAccountSelect";
 import { FieldLabel } from "./RequiredLabel";
 import { today, useFinance } from "@/lib/finance-store";
@@ -49,6 +49,7 @@ export function BorrowDialog({
 function BorrowForm({ onDone }: { onDone: () => void }) {
   const { data, update } = useFinance();
   const { t, translateErr } = useT();
+  const amountRef = useRef<HTMLInputElement>(null);
   const payables = data.accounts.filter((a) => a.type === "payable");
   const liquidAccounts = visibleAccounts(data).filter((a) => !isLongTermDebt(a));
   const options = personAccountOptions(data);
@@ -62,7 +63,14 @@ function BorrowForm({ onDone }: { onDone: () => void }) {
   const [amount, setAmount] = useState("0");
   const [comment, setComment] = useState("");
 
-  const numAmount = Number(amount);
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => {
+      amountRef.current?.focus?.({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  const numAmount = parseMoneyValue(amount);
   const error = !date
     ? "Choose a date."
     : !lenderName.trim()
@@ -112,7 +120,7 @@ function BorrowForm({ onDone }: { onDone: () => void }) {
           ...(time ? { time } : {}),
           description: `Borrowed — ${cleanName}`,
           kind: "transfer",
-          amount: Math.round(numAmount * 100) / 100,
+          amount: numAmount,
           splits: [],
           tags: [],
           includeInTotal: true,
@@ -128,6 +136,28 @@ function BorrowForm({ onDone }: { onDone: () => void }) {
   return (
     <>
       <DialogBody className="space-y-4">
+        <div
+          className="flex flex-col items-center border-0 bg-transparent p-0 py-1 text-center shadow-none"
+          data-testid="borrow-amount-section"
+        >
+          <FieldLabel
+            htmlFor="borrow-amount"
+            required
+            className="justify-center text-xs font-medium uppercase tracking-wider text-muted-foreground"
+          >
+            {t("amount")}
+          </FieldLabel>
+          <MoneyInput
+            ref={amountRef}
+            id="borrow-amount"
+            autoFocus
+            min="0"
+            step="0.01"
+            value={amount}
+            onValueChange={setAmount}
+            className="mt-1 h-auto w-full border-0 bg-transparent px-0 py-1 text-center text-4xl font-bold tracking-tight shadow-none ring-0 focus-visible:ring-0 focus-visible:outline-hidden sm:text-5xl"
+          />
+        </div>
         <div className="space-y-1.5">
           <FieldLabel htmlFor="borrow-person" required>
             {t("personAccount")}
@@ -160,37 +190,29 @@ function BorrowForm({ onDone }: { onDone: () => void }) {
             ))}
           </NativeSelect>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="flex flex-row flex-wrap items-end gap-3.5 sm:col-span-2">
-            <div className="min-w-0 max-w-full space-y-1.5">
-              <FieldLabel htmlFor="borrow-date" required>
-                {t("date")}
-              </FieldLabel>
-              <Input
-                id="borrow-date"
-                type="date"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className="w-fit min-w-0 max-w-[9.5rem] px-2 text-sm"
-              />
-            </div>
-            <div className="min-w-0 max-w-full space-y-1.5">
-              <Label htmlFor="borrow-time">{t("time")}</Label>
-              <Input
-                id="borrow-time"
-                type="time"
-                step={60}
-                value={time}
-                onChange={(e) => setTime(e.target.value)}
-                className="num w-fit min-w-0 max-w-[8rem] px-2 text-sm"
-              />
-            </div>
-          </div>
-          <div className="space-y-1.5 sm:col-span-2">
-            <FieldLabel htmlFor="borrow-amount" required>
-              {t("amount")}
+        <div className="flex flex-row flex-wrap items-end gap-3.5">
+          <div className="min-w-0 max-w-full space-y-1.5">
+            <FieldLabel htmlFor="borrow-date" required>
+              {t("date")}
             </FieldLabel>
-            <MoneyInput id="borrow-amount" value={amount} onValueChange={setAmount} />
+            <Input
+              id="borrow-date"
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              className="w-fit min-w-0 max-w-[9.5rem] px-2 text-sm"
+            />
+          </div>
+          <div className="min-w-0 max-w-full space-y-1.5">
+            <Label htmlFor="borrow-time">{t("time")}</Label>
+            <Input
+              id="borrow-time"
+              type="time"
+              step={60}
+              value={time}
+              onChange={(e) => setTime(e.target.value)}
+              className="num w-fit min-w-0 max-w-[8rem] px-2 text-sm"
+            />
           </div>
         </div>
         <div className="space-y-1.5">
